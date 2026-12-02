@@ -28,7 +28,7 @@ kotlin {
     if (hasAndroidSdk) {
         (this as ExtensionAware).extensions.configure<KotlinMultiplatformAndroidLibraryTarget>("androidLibrary") {
             namespace = "com.softify.composeapp"
-            compileSdk = 36
+            compileSdk = 37
             minSdk = 26
             androidResources {
                 enable = true

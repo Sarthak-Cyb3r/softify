@@ -28,7 +28,7 @@ kotlin {
     if (hasAndroidSdk) {
         (this as ExtensionAware).extensions.configure<KotlinMultiplatformAndroidLibraryTarget>("androidLibrary") {
             namespace = "com.softify.shared"
-            compileSdk = 36
+            compileSdk = 37
             minSdk = 26
             compilerOptions {
                 jvmTarget.set(JvmTarget.JVM_17)
