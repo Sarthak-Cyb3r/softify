@@ -2,6 +2,26 @@
 
 All notable changes to the Softify project are documented in this file.
 
+## [Unreleased] - 2026-12-02
+
+### Full Architecture Migration: Rust Native Core + Kotlin Multiplatform + React Web
+- **Removed Flutter/Dart Legacy Codebase**:
+  - Deleted all Flutter/Dart application sources (`lib/`, `test/`, `tool/`, `android/`, `ios/`, `linux/`, `pubspec.yaml`, `pubspec.lock`, `analysis_options.yaml`) and removed `.github/workflows/ios_release.yml`.
+- **Expanded Native Rust Core (`rust/`)**:
+  - Added typed domain models (`models.rs`), 10-band RBJ biquad IIR EQ + EBU R128 loudness limiter with 14 presets (`dsp.rs`), `quick-xml` TTML + LRC lyrics parsing (`lyrics.rs`), `TextNormalizer`/`RuleIntentRouter`/`LinearSearchReranker` (`search.rs`), `LogisticRegressionRanker` + `apply_mmr` (`recommendations.rs`), M3U8 export/import/dedup (`playlist.rs`), and JNI entry points (`jni_bridge.rs`) for JVM Desktop and Android.
+- **Kotlin Multiplatform & Compose Material 3 (`shared/`, `composeApp/`, `androidApp/`)**:
+  - Configured Kotlin `2.5.0`, Compose Multiplatform `1.13.0`, AGP `9.1.1`, Ktor `3.6.2`, SQLDelight `2.4.1`, and Media3 `1.11.1`.
+  - Added SQLDelight persistence (`SoftifyDatabase.sq`, `SoftifyLibraryRepository`), Ktor clients (`SaavnStreamResolver`, `PipedStreamResolver`, `HybridStreamResolver`, `CompositeLyricsProvider`, `SpotifyImporter`, `SoftifyConnectClient`, `GithubUpdateChecker`), Linux Desktop `mpv` JSON IPC player, and Android Media3 `ExoPlayer` + `SoftifyMediaService`.
+  - Built adaptive Material 3 Compose UI (`HomeScreen`, `SearchScreen`, `LibraryScreen`, `EqualizerScreen`, `NowPlayingPane`, `SettingsScreen`) using custom Flaticon icon assets and `SoftifyAppController`.
+  - Added `:androidApp` (`MainActivity`, `SoftifyMediaService`, preserved Android icons/widgets, and `jniLibs` packaging).
+- **React Web Player (`web/`)**:
+  - Built a React 19 + TypeScript + Vite SPA styled with Material 3 CSS tokens, `shadcn/ui`, `react-useanimations`, Flaticon icons, a Web Audio 10-band `BiquadFilterNode` equalizer, local audio playback, iTunes preview search, and live LRCLIB synced lyrics.
+- **Pure-Rust Axum Device Control Backend (`server/rust/`)**:
+  - Extracted `resolveExactDeviceModel` (`server/resolver.js`) and ported it to `server/rust/resolver-rs` (`105/105` test cases matched, gate passed).
+  - Lifted `server/server.js` into the standalone Axum binary in `server/rust/app` (`329/329` HTTP replay parity cases passed).
+- **Updated CI/CD Workflows (`.github/workflows/`)**:
+  - Rewrote `ci.yml`, `android_release.yml`, and `linux_release.yml` to test/build the Rust engine, KMP Desktop target, Android NDK multi-ABI APK (`cargo-ndk` + `:androidApp:assembleRelease`), server crates, and web SPA.
+
 ## [4.0.3] - 2026-11-14
 
 ### 🦀 Complete Rust Native Core Engine & FFI Backend Architecture
