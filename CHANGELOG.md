@@ -2,7 +2,7 @@
 
 All notable changes to the Softify project are documented in this file.
 
-## [Unreleased] - 2026-12-02
+## [4.0.4] - 2026-12-02
 
 ### Full Architecture Migration: Rust Native Core + Kotlin Multiplatform + React Web
 - **Removed Flutter/Dart Legacy Codebase**:

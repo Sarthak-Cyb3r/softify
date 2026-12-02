@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       target_tag:
-        description: 'Target GitHub Release tag (e.g. v4.0.3)'
+        description: 'Target GitHub Release tag (e.g. v4.0.4)'
         required: false
-        default: 'v4.0.3'
+        default: 'v4.0.4'
         type: string
   push:
     tags:
@@ -69,6 +69,5 @@ jobs:
         with:
           tag_name: ${{ inputs.target_tag || github.ref_name }}
           files: Softify-Linux-x64.tar.gz
-          prerelease: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

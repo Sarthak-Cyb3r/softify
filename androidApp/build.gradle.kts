@@ -20,8 +20,8 @@ android {
         applicationId = "com.softify.softify"
         minSdk = 26
         targetSdk = 36
-        versionCode = 243
-        versionName = "4.0.3"
+        versionCode = 244
+        versionName = "4.0.4"
     }
 
     sourceSets {
