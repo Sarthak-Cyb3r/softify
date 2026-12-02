@@ -8,10 +8,13 @@ on:
         required: false
         default: 'true'
         type: string
+  push:
+    tags:
+      - 'v*'
 
 jobs:
   build-android:
-    name: Build Android Universal APK
+    name: Build Android APK (Rust NDK + KMP)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -25,51 +28,55 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+      - name: Set up Android SDK & NDK
+        uses: android-actions/setup-android@v3
         with:
-          channel: 'stable'
-          cache: true
+          packages: 'platforms;android-36 build-tools;36.0.0 ndk;28.0.13004108'
 
-      - name: Install Dependencies
-        run: flutter pub get
-
-      - name: Generate Drift Code
-        run: dart run build_runner build --delete-conflicting-outputs
-
-      - name: Verify Tag Matches pubspec Version
-        id: version
+      - name: Configure Android NDK Env
         shell: bash
-        env:
-          EVENT_NAME: ${{ github.event_name }}
         run: |
-          set -euo pipefail
-          PUBSPEC_LINE="$(grep '^version:' pubspec.yaml | head -n1 || true)"
-          if [ -z "$PUBSPEC_LINE" ]; then
-            echo "::error::No 'version:' entry found in pubspec.yaml."
+          NDK_DIR="$(ls -d "${ANDROID_HOME}/ndk"/* 2>/dev/null | sort -V | tail -n1 || true)"
+          if [ -z "$NDK_DIR" ]; then
+            echo "::error::Android NDK not found under $ANDROID_HOME/ndk"
             exit 1
           fi
-          PUBSPEC_VERSION="$(printf '%s' "$PUBSPEC_LINE" | awk '{print $2}')"
-          PUBSPEC_VERSION="${PUBSPEC_VERSION%%+*}"   # strip build metadata after '+'
-          echo "pubspec_version=$PUBSPEC_VERSION" >> "$GITHUB_OUTPUT"
-          echo "release_version=$PUBSPEC_VERSION" >> "$GITHUB_OUTPUT"
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
 
-          if [ "$EVENT_NAME" != "push" ]; then
-            echo "Manual workflow_dispatch run — skipping tag comparison, using pubspec version $PUBSPEC_VERSION."
-            exit 0
-          fi
+      - name: Set up Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
 
-          TAG_VERSION="${GITHUB_REF_NAME#v}"          # strip leading 'v'
-          if [ "$TAG_VERSION" != "$PUBSPEC_VERSION" ]; then
-            echo "::error::Tag '$GITHUB_REF_NAME' does not match pubspec.yaml version '$PUBSPEC_VERSION'. Bump 'version:' in pubspec.yaml before tagging."
-            exit 1
-          fi
-          echo "Tag '$GITHUB_REF_NAME' matches pubspec version '$PUBSPEC_VERSION'."
+      - name: Install cargo-ndk
+        uses: taiki-e/install-action@cargo-ndk
 
-      # NOTE: `secrets` is not a valid context in a step-level `if:`, so the
-      # empty-secret case is handled inside the script instead.
+      - name: Cache Cargo Dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            rust/target/
+          key: android-cargo-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}
+          restore-keys: |
+            android-cargo-
+
+      - name: Build Rust Native Engine for Android ABIs
+        run: |
+          cd rust
+          cargo ndk \
+            -t arm64-v8a \
+            -t armeabi-v7a \
+            -t x86_64 \
+            -o ../androidApp/src/main/jniLibs \
+            build --release
+          find ../androidApp/src/main/jniLibs -name "*.so" -exec ls -lh {} +
+
       - name: Write Release Keystore
         shell: bash
         env:
@@ -80,33 +87,34 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${ANDROID_KEYSTORE_BASE64:-}" ]; then
-            echo "::warning::Release keystore secrets are not configured (ANDROID_KEYSTORE_BASE64 is empty) — this APK will be signed with the ephemeral debug keystore, so updates will NOT install over existing installs. Set ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD to fix this."
+            echo "::warning::ANDROID_KEYSTORE_BASE64 is empty — APK will use debug keystore."
             exit 0
           fi
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/softify-release.jks
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > androidApp/softify-release.jks
           printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=softify-release.jks\n' \
             "$ANDROID_KEYSTORE_PASSWORD" "$ANDROID_KEY_PASSWORD" "${ANDROID_KEY_ALIAS:-softify}" \
-            > android/key.properties
-          echo "Wrote android/app/softify-release.jks and android/key.properties (alias: ${ANDROID_KEY_ALIAS:-softify})."
+            > androidApp/key.properties
 
-      - name: Run Tests & Analysis
-        run: |
-          flutter analyze --no-fatal-infos || true
-          flutter test test/keyboard_shortcuts_and_stream_matching_test.dart test/update_changelog_test.dart test/remote_config_and_updater_test.dart test/acoustic_recognition_test.dart test/spotify_playlist_sync_test.dart test/spotify_importer_test.dart || true
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
 
-      - name: Build Android Release APK (ARM64, Android 8+)
-        run: flutter build apk --release --target-platform android-arm64 --android-skip-build-dependency-validation --obfuscate --split-debug-info=build/app/outputs/symbols
+      - name: Build Android Release APK
+        run: gradle :androidApp:assembleRelease --no-daemon
 
       - name: Audit APK Signing Certificate
         shell: bash
         run: |
           set -uo pipefail
-          APK="build/app/outputs/flutter-apk/app-release.apk"
-          APKSIGNER="$(ls "${ANDROID_HOME:-/nonexistent}/build-tools"/*/apksigner 2>/dev/null | sort -V | tail -n1 || true)"
+          APK="$(find androidApp/build/outputs/apk/release -name '*.apk' | head -n1 || true)"
+          if [ -z "$APK" ]; then
+            echo "::error::No release APK produced under androidApp/build/outputs/apk/release"
+            exit 1
+          fi
+          APKSIGNER="$(ls "${ANDROID_HOME}/build-tools"/*/apksigner 2>/dev/null | sort -V | tail -n1 || true)"
           if [ -n "$APKSIGNER" ] && [ -f "$APKSIGNER" ]; then
-            "$APKSIGNER" verify --print-certs "$APK" || echo "::warning::apksigner verify reported a problem (see log above)."
-          else
-            echo "apksigner not found under \$ANDROID_HOME/build-tools — skipping certificate printout."
+            "$APKSIGNER" verify --print-certs "$APK" || echo "::warning::apksigner verify reported a warning."
           fi
 
       - name: Stage Release APK & Checksums
@@ -116,18 +124,13 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          if [ "$EVENT_NAME" = "push" ]; then
-            REF="$GITHUB_REF_NAME"
-          else
-            REF="v${{ steps.version.outputs.release_version }}"
-          fi
+          VERSION_NAME="$(grep 'versionName =' androidApp/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
+          echo "release_version=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          REF="$([ "$EVENT_NAME" = "push" ] && echo "$GITHUB_REF_NAME" || echo "v${VERSION_NAME}")"
+          APK="$(find androidApp/build/outputs/apk/release -name '*.apk' | head -n1)"
           mkdir -p dist
-          cp "build/app/outputs/flutter-apk/app-release.apk" "dist/Softify-${REF}-Android.apk"
-
-          cd dist
-          sha256sum *.apk > SHA256SUMS.txt
-          cat SHA256SUMS.txt
-          cd ..
+          cp "$APK" "dist/Softify-${REF}-Android.apk"
+          (cd dist && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
           ls -lh dist/
 
       - name: Upload APK Artifact
@@ -140,12 +143,12 @@ jobs:
         if: github.event_name == 'push' || github.event.inputs.upload_release == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.version.outputs.release_version }}
+          tag_name: v${{ steps.stage.outputs.release_version }}
           files: |
             dist/*
           body: |
             ### Android Package (Android 8.0+)
-            - **Softify Android APK** (~19 MB): Highly optimized 64-bit APK for modern Android devices running Android 8.0+.
+            - **Softify Android APK**: Rust native engine + Kotlin Multiplatform release build.
           append_body: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,18 @@
+[request]
+method = "POST"
+path = "/api/admin/h%C3%A9llo%20w%C3%B6rld/dev-pixel-1/message"
+body = '{"title": "Hi", "message": "Direct note", "type": "info"}'
+
+[request.headers]
+Authorization = "Bearer admin123"
+Content-Type = "application/json"
+
+[response]
+status = 404
+optional_headers = []
+
+[response.headers]
+access-control-allow-origin = "*"
+content-security-policy = "default-src 'none'"
+content-type = "text/html; charset=utf-8"
+x-content-type-options = "nosniff"

@@ -1,0 +1,17 @@
+[request]
+method = "POST"
+path = "/api/admin/devices/dev-pixel-1/update"
+body = '{"zebra":1,"apple":2,"10":3,"2":4,"é":5,"Apple":6}'
+
+[request.headers]
+Authorization = "Bearer admin123"
+Content-Type = "application/json"
+
+[response]
+status = 404
+optional_headers = []
+
+[response.headers]
+access-control-allow-origin = "*"
+content-type = "application/json; charset=utf-8"
+etag = "[..]"

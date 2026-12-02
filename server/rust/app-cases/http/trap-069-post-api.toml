@@ -1,0 +1,17 @@
+[request]
+method = "POST"
+path = "/api/admin/devices/h%C3%A9llo%20w%C3%B6rld/maintenance"
+body = '{"affected": false}'
+
+[request.headers]
+Authorization = "Bearer admin123"
+Content-Type = "application/json"
+
+[response]
+status = 404
+optional_headers = []
+
+[response.headers]
+access-control-allow-origin = "*"
+content-type = "application/json; charset=utf-8"
+etag = "[..]"

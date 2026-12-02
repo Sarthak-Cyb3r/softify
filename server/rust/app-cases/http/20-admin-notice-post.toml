@@ -1,0 +1,17 @@
+[request]
+method = "POST"
+path = "/api/admin/notice"
+body = '{"title": "Banner", "message": "Global msg", "type": "info", "targetDeviceId": "all"}'
+
+[request.headers]
+Authorization = "Bearer admin123"
+Content-Type = "application/json"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+access-control-allow-origin = "*"
+content-type = "application/json; charset=utf-8"
+etag = "[..]"

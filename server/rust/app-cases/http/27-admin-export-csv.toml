@@ -1,0 +1,16 @@
+[request]
+method = "GET"
+path = "/api/admin/export/csv"
+
+[request.headers]
+Authorization = "Bearer admin123"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+access-control-allow-origin = "*"
+content-disposition = 'attachment; filename="[..].csv"'
+content-type = "text/csv; charset=utf-8"
+etag = "[..]"

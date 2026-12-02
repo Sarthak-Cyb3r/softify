@@ -74,3 +74,10 @@ Mobile Design Softify/
 *.aab
 *.tar.gz
 dist/
+.gradle/
+**/build/
+rust/target/
+server/rust/*/target/
+androidApp/src/main/jniLibs/
+web/node_modules/
+web/dist/

@@ -1,0 +1,17 @@
+[request]
+method = "POST"
+path = "/api/admin/devices/%F0%9F%91%8D%F0%9F%8F%BD%20thumbs/message"
+body = '{"title": "Hi", "message": "Direct note", "type": "info"}'
+
+[request.headers]
+Authorization = "Bearer admin123"
+Content-Type = "application/json"
+
+[response]
+status = 404
+optional_headers = []
+
+[response.headers]
+access-control-allow-origin = "*"
+content-type = "application/json; charset=utf-8"
+etag = "[..]"

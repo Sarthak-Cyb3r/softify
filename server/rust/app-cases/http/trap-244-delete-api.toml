@@ -1,0 +1,15 @@
+[request]
+method = "DELETE"
+path = "/api/admin/devices/%E6%97%A5%E6%9C%AC%E8%AA%9E"
+
+[request.headers]
+Authorization = "Bearer admin123"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+access-control-allow-origin = "*"
+content-type = "application/json; charset=utf-8"
+etag = "[..]"

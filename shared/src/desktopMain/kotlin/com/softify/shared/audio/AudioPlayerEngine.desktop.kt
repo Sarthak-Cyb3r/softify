@@ -1,0 +1,232 @@
+package com.softify.shared.audio
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.io.File
+import java.net.UnixDomainSocketAddress
+import java.nio.ByteBuffer
+import java.nio.channels.SocketChannel
+import java.nio.file.Files
+import java.nio.file.Path
+
+/**
+ * Desktop JVM audio backend driving `mpv` over its JSON Unix-domain IPC socket
+ * (with graceful fallback to `ffplay` or silent state tracking in headless environments).
+ */
+class DesktopAudioPlayerEngine : AudioPlayerEngine {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val _state = MutableStateFlow(AudioEngineState())
+    override val state: StateFlow<AudioEngineState> = _state.asStateFlow()
+
+    @Volatile
+    private var process: Process? = null
+
+    @Volatile
+    private var ipcSocketPath: Path? = null
+
+    private var pollJob: Job? = null
+
+    override fun playUri(uri: String, headers: Map<String, String>) {
+        stopProcess()
+        _state.update {
+            it.copy(
+                status = PlaybackStatus.BUFFERING,
+                isPlaying = true,
+                positionMs = 0L,
+                durationMs = 0L,
+                currentUri = uri,
+                errorMessage = null,
+            )
+        }
+        val mpvBin = findBinary("mpv")
+        val ffplayBin = if (mpvBin == null) findBinary("ffplay") else null
+        if (mpvBin == null && ffplayBin == null) {
+            _state.update { it.copy(status = PlaybackStatus.READY) }
+            return
+        }
+
+        scope.launch {
+            runCatching {
+                val sockFile = if (mpvBin != null) {
+                    Files.createTempFile("softify-mpv-", ".sock").also { Files.deleteIfExists(it) }
+                } else {
+                    null
+                }
+                ipcSocketPath = sockFile
+
+                val args = buildList {
+                    if (mpvBin != null) {
+                        add(mpvBin)
+                        add("--no-video")
+                        add("--really-quiet")
+                        add("--idle=no")
+                        if (sockFile != null) {
+                            add("--input-ipc-server=${sockFile.toAbsolutePath()}")
+                        }
+                        add("--volume=${(_state.value.volume * 100).toInt().coerceIn(0, 100)}")
+                        add("--speed=${_state.value.speed}")
+                        if (headers.isNotEmpty()) {
+                            val headerArg = headers.entries.joinToString(",") { "${it.key}: ${it.value}" }
+                            add("--http-header-fields=$headerArg")
+                        }
+                    } else if (ffplayBin != null) {
+                        add(ffplayBin)
+                        add("-nodisp")
+                        add("-autoexit")
+                        add("-loglevel")
+                        add("quiet")
+                    }
+                    add(uri)
+                }
+
+                val proc = ProcessBuilder(args).redirectErrorStream(true).start()
+                process = proc
+                _state.update { it.copy(status = PlaybackStatus.READY, isPlaying = true) }
+
+                if (sockFile != null) {
+                    startIpcPolling(proc)
+                }
+
+                val code = proc.waitFor()
+                if (process === proc) {
+                    pollJob?.cancel()
+                    process = null
+                    ipcSocketPath?.let { Files.deleteIfExists(it) }
+                    ipcSocketPath = null
+                    _state.update {
+                        it.copy(
+                            status = if (code == 0) PlaybackStatus.ENDED else PlaybackStatus.IDLE,
+                            isPlaying = false,
+                        )
+                    }
+                }
+            }.onFailure { err ->
+                _state.update {
+                    it.copy(
+                        status = PlaybackStatus.ERROR,
+                        isPlaying = false,
+                        errorMessage = err.message,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun startIpcPolling(proc: Process) {
+        pollJob?.cancel()
+        pollJob = scope.launch {
+            delay(250)
+            while (isActive && process === proc && proc.isAlive) {
+                val posSec = queryMpvDouble("time-pos")
+                val durSec = queryMpvDouble("duration")
+                if (posSec != null || durSec != null) {
+                    _state.update { s ->
+                        s.copy(
+                            positionMs = posSec?.let { (it * 1000.0).toLong().coerceAtLeast(0L) } ?: s.positionMs,
+                            durationMs = durSec?.let { (it * 1000.0).toLong().coerceAtLeast(0L) } ?: s.durationMs,
+                        )
+                    }
+                }
+                delay(500)
+            }
+        }
+    }
+
+    override fun pause() {
+        _state.update { it.copy(isPlaying = false) }
+        scope.launch { sendMpvCommand("""{"command":["set_property","pause",true]}""") }
+    }
+
+    override fun resume() {
+        _state.update { it.copy(isPlaying = true) }
+        scope.launch { sendMpvCommand("""{"command":["set_property","pause",false]}""") }
+    }
+
+    override fun seekTo(positionMs: Long) {
+        val clamped = positionMs.coerceAtLeast(0L)
+        _state.update { it.copy(positionMs = clamped) }
+        val sec = clamped / 1000.0
+        scope.launch { sendMpvCommand("""{"command":["seek",$sec,"absolute"]}""") }
+    }
+
+    override fun stop() {
+        stopProcess()
+        _state.update { it.copy(status = PlaybackStatus.IDLE, isPlaying = false, positionMs = 0L) }
+    }
+
+    override fun setVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        _state.update { it.copy(volume = clamped) }
+        val pct = (clamped * 100.0)
+        scope.launch { sendMpvCommand("""{"command":["set_property","volume",$pct]}""") }
+    }
+
+    override fun setPlaybackSpeed(speed: Float) {
+        val clamped = speed.coerceIn(0.25f, 3.0f)
+        _state.update { it.copy(speed = clamped) }
+        scope.launch { sendMpvCommand("""{"command":["set_property","speed",$clamped]}""") }
+    }
+
+    override fun release() {
+        stopProcess()
+        scope.cancel()
+    }
+
+    private fun stopProcess() {
+        pollJob?.cancel()
+        pollJob = null
+        process?.destroyForcibly()
+        process = null
+        ipcSocketPath?.let { runCatching { Files.deleteIfExists(it) } }
+        ipcSocketPath = null
+    }
+
+    private fun queryMpvDouble(property: String): Double? {
+        val line = sendMpvCommand("""{"command":["get_property","$property"]}""") ?: return null
+        return runCatching {
+            val obj = Json.parseToJsonElement(line).jsonObject
+            if (obj["error"]?.jsonPrimitive?.content != "success") return null
+            obj["data"]?.jsonPrimitive?.doubleOrNull
+        }.getOrNull()
+    }
+
+    private fun sendMpvCommand(jsonLine: String): String? {
+        val sock = ipcSocketPath ?: return null
+        if (!Files.exists(sock)) return null
+        return runCatching {
+            val addr = UnixDomainSocketAddress.of(sock)
+            SocketChannel.open(addr).use { channel ->
+                val payload = (jsonLine + "\n").toByteArray(Charsets.UTF_8)
+                channel.write(ByteBuffer.wrap(payload))
+                val buf = ByteBuffer.allocate(2048)
+                val read = channel.read(buf)
+                if (read > 0) {
+                    String(buf.array(), 0, read, Charsets.UTF_8).lineSequence().firstOrNull()
+                } else {
+                    null
+                }
+            }
+        }.getOrNull()
+    }
+
+    private fun findBinary(name: String): String? {
+        val paths = System.getenv("PATH")?.split(File.pathSeparatorChar).orEmpty()
+        return paths.map { File(it, name) }.firstOrNull { it.canExecute() }?.absolutePath
+    }
+}
+
+actual fun createAudioPlayerEngine(): AudioPlayerEngine = DesktopAudioPlayerEngine()

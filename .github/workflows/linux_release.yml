@@ -14,8 +14,8 @@ on:
 
 jobs:
   build-linux:
-    name: Build Linux x64 Bundle
-    runs-on: ubuntu-22.04
+    name: Build Linux x64 Bundle (Rust + KMP)
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
       contents: write
@@ -24,66 +24,39 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Install Linux Build Dependencies
-        timeout-minutes: 10
-        env:
-          DEBIAN_FRONTEND: noninteractive
-          NEEDRESTART_MODE: a
-        run: |
-          echo "https://mirrors.edge.kernel.org/ubuntu/" | sudo tee /etc/apt/apt-mirrors.txt
-          sudo sed -i 's|http://.*archive.ubuntu.com/ubuntu/|https://mirrors.edge.kernel.org/ubuntu/|g' /etc/apt/sources.list /etc/apt/sources.list.d/* /etc/apt/apt-mirrors.txt 2>/dev/null || true
-          sudo sed -i 's|https://.*archive.ubuntu.com/ubuntu/|https://mirrors.edge.kernel.org/ubuntu/|g' /etc/apt/sources.list /etc/apt/sources.list.d/* /etc/apt/apt-mirrors.txt 2>/dev/null || true
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libgtk-3-dev \
-            liblzma-dev \
-            libasound2-dev \
-            libpulse-dev \
-            libmpv-dev \
-            mpv
-
-      - name: Set up Flutter SDK
-        uses: subosito/flutter-action@v2
+      - name: Set up Java Development Kit
+        uses: actions/setup-java@v4
         with:
-          channel: 'stable'
-          cache: true
-
-      - name: Enable Linux Desktop Support
-        run: flutter config --enable-linux-desktop
-
-      - name: Install Project Dependencies
-        run: flutter pub get
-
-      - name: Generate Drift Database Code
-        run: dart run build_runner build --delete-conflicting-outputs
-
-      - name: Run Quality Verification
-        run: |
-          flutter analyze --no-fatal-infos || true
-          flutter test test/desktop_layout_test.dart test/ui_style_test.dart test/apple_music_and_animated_artwork_test.dart test/apple_music_player_screen_test.dart test/update_changelog_test.dart || true
+          distribution: 'temurin'
+          java-version: '21'
 
       - name: Set up Rust Toolchain
         uses: dtolnay/rust-toolchain@stable
 
       - name: Build Rust Native Engine
         run: |
-          cd rust
-          cargo build --release
-          ls -lh target/release/libsoftify_native.so
+          cargo build --release --manifest-path rust/Cargo.toml
+          ls -lh rust/target/release/libsoftify_native.so
 
-      - name: Build Linux Release Bundle
-        run: |
-          flutter build linux --release
-          mkdir -p build/linux/x64/release/bundle/lib/
-          cp rust/target/release/libsoftify_native.so build/linux/x64/release/bundle/lib/ || true
-          ls -la build/linux/x64/release/bundle/
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Build Desktop KMP Distributable
+        run: gradle :shared:desktopTest :composeApp:createDistributable --no-daemon
 
       - name: Package Release Tarball
         run: |
-          # Create distributable archive with bundle and assets
-          cd build/linux/x64/release
-          tar -czvf "$GITHUB_WORKSPACE/Softify-Linux-x64.tar.gz" bundle
-          ls -lh "$GITHUB_WORKSPACE/Softify-Linux-x64.tar.gz"
+          APP_DIR="$(find composeApp/build/compose/binaries -maxdepth 4 -type d -name 'Softify' -o -name 'softify' | head -n1)"
+          if [ -z "$APP_DIR" ]; then
+            APP_DIR="$(find composeApp/build/compose/binaries -maxdepth 3 -type d -name 'app' | head -n1)"
+          fi
+          mkdir -p dist/bundle
+          cp -r "$APP_DIR"/* dist/bundle/
+          cp rust/target/release/libsoftify_native.so dist/bundle/
+          tar -czvf Softify-Linux-x64.tar.gz -C dist bundle
+          ls -lh Softify-Linux-x64.tar.gz
 
       - name: Upload Release Artifact
         uses: actions/upload-artifact@v4

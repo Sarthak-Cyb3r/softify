@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Error</title>
+</head>
+<body>
+<pre>Cannot POST /api/admin/devices/h%C3%A9llo%20w%C3%B6rld</pre>
+</body>
+</html>

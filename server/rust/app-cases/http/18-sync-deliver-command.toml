@@ -1,0 +1,16 @@
+[request]
+method = "POST"
+path = "/api/device/sync"
+body = '{"deviceId": "dev-pixel-1", "platform": "android", "deviceModel": "Pixel 9 Pro", "appVersion": "4.0.3"}'
+
+[request.headers]
+Content-Type = "application/json"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+access-control-allow-origin = "*"
+content-type = "application/json; charset=utf-8"
+etag = "[..]"

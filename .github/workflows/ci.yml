@@ -12,19 +12,20 @@ on:
 jobs:
   rust-core-tests:
     name: Rust Core Verification & Tests
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
       - name: Set up Rust Toolchain
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
 
       - name: Cache Cargo Dependencies
         uses: actions/cache@v4
         with:
           path: |
-            ~/.cargo/bin/
             ~/.cargo/registry/index/
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
@@ -33,32 +34,72 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-
 
-      - name: Cargo Format & Check
+      - name: Cargo Format, Clippy & Tests
         run: |
           cd rust
-          cargo check --verbose
-
-      - name: Run Rust Unit Tests
-        run: |
-          cd rust
+          cargo fmt --check
+          cargo clippy -- -D warnings
           cargo test --verbose
 
-  flutter-tests:
-    name: Flutter Core Resolver & App Tests
-    runs-on: ubuntu-22.04
+  server-rust-tests:
+    name: Pure Rust Backend Tests
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Set up Flutter SDK
-        uses: subosito/flutter-action@v2
+      - name: Set up Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
         with:
-          channel: 'stable'
-          cache: true
+          components: rustfmt, clippy
 
-      - name: Install Dependencies
-        run: flutter pub get
-
-      - name: Run Key Engine & Resolver Tests
+      - name: Test & Lint Server Crates
         run: |
-          flutter test test/keyboard_shortcuts_and_stream_matching_test.dart test/update_changelog_test.dart test/remote_config_and_updater_test.dart
+          cargo test --manifest-path server/rust/resolver-rs/Cargo.toml
+          cargo test --manifest-path server/rust/app/Cargo.toml
+          cargo clippy --manifest-path server/rust/app/Cargo.toml -- -D warnings
+
+  kmp-desktop-tests:
+    name: KMP + Rust JNI Integration Tests
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java Development Kit
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build Rust Shared Library
+        run: cargo build --release --manifest-path rust/Cargo.toml
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Run KMP Desktop Tests & Compile App
+        run: gradle :shared:desktopTest :composeApp:compileKotlinDesktop --no-daemon
+
+  web-checks:
+    name: Web Frontend Build Check
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install & Build Web
+        run: |
+          cd web
+          npm ci
+          npm run build

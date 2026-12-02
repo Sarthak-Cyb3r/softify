@@ -8,41 +8,27 @@ const DES_KEY: &[u8; 8] = b"38346591";
 
 // DES Initial Permutation (IP) table (1-indexed in spec, converted to 0-indexed)
 const IP: [u8; 64] = [
-    57, 49, 41, 33, 25, 17,  9,  1,
-    59, 51, 43, 35, 27, 19, 11,  3,
-    61, 53, 45, 37, 29, 21, 13,  5,
-    63, 55, 47, 39, 31, 23, 15,  7,
-    56, 48, 40, 32, 24, 16,  8,  0,
-    58, 50, 42, 34, 26, 18, 10,  2,
-    60, 52, 44, 36, 28, 20, 12,  4,
-    62, 54, 46, 38, 30, 22, 14,  6,
+    57, 49, 41, 33, 25, 17, 9, 1, 59, 51, 43, 35, 27, 19, 11, 3, 61, 53, 45, 37, 29, 21, 13, 5, 63,
+    55, 47, 39, 31, 23, 15, 7, 56, 48, 40, 32, 24, 16, 8, 0, 58, 50, 42, 34, 26, 18, 10, 2, 60, 52,
+    44, 36, 28, 20, 12, 4, 62, 54, 46, 38, 30, 22, 14, 6,
 ];
 
 // DES Final Permutation (FP / IP^-1) table
 const FP: [u8; 64] = [
-    39,  7, 47, 15, 55, 23, 63, 31,
-    38,  6, 46, 14, 54, 22, 62, 30,
-    37,  5, 45, 13, 53, 21, 61, 29,
-    36,  4, 44, 12, 52, 20, 60, 28,
-    35,  3, 43, 11, 51, 19, 59, 27,
-    34,  2, 42, 10, 50, 18, 58, 26,
-    33,  1, 41,  9, 49, 17, 57, 25,
-    32,  0, 40,  8, 48, 16, 56, 24,
+    39, 7, 47, 15, 55, 23, 63, 31, 38, 6, 46, 14, 54, 22, 62, 30, 37, 5, 45, 13, 53, 21, 61, 29,
+    36, 4, 44, 12, 52, 20, 60, 28, 35, 3, 43, 11, 51, 19, 59, 27, 34, 2, 42, 10, 50, 18, 58, 26,
+    33, 1, 41, 9, 49, 17, 57, 25, 32, 0, 40, 8, 48, 16, 56, 24,
 ];
 
 // Permuted Choice 1 (PC-1)
 const PC1_C: [u8; 28] = [
-    56, 48, 40, 32, 24, 16,  8,
-     0, 57, 49, 41, 33, 25, 17,
-     9,  1, 58, 50, 42, 34, 26,
-    18, 10,  2, 59, 51, 43, 35,
+    56, 48, 40, 32, 24, 16, 8, 0, 57, 49, 41, 33, 25, 17, 9, 1, 58, 50, 42, 34, 26, 18, 10, 2, 59,
+    51, 43, 35,
 ];
 
 const PC1_D: [u8; 28] = [
-    62, 54, 46, 38, 30, 22, 14,
-     6, 61, 53, 45, 37, 29, 21,
-    13,  5, 60, 52, 44, 36, 28,
-    20, 12,  4, 27, 19, 11,  3,
+    62, 54, 46, 38, 30, 22, 14, 6, 61, 53, 45, 37, 29, 21, 13, 5, 60, 52, 44, 36, 28, 20, 12, 4,
+    27, 19, 11, 3,
 ];
 
 // Shift schedule for key schedule
@@ -50,26 +36,14 @@ const SHIFTS: [u32; 16] = [1, 1, 2, 2, 2, 2, 2, 2, 1, 2, 2, 2, 2, 2, 2, 1];
 
 // Permuted Choice 2 (PC-2)
 const PC2: [u8; 48] = [
-    13, 16, 10, 23,  0,  4,
-     2, 27, 14,  5, 20,  9,
-    22, 18, 11,  3, 25,  7,
-    15,  6, 26, 19, 12,  1,
-    40, 51, 30, 36, 46, 54,
-    29, 39, 50, 44, 32, 47,
-    43, 48, 38, 55, 33, 52,
-    45, 41, 49, 35, 28, 31,
+    13, 16, 10, 23, 0, 4, 2, 27, 14, 5, 20, 9, 22, 18, 11, 3, 25, 7, 15, 6, 26, 19, 12, 1, 40, 51,
+    30, 36, 46, 54, 29, 39, 50, 44, 32, 47, 43, 48, 38, 55, 33, 52, 45, 41, 49, 35, 28, 31,
 ];
 
 // Expansion table (E)
 const E: [u8; 48] = [
-    31,  0,  1,  2,  3,  4,
-     3,  4,  5,  6,  7,  8,
-     7,  8,  9, 10, 11, 12,
-    11, 12, 13, 14, 15, 16,
-    15, 16, 17, 18, 19, 20,
-    19, 20, 21, 22, 23, 24,
-    23, 24, 25, 26, 27, 28,
-    27, 28, 29, 30, 31,  0,
+    31, 0, 1, 2, 3, 4, 3, 4, 5, 6, 7, 8, 7, 8, 9, 10, 11, 12, 11, 12, 13, 14, 15, 16, 15, 16, 17,
+    18, 19, 20, 19, 20, 21, 22, 23, 24, 23, 24, 25, 26, 27, 28, 27, 28, 29, 30, 31, 0,
 ];
 
 // S-boxes (S1 to S8)
@@ -134,10 +108,8 @@ const S_BOXES: [[[u8; 16]; 4]; 8] = [
 
 // Permutation table (P)
 const P: [u8; 32] = [
-    15,  6, 19, 20, 28, 11, 27, 16,
-     0, 14, 22, 25,  4, 17, 30,  9,
-     1,  7, 23, 13, 31, 26,  2,  8,
-    18, 12, 29,  5, 21, 10,  3, 24,
+    15, 6, 19, 20, 28, 11, 27, 16, 0, 14, 22, 25, 4, 17, 30, 9, 1, 7, 23, 13, 31, 26, 2, 8, 18, 12,
+    29, 5, 21, 10, 3, 24,
 ];
 
 // Generate 16 subkeys for DES from an 8-byte key
@@ -187,11 +159,11 @@ fn feistel(r: u32, subkey: u64) -> u32 {
     let x = er ^ subkey;
     let mut s_out = 0u32;
 
-    for s in 0..8 {
+    for (s, s_box) in S_BOXES.iter().enumerate() {
         let chunk = ((x >> (42 - s * 6)) & 0x3F) as u8;
         let row = (((chunk >> 5) & 1) << 1) | (chunk & 1);
         let col = (chunk >> 1) & 0x0F;
-        let val = S_BOXES[s][row as usize][col as usize];
+        let val = s_box[row as usize][col as usize];
         s_out = (s_out << 4) | (val as u32);
     }
 
@@ -266,15 +238,10 @@ pub fn decrypt_saavn_media_url(encrypted_b64: &str, target_bitrate: u32) -> Resu
     let subkeys = des_key_schedule(DES_KEY);
     let mut decrypted_bytes = Vec::with_capacity(raw_ciphertext.len());
 
-    for chunk in raw_ciphertext.chunks_exact(8) {
-        let mut block = 0u64;
-        for &b in chunk {
-            block = (block << 8) | (b as u64);
-        }
+    for chunk in raw_ciphertext.as_chunks::<8>().0 {
+        let block = u64::from_be_bytes(*chunk);
         let decrypted_block = des_decrypt_block(block, &subkeys);
-        for i in (0..8).rev() {
-            decrypted_bytes.push(((decrypted_block >> (i * 8)) & 0xFF) as u8);
-        }
+        decrypted_bytes.extend_from_slice(&decrypted_block.to_be_bytes());
     }
 
     // Convert to UTF-8
@@ -285,7 +252,12 @@ pub fn decrypt_saavn_media_url(encrypted_b64: &str, target_bitrate: u32) -> Resu
     let mut clean_url = if let Some(idx) = mp4_idx {
         raw_text[..idx + 4].to_string()
     } else {
-        raw_text.chars().filter(|c| c.is_ascii_graphic() || *c == ' ').collect::<String>().trim().to_string()
+        raw_text
+            .chars()
+            .filter(|c| c.is_ascii_graphic() || *c == ' ')
+            .collect::<String>()
+            .trim()
+            .to_string()
     };
 
     // Ensure HTTPS

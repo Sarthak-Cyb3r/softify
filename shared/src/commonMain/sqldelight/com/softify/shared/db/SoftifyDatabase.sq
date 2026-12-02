@@ -1,0 +1,131 @@
+CREATE TABLE tracks (
+    id TEXT NOT NULL PRIMARY KEY,
+    source_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    artist TEXT NOT NULL,
+    album TEXT,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    cover_url TEXT,
+    is_liked INTEGER NOT NULL DEFAULT 0,
+    updated_at_ms INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE playlists (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT,
+    is_imported INTEGER NOT NULL DEFAULT 0,
+    source_url TEXT,
+    created_at_ms INTEGER NOT NULL
+);
+
+CREATE TABLE playlist_entries (
+    playlist_id TEXT NOT NULL,
+    track_id TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    added_at_ms INTEGER NOT NULL,
+    PRIMARY KEY (playlist_id, track_id)
+);
+
+CREATE TABLE listening_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    track_id TEXT NOT NULL,
+    played_at_ms INTEGER NOT NULL,
+    completion_ratio REAL NOT NULL DEFAULT 1.0,
+    skipped INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE taste_profile (
+    entity_key TEXT NOT NULL PRIMARY KEY,
+    score REAL NOT NULL DEFAULT 0.0,
+    play_count INTEGER NOT NULL DEFAULT 0,
+    updated_at_ms INTEGER NOT NULL
+);
+
+CREATE TABLE cooccurrence (
+    source_track_id TEXT NOT NULL,
+    target_track_id TEXT NOT NULL,
+    weight REAL NOT NULL DEFAULT 1.0,
+    PRIMARY KEY (source_track_id, target_track_id)
+);
+
+CREATE TABLE bandit_states (
+    shelf_id TEXT NOT NULL PRIMARY KEY,
+    epsilon REAL NOT NULL DEFAULT 0.1,
+    pull_count INTEGER NOT NULL DEFAULT 0,
+    cumulative_reward REAL NOT NULL DEFAULT 0.0,
+    current_novelty_ratio REAL NOT NULL DEFAULT 0.2,
+    updated_at_ms INTEGER NOT NULL
+);
+
+CREATE TABLE artist_snoozes (
+    artist_id TEXT NOT NULL PRIMARY KEY,
+    snoozed_until_ms INTEGER NOT NULL
+);
+
+CREATE TABLE app_settings (
+    key TEXT NOT NULL PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+upsertTrack:
+INSERT OR REPLACE INTO tracks (id, source_id, title, artist, album, duration_ms, cover_url, is_liked, updated_at_ms)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectAllTracks:
+SELECT * FROM tracks ORDER BY updated_at_ms DESC;
+
+selectLikedTracks:
+SELECT * FROM tracks WHERE is_liked = 1 ORDER BY updated_at_ms DESC;
+
+setTrackLiked:
+UPDATE tracks SET is_liked = ?, updated_at_ms = ? WHERE id = ?;
+
+upsertPlaylist:
+INSERT OR REPLACE INTO playlists (id, name, description, is_imported, source_url, created_at_ms)
+VALUES (?, ?, ?, ?, ?, ?);
+
+selectAllPlaylists:
+SELECT * FROM playlists ORDER BY created_at_ms DESC;
+
+deletePlaylist:
+DELETE FROM playlists WHERE id = ?;
+
+insertPlaylistEntry:
+INSERT OR REPLACE INTO playlist_entries (playlist_id, track_id, position, added_at_ms)
+VALUES (?, ?, ?, ?);
+
+selectTracksForPlaylist:
+SELECT t.* FROM tracks t
+INNER JOIN playlist_entries pe ON pe.track_id = t.id
+WHERE pe.playlist_id = ?
+ORDER BY pe.position ASC;
+
+insertHistory:
+INSERT INTO listening_history (track_id, played_at_ms, completion_ratio, skipped)
+VALUES (?, ?, ?, ?);
+
+selectRecentHistory:
+SELECT t.*, lh.played_at_ms FROM listening_history lh
+INNER JOIN tracks t ON t.id = lh.track_id
+ORDER BY lh.played_at_ms DESC
+LIMIT ?;
+
+upsertSetting:
+INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?);
+
+selectSetting:
+SELECT value FROM app_settings WHERE key = ?;
+
+upsertSnooze:
+INSERT OR REPLACE INTO artist_snoozes (artist_id, snoozed_until_ms) VALUES (?, ?);
+
+selectActiveSnoozes:
+SELECT artist_id FROM artist_snoozes WHERE snoozed_until_ms > ?;
+
+upsertBanditState:
+INSERT OR REPLACE INTO bandit_states (shelf_id, epsilon, pull_count, cumulative_reward, current_novelty_ratio, updated_at_ms)
+VALUES (?, ?, ?, ?, ?, ?);
+
+selectBanditState:
+SELECT * FROM bandit_states WHERE shelf_id = ?;

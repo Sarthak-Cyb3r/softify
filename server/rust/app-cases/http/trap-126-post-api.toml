@@ -1,0 +1,17 @@
+[request]
+method = "POST"
+path = "/api/%E6%97%A5%E6%9C%AC%E8%AA%9E/sync"
+body = '{"deviceId": "dev-pixel-1", "platform": "android", "deviceModel": "Pixel 9 Pro", "appVersion": "4.0.3"}'
+
+[request.headers]
+Content-Type = "application/json"
+
+[response]
+status = 404
+optional_headers = []
+
+[response.headers]
+access-control-allow-origin = "*"
+content-security-policy = "default-src 'none'"
+content-type = "text/html; charset=utf-8"
+x-content-type-options = "nosniff"

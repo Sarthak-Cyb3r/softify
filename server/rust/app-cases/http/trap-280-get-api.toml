@@ -1,0 +1,16 @@
+[request]
+method = "GET"
+path = "/api/%F0%9F%91%A8%E2%80%8D%F0%9F%91%A9%E2%80%8D%F0%9F%91%A7%20family/devices"
+
+[request.headers]
+Authorization = "Bearer admin123"
+
+[response]
+status = 404
+optional_headers = []
+
+[response.headers]
+access-control-allow-origin = "*"
+content-security-policy = "default-src 'none'"
+content-type = "text/html; charset=utf-8"
+x-content-type-options = "nosniff"

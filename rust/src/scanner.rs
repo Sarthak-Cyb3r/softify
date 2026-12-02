@@ -1,7 +1,6 @@
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::path::Path;
 use walkdir::WalkDir;
 
 #[derive(Serialize, Deserialize, Debug)]

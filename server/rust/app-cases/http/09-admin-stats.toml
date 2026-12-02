@@ -1,0 +1,15 @@
+[request]
+method = "GET"
+path = "/api/admin/stats"
+
+[request.headers]
+Authorization = "Bearer admin123"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+access-control-allow-origin = "*"
+content-type = "application/json; charset=utf-8"
+etag = "[..]"

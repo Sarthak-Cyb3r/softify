@@ -1,0 +1,12 @@
+[request]
+method = "GET"
+path = "/api/device/status/h%C3%A9llo%20w%C3%B6rld"
+
+[response]
+status = 404
+optional_headers = []
+
+[response.headers]
+access-control-allow-origin = "*"
+content-type = "application/json; charset=utf-8"
+etag = "[..]"

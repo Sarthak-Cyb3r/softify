@@ -1,0 +1,16 @@
+[request]
+method = "GET"
+path = "/api/%E6%97%A5%E6%9C%AC%E8%AA%9E/stats"
+
+[request.headers]
+Authorization = "Bearer admin123"
+
+[response]
+status = 404
+optional_headers = []
+
+[response.headers]
+access-control-allow-origin = "*"
+content-security-policy = "default-src 'none'"
+content-type = "text/html; charset=utf-8"
+x-content-type-options = "nosniff"

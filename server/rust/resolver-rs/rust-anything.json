@@ -1,0 +1,30 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "resolver.js",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "resolver-rs",
+  "exports": [
+    {
+      "name": "resolveExactDeviceModel",
+      "file": "resolver.js",
+      "line": 5,
+      "params": [
+        {
+          "name": "info",
+          "ts_type": "unknown",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": []
+}
