@@ -1,5 +1,10 @@
 package com.softify.app
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -13,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationDrawerItem
@@ -39,8 +43,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.softify.app.theme.MdSpacing
 import com.softify.app.theme.SoftifyTheme
-import com.softify.app.ui.EqualizerScreen
 import com.softify.app.ui.FlaticonIcon
+import com.softify.app.ui.FullScreenPlayerScreen
 import com.softify.app.ui.HomeScreen
 import com.softify.app.ui.LibraryScreen
 import com.softify.app.ui.MiniPlayerBar
@@ -58,7 +62,6 @@ enum class SoftifyDestination(
     Home("Home", SoftifyIcon.Home),
     Search("Search", SoftifyIcon.Search),
     Library("Library", SoftifyIcon.Library),
-    Equalizer("DSP & EQ", SoftifyIcon.Equalizer),
     Settings("Settings", SoftifyIcon.Settings),
 }
 
@@ -72,7 +75,7 @@ fun SoftifyApp(
     val useDark = state.darkThemeOverride ?: systemDark
 
     var destination by remember { mutableStateOf(SoftifyDestination.Home) }
-    var showFullPlayerSheet by remember { mutableStateOf(false) }
+    var showFullScreenPlayer by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(state.statusMessage) {
@@ -110,7 +113,7 @@ fun SoftifyApp(
                         drawerContent = {
                             PermanentDrawerSheet(
                                 drawerContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                                modifier = Modifier.width(240.dp),
+                                modifier = Modifier.width(232.dp),
                             ) {
                                 Text(
                                     text = "Softify",
@@ -160,6 +163,8 @@ fun SoftifyApp(
                                 onToggleShuffle = controller::toggleShuffle,
                                 onCycleRepeat = controller::cycleRepeatMode,
                                 onToggleLike = controller::toggleLike,
+                                onPlayQueueIndex = controller::playQueueIndex,
+                                onOpenFullPlayer = { showFullScreenPlayer = true },
                                 modifier = Modifier
                                     .width(340.dp)
                                     .fillMaxHeight()
@@ -186,7 +191,7 @@ fun SoftifyApp(
                                     state = state,
                                     onTogglePlayPause = controller::togglePlayPause,
                                     onNext = controller::skipNext,
-                                    onOpenFullPlayer = { showFullPlayerSheet = true },
+                                    onOpenFullPlayer = { showFullScreenPlayer = true },
                                 )
                                 if (isCompact) {
                                     NavigationBar(
@@ -247,22 +252,27 @@ fun SoftifyApp(
                     }
                 }
 
-                if (showFullPlayerSheet && !isExpanded) {
-                    ModalBottomSheet(onDismissRequest = { showFullPlayerSheet = false }) {
-                        NowPlayingPane(
-                            state = state,
-                            onTogglePlayPause = controller::togglePlayPause,
-                            onNext = controller::skipNext,
-                            onPrev = controller::skipPrevious,
-                            onSeek = controller::seekTo,
-                            onToggleShuffle = controller::toggleShuffle,
-                            onCycleRepeat = controller::cycleRepeatMode,
-                            onToggleLike = controller::toggleLike,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = MdSpacing.md),
-                        )
-                    }
+                AnimatedVisibility(
+                    visible = showFullScreenPlayer,
+                    enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+                    exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+                ) {
+                    FullScreenPlayerScreen(
+                        state = state,
+                        onDismiss = { showFullScreenPlayer = false },
+                        onTogglePlayPause = controller::togglePlayPause,
+                        onNext = controller::skipNext,
+                        onPrev = controller::skipPrevious,
+                        onSeek = controller::seekTo,
+                        onToggleShuffle = controller::toggleShuffle,
+                        onCycleRepeat = controller::cycleRepeatMode,
+                        onToggleLike = controller::toggleLike,
+                        onPlayQueueIndex = controller::playQueueIndex,
+                        onOpenSettings = {
+                            showFullScreenPlayer = false
+                            destination = SoftifyDestination.Settings
+                        },
+                    )
                 }
             }
         }
@@ -283,11 +293,13 @@ private fun SoftifyDestinationContent(
             columns = feedColumns,
             onPlayTrack = controller::playTrack,
             onToggleLike = controller::toggleLike,
+            onRefreshRecommendations = controller::refreshRecommendationsNow,
             modifier = modifier,
         )
         SoftifyDestination.Search -> SearchScreen(
             state = state,
             onQueryChange = controller::updateSearchQuery,
+            onToggleShowVariants = controller::setShowSearchVariants,
             onPlayTrack = controller::playTrack,
             onToggleLike = controller::toggleLike,
             modifier = modifier,
@@ -300,17 +312,13 @@ private fun SoftifyDestinationContent(
             onImportSpotify = controller::importSpotifyPlaylist,
             modifier = modifier,
         )
-        SoftifyDestination.Equalizer -> EqualizerScreen(
-            state = state,
-            onToggleEnabled = controller::setEqualizerEnabled,
-            onSelectPreset = controller::selectEqualizerPreset,
-            onBandGainChange = controller::updateBandGain,
-            onSelectLoudnessProfile = controller::setLoudnessProfile,
-            modifier = modifier,
-        )
         SoftifyDestination.Settings -> SettingsScreen(
             state = state,
             onQualityChange = controller::setQualityPreset,
+            onToggleEqEnabled = controller::setEqualizerEnabled,
+            onSelectEqPreset = controller::selectEqualizerPreset,
+            onBandGainChange = controller::updateBandGain,
+            onSelectLoudnessProfile = controller::setLoudnessProfile,
             onDarkThemeOverride = controller::setDarkThemeOverride,
             onDynamicColorChange = controller::setDynamicColorEnabled,
             modifier = modifier,

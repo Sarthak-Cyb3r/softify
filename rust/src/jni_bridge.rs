@@ -1,15 +1,17 @@
 use jni::objects::{JClass, JString};
-use jni::sys::{jdouble, jint, jstring};
+use jni::sys::{jboolean, jdouble, jint, jstring};
 use jni::JNIEnv;
 
 use crate::cipher::{decrypt_saavn_media_url, normalize_text, phonetic_simplify};
 use crate::dsp::{compute_loudness_gain, default_eq_presets};
 use crate::lyrics::{parse_lrc, parse_ttml, parsed_to_synced_lyrics};
-use crate::models::{LoudnessProfile, SearchCandidate, Track};
+use crate::models::{LoudnessProfile, RecommendationCandidate, SearchCandidate, Track};
 use crate::playlist::{deduplicate_tracks, generate_m3u8, parse_m3u8};
-use crate::recommendations::apply_mmr;
+use crate::recommendations::{apply_mmr, default_ranker_weights, rank_recommendations};
 use crate::scanner::scan_local_directory;
-use crate::search::{classify_intent, normalize_search_text, rerank_candidates};
+use crate::search::{
+    classify_intent, normalize_search_text, rerank_candidates, rerank_candidates_with_options,
+};
 
 fn get_str(env: &mut JNIEnv, input: &JString) -> Option<String> {
     env.get_string(input).ok().map(Into::into)
@@ -163,6 +165,45 @@ pub extern "system" fn Java_com_softify_shared_engine_SoftifyRustBridge_rerankSe
     let c_json = get_str(&mut env, &candidates_json).unwrap_or_else(|| "[]".into());
     let candidates: Vec<SearchCandidate> = serde_json::from_str(&c_json).unwrap_or_default();
     let ranked = rerank_candidates(&q, candidates, None);
+    let out = serde_json::to_string(&ranked).unwrap_or_else(|_| "[]".into());
+    ret_str(&mut env, &out)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_softify_shared_engine_SoftifyRustBridge_rerankSearchOptionsJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    query: JString,
+    candidates_json: JString,
+    collapse_variants: jboolean,
+) -> jstring {
+    let q = get_str(&mut env, &query).unwrap_or_default();
+    let c_json = get_str(&mut env, &candidates_json).unwrap_or_else(|| "[]".into());
+    let candidates: Vec<SearchCandidate> = serde_json::from_str(&c_json).unwrap_or_default();
+    let ranked = rerank_candidates_with_options(&q, candidates, None, collapse_variants != 0);
+    let out = serde_json::to_string(&ranked).unwrap_or_else(|_| "[]".into());
+    ret_str(&mut env, &out)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_softify_shared_engine_SoftifyRustBridge_rankRecommendationsJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    candidates_json: JString,
+    weights_json: JString,
+) -> jstring {
+    let c_json = get_str(&mut env, &candidates_json).unwrap_or_else(|| "[]".into());
+    let w_json = get_str(&mut env, &weights_json).unwrap_or_else(|| "{}".into());
+    let candidates: Vec<RecommendationCandidate> =
+        serde_json::from_str(&c_json).unwrap_or_default();
+    let parsed_weights: std::collections::HashMap<String, f64> =
+        serde_json::from_str(&w_json).unwrap_or_default();
+    let weights = if parsed_weights.is_empty() {
+        default_ranker_weights()
+    } else {
+        parsed_weights
+    };
+    let ranked = rank_recommendations(&weights, candidates);
     let out = serde_json::to_string(&ranked).unwrap_or_else(|_| "[]".into());
     ret_str(&mut env, &out)
 }

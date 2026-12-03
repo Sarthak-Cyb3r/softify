@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -21,8 +20,9 @@ import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,24 +43,30 @@ fun HomeScreen(
     columns: Int,
     onPlayTrack: (Track) -> Unit,
     onToggleLike: (String) -> Unit,
+    onRefreshRecommendations: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val filters = listOf("All", "Liked", "Synthwave", "Vocals")
-    var selectedFilter by remember { mutableStateOf("All") }
+    val allCombined = remember(state.recommendations, state.libraryTracks) {
+        (state.recommendations + state.libraryTracks).distinctBy { it.id }
+    }
+    val topArtists = remember(allCombined) {
+        allCombined
+            .map { it.artist.substringBefore(',').substringBefore('&').trim() }
+            .filter { it.isNotBlank() && it != "Unknown Artist" }
+            .distinct()
+            .take(3)
+    }
+    val filters = remember(topArtists) {
+        listOf("Recommended", "Liked", "All") + topArtists
+    }
+    var selectedFilter by remember { mutableStateOf("Recommended") }
 
-    val displayedTracks = remember(state.libraryTracks, selectedFilter) {
+    val displayedTracks = remember(state.recommendations, state.libraryTracks, selectedFilter) {
         when (selectedFilter) {
-            "Liked" -> state.libraryTracks.filter { it.isLiked }
-            "Synthwave" -> state.libraryTracks.filter {
-                it.artist.contains("Kavinsky", ignoreCase = true) ||
-                    it.artist.contains("HOME", ignoreCase = true) ||
-                    it.artist.contains("M83", ignoreCase = true)
-            }
-            "Vocals" -> state.libraryTracks.filter {
-                it.artist.contains("Arijit", ignoreCase = true) ||
-                    it.artist.contains("Weeknd", ignoreCase = true)
-            }
-            else -> state.libraryTracks
+            "Recommended" -> state.recommendations.ifEmpty { state.libraryTracks }
+            "Liked" -> allCombined.filter { it.isLiked }
+            "All" -> allCombined
+            else -> allCombined.filter { it.artist.contains(selectedFilter, ignoreCase = true) }
         }
     }
 
@@ -70,16 +76,33 @@ fun HomeScreen(
             .padding(horizontal = MdSpacing.sm),
     ) {
         Spacer(modifier = Modifier.height(MdSpacing.sm))
-        Text(
-            text = "For You",
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            text = "Rust DSP • ${state.qualityPreset.name.lowercase().replaceFirstChar { it.uppercase() }} • ${state.loudnessProfile.name.lowercase().replaceFirstChar { it.uppercase() }} LUFS",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "For You",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "Rust Recommendations • ${state.qualityPreset.name.lowercase().replaceFirstChar { it.uppercase() }} • ${state.loudnessProfile.name.lowercase().replaceFirstChar { it.uppercase() }}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            OutlinedButton(onClick = onRefreshRecommendations) {
+                Text("Refresh Mix")
+            }
+        }
+
+        if (state.isRefreshingRecommendations) {
+            Spacer(modifier = Modifier.height(MdSpacing.xxs))
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+
         Spacer(modifier = Modifier.height(MdSpacing.xs))
 
         LazyRow(
@@ -96,22 +119,35 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(MdSpacing.sm))
 
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(columns.coerceAtLeast(1)),
-            contentPadding = PaddingValues(bottom = MdSpacing.xl),
-            verticalArrangement = Arrangement.spacedBy(MdSpacing.sm),
-            horizontalArrangement = Arrangement.spacedBy(MdSpacing.sm),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            items(displayedTracks, key = { it.id }) { track ->
-                val isCurrent = state.queue.currentTrack?.id == track.id
-                TrackFeedCard(
-                    track = track,
-                    isCurrent = isCurrent,
-                    isPlaying = isCurrent && state.isPlaying,
-                    onPlay = { onPlayTrack(track) },
-                    onToggleLike = { onToggleLike(track.id) },
+        if (displayedTracks.isEmpty()) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                Text(
+                    text = "No matching tracks yet — search or scan your library.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(columns.coerceAtLeast(1)),
+                contentPadding = PaddingValues(bottom = MdSpacing.xl),
+                verticalArrangement = Arrangement.spacedBy(MdSpacing.sm),
+                horizontalArrangement = Arrangement.spacedBy(MdSpacing.sm),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                items(displayedTracks, key = { it.id }) { track ->
+                    val isCurrent = state.queue.currentTrack?.id == track.id
+                    TrackFeedCard(
+                        track = track,
+                        isCurrent = isCurrent,
+                        isPlaying = isCurrent && state.isPlaying,
+                        onPlay = { onPlayTrack(track) },
+                        onToggleLike = { onToggleLike(track.id) },
+                    )
+                }
             }
         }
     }
@@ -143,28 +179,22 @@ private fun TrackFeedCard(
                 horizontalArrangement = Arrangement.spacedBy(MdSpacing.sm),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Surface(
+                TrackArtwork(
+                    coverUrl = track.coverUrl,
+                    title = track.title,
+                    size = 52.dp,
                     shape = MaterialTheme.shapes.small,
-                    color = if (isCurrent) {
+                    containerColor = if (isCurrent) {
                         MaterialTheme.colorScheme.primary
                     } else {
                         MaterialTheme.colorScheme.surfaceContainerHigh
                     },
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        FlaticonIcon(
-                            icon = SoftifyIcon.Music,
-                            contentDescription = track.title,
-                            size = 24.dp,
-                            tint = if (isCurrent) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.primary
-                            },
-                        )
-                    }
-                }
+                    iconTint = if (isCurrent) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
+                )
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(

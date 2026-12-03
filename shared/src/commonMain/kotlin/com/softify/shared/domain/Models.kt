@@ -126,6 +126,13 @@ data class SearchCandidate(
 )
 
 @Serializable
+data class RecommendationCandidate(
+    val track: Track,
+    val features: Map<String, Double> = emptyMap(),
+    val score: Double = 0.0,
+)
+
+@Serializable
 data class ScannedAudioTrack(
     val path: String,
     val title: String,

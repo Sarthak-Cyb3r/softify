@@ -2,6 +2,7 @@ package com.softify.shared.engine
 
 import com.softify.shared.domain.EqualizerPreset
 import com.softify.shared.domain.LoudnessProfile
+import com.softify.shared.domain.RecommendationCandidate
 import com.softify.shared.domain.ScannedAudioTrack
 import com.softify.shared.domain.SearchCandidate
 import com.softify.shared.domain.SearchIntent
@@ -65,9 +66,24 @@ class SoftifyCoreService(
     fun normalizeSearchQuery(query: String): String =
         SoftifyRustBridge.normalizeSearchText(query)
 
-    fun rerankSearch(query: String, candidates: List<SearchCandidate>): List<SearchCandidate> {
+    fun rerankSearch(
+        query: String,
+        candidates: List<SearchCandidate>,
+        collapseVariants: Boolean = true,
+    ): List<SearchCandidate> {
         val payload = json.encodeToString(candidates)
-        return json.decodeFromString(SoftifyRustBridge.rerankSearchJson(query, payload))
+        return json.decodeFromString(
+            SoftifyRustBridge.rerankSearchOptionsJson(query, payload, collapseVariants),
+        )
+    }
+
+    fun rankRecommendations(
+        candidates: List<RecommendationCandidate>,
+        weights: Map<String, Double> = emptyMap(),
+    ): List<RecommendationCandidate> {
+        val cPayload = json.encodeToString(candidates)
+        val wPayload = json.encodeToString(weights)
+        return json.decodeFromString(SoftifyRustBridge.rankRecommendationsJson(cPayload, wPayload))
     }
 
     fun applyMmrDiversity(

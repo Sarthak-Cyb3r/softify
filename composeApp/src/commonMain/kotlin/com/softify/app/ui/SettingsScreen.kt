@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.softify.app.theme.MdSpacing
 import com.softify.shared.domain.AudioQualityPreset
+import com.softify.shared.domain.LoudnessProfile
 import com.softify.shared.state.SoftifyUiState
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -32,6 +33,10 @@ import com.softify.shared.state.SoftifyUiState
 fun SettingsScreen(
     state: SoftifyUiState,
     onQualityChange: (AudioQualityPreset) -> Unit,
+    onToggleEqEnabled: (Boolean) -> Unit,
+    onSelectEqPreset: (String) -> Unit,
+    onBandGainChange: (Int, Double) -> Unit,
+    onSelectLoudnessProfile: (LoudnessProfile) -> Unit,
     onDarkThemeOverride: (Boolean?) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
@@ -68,6 +73,16 @@ fun SettingsScreen(
                 )
             }
         }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+        EqualizerSection(
+            state = state,
+            onToggleEnabled = onToggleEqEnabled,
+            onSelectPreset = onSelectEqPreset,
+            onBandGainChange = onBandGainChange,
+            onSelectLoudnessProfile = onSelectLoudnessProfile,
+        )
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
@@ -115,5 +130,6 @@ fun SettingsScreen(
             headlineContent = { Text("Architecture") },
             supportingContent = { Text("Rust Native Engine (softify_native) + Kotlin Multiplatform + Material 3") },
         )
+        Spacer(modifier = Modifier.height(MdSpacing.xl))
     }
 }

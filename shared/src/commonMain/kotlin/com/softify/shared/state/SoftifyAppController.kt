@@ -12,6 +12,7 @@ import com.softify.shared.domain.EqualizerState
 import com.softify.shared.domain.LoudnessProfile
 import com.softify.shared.domain.Playlist
 import com.softify.shared.domain.QueueState
+import com.softify.shared.domain.RecommendationCandidate
 import com.softify.shared.domain.RepeatMode
 import com.softify.shared.domain.SearchCandidate
 import com.softify.shared.domain.SearchIntent
@@ -27,6 +28,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,22 +41,25 @@ data class SoftifyUiState(
     val isPlaying: Boolean = false,
     val isResolvingStream: Boolean = false,
     val isSearchingOnline: Boolean = false,
+    val isRefreshingRecommendations: Boolean = false,
     val statusMessage: String? = null,
     val repeatMode: RepeatMode = RepeatMode.OFF,
     val shuffleEnabled: Boolean = false,
+    val showSearchVariants: Boolean = false,
     val qualityPreset: AudioQualityPreset = AudioQualityPreset.STANDARD,
     val loudnessProfile: LoudnessProfile = LoudnessProfile.NORMAL,
     val computedGainMultiplier: Double = 1.0,
     val equalizer: EqualizerState = EqualizerState(),
     val presets: List<EqualizerPreset> = emptyList(),
     val libraryTracks: List<Track> = emptyList(),
+    val recommendations: List<Track> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
     val searchQuery: String = "",
     val searchIntent: SearchIntent = SearchIntent.SONG,
     val searchResults: List<SearchCandidate> = emptyList(),
     val activeLyrics: SyncedLyrics? = null,
     val darkThemeOverride: Boolean? = null,
-    val dynamicColorEnabled: Boolean = true,
+    val dynamicColorEnabled: Boolean = false,
     val serverUrl: String = "http://localhost:3000",
     val fleetAllowed: Boolean? = null,
     val audioState: AudioEngineState = AudioEngineState(),
@@ -153,14 +158,24 @@ class SoftifyAppController(
     private val enableRemoteCalls: Boolean = false,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val artistSkipPenalties = mutableMapOf<String, Int>()
     private val _state = MutableStateFlow(initialState())
     val state: StateFlow<SoftifyUiState> = _state.asStateFlow()
 
     private var playJob: Job? = null
     private var searchJob: Job? = null
+    private var radioJob: Job? = null
     private var lastObservedStatus: PlaybackStatus = PlaybackStatus.IDLE
 
     init {
+        if (enableRemoteCalls && streamResolver != null) {
+            scope.launch {
+                val seed = _state.value.libraryTracks.firstOrNull { it.isLiked } ?: _state.value.libraryTracks.firstOrNull()
+                if (seed != null) {
+                    refreshOnlineRecommendations(seed = seed, updateUpcomingQueue = false)
+                }
+            }
+        }
         if (audioEngine != null) {
             scope.launch {
                 audioEngine.state.collect { eng ->
@@ -220,17 +235,152 @@ class SoftifyAppController(
         val gain = runCatching {
             core.computeLoudnessGain(savedLoudness, -10.5, 0.95, 0.0)
         }.getOrDefault(1.0)
+        val recentHistory = runCatching { repository?.getRecentHistory(40).orEmpty() }.getOrDefault(emptyList())
+        val initialRecs = computeRecommendations(
+            seed = recentHistory.firstOrNull() ?: catalog.firstOrNull { it.isLiked },
+            pool = catalog + recentHistory,
+            history = recentHistory,
+            liked = catalog.filter { it.isLiked },
+            limit = 16,
+        )
+        val initialQueueTracks = if (initialRecs.isNotEmpty()) initialRecs else catalog
 
         return SoftifyUiState(
-            queue = QueueState(tracks = catalog, currentIndex = 0, positionMs = 0L),
+            queue = QueueState(tracks = initialQueueTracks, currentIndex = 0, positionMs = 0L),
             qualityPreset = savedQuality,
             loudnessProfile = savedLoudness,
             presets = presets,
             libraryTracks = catalog,
+            recommendations = initialRecs,
             playlists = playlists,
             activeLyrics = demoLyrics,
             computedGainMultiplier = gain,
         )
+    }
+
+    private fun normalizeArtistKey(artist: String): String =
+        artist.lowercase().substringBefore(',').substringBefore('&').substringBefore("feat").trim()
+
+    private fun computeRecommendations(
+        seed: Track?,
+        pool: List<Track>,
+        history: List<Track> = repository?.getRecentHistory(40).orEmpty(),
+        liked: List<Track> = pool.filter { it.isLiked },
+        limit: Int = 18,
+    ): List<Track> {
+        val uniquePool = pool
+            .filter { !it.isUnavailable }
+            .distinctBy { "${core.normalizeSearchQuery(it.title)}|${normalizeArtistKey(it.artist)}" }
+            .filter { seed == null || it.id != seed.id }
+
+        if (uniquePool.isEmpty()) return emptyList()
+
+        val likedArtists = liked.map { normalizeArtistKey(it.artist) }.toSet()
+        val recentIds = history.mapIndexed { idx, t -> t.id to (1.0 - idx.toDouble() / 45.0).coerceAtLeast(0.1) }.toMap()
+        val recentArtists = history.map { normalizeArtistKey(it.artist) }.toSet()
+        val seedArtist = seed?.let { normalizeArtistKey(it.artist) }
+        val seedWords = seed?.title?.let { core.normalizeSearchQuery(it).split(" ").filter { w -> w.length > 2 }.toSet() }.orEmpty()
+
+        val candidates = uniquePool.map { candidate ->
+            val candArtist = normalizeArtistKey(candidate.artist)
+            val candWords = core.normalizeSearchQuery(candidate.title).split(" ").filter { w -> w.length > 2 }.toSet()
+            val wordOverlap = if (seedWords.isNotEmpty() && candWords.isNotEmpty()) {
+                (seedWords intersect candWords).size.toDouble() / seedWords.size.coerceAtLeast(1)
+            } else {
+                0.0
+            }
+            val sameAlbum = seed?.album != null && candidate.album != null &&
+                seed.album.equals(candidate.album, ignoreCase = true)
+            val tasteSim = when {
+                candArtist in likedArtists -> 0.85
+                candArtist in recentArtists -> 0.65
+                candidate.isLiked -> 0.80
+                else -> 0.25
+            }
+            val cooccurrence = when {
+                seedArtist != null && candArtist == seedArtist -> 0.92
+                sameAlbum -> 0.88
+                else -> (wordOverlap * 0.6 + if (candArtist in recentArtists) 0.3 else 0.0).coerceAtMost(1.0)
+            }
+            val recency = recentIds[candidate.id] ?: 0.0
+            val novelty = if (candidate.id !in recentIds) 0.85 else 0.2
+            val skips = (artistSkipPenalties[candArtist] ?: 0).toDouble()
+
+            RecommendationCandidate(
+                track = candidate,
+                features = mapOf(
+                    "taste_sim" to tasteSim,
+                    "cooccurrence" to cooccurrence,
+                    "recency" to recency,
+                    "novelty" to novelty,
+                    "artist_skip_penalty" to skips,
+                ),
+            )
+        }
+
+        val ranked = runCatching {
+            core.rankRecommendations(candidates).map { it.track }
+        }.getOrElse { uniquePool }
+
+        return runCatching {
+            core.applyMmrDiversity(ranked, maxPerArtist = 2, lambda = 0.72)
+        }.getOrElse { ranked }.take(limit)
+    }
+
+    private suspend fun refreshOnlineRecommendations(seed: Track, updateUpcomingQueue: Boolean) {
+        val resolver = streamResolver ?: return
+        _state.update { it.copy(isRefreshingRecommendations = true) }
+        val artistQuery = normalizeArtistKey(seed.artist).ifBlank { seed.artist }
+        val discovered = buildList {
+            if (artistQuery.isNotBlank()) {
+                addAll(runCatching { resolver.searchTracks(artistQuery, limit = 15) }.getOrDefault(emptyList()))
+            }
+            if (seed.title.isNotBlank()) {
+                addAll(runCatching { resolver.searchTracks("${seed.title} radio", limit = 10) }.getOrDefault(emptyList()))
+            }
+        }
+        val currentState = _state.value
+        val combinedPool = currentState.libraryTracks + discovered + currentState.recommendations
+        val nextRecs = computeRecommendations(
+            seed = seed,
+            pool = combinedPool,
+            liked = currentState.libraryTracks.filter { it.isLiked },
+            limit = 20,
+        )
+        _state.update { s ->
+            val updatedQueue = if (updateUpcomingQueue && s.queue.currentTrack?.id == seed.id) {
+                val head = s.queue.tracks.take((s.queue.currentIndex + 1).coerceAtLeast(1))
+                val headIds = head.map { it.id }.toSet()
+                val tail = nextRecs.filter { it.id !in headIds }
+                s.queue.copy(tracks = head + tail)
+            } else {
+                s.queue
+            }
+            s.copy(
+                recommendations = if (nextRecs.isNotEmpty()) nextRecs else s.recommendations,
+                queue = updatedQueue,
+                isRefreshingRecommendations = false,
+            )
+        }
+    }
+
+    fun refreshRecommendationsNow() {
+        val s = _state.value
+        val seed = s.queue.currentTrack ?: s.libraryTracks.firstOrNull { it.isLiked } ?: s.libraryTracks.firstOrNull()
+            ?: return
+        val localRecs = computeRecommendations(
+            seed = seed,
+            pool = s.libraryTracks + s.recommendations,
+            liked = s.libraryTracks.filter { it.isLiked },
+            limit = 20,
+        )
+        _state.update { it.copy(recommendations = localRecs) }
+        if (enableRemoteCalls && streamResolver != null) {
+            radioJob?.cancel()
+            radioJob = scope.launch {
+                refreshOnlineRecommendations(seed = seed, updateUpcomingQueue = false)
+            }
+        }
     }
 
     fun setQueue(tracks: List<Track>, startIndex: Int = 0) {
@@ -248,16 +398,40 @@ class SoftifyAppController(
         }
     }
 
+    fun playQueueIndex(index: Int) {
+        val tracks = _state.value.queue.tracks
+        if (index in tracks.indices) {
+            setQueue(tracks, index)
+        }
+    }
+
     fun playTrack(track: Track) {
-        val list = _state.value.libraryTracks
-        val idx = list.indexOfFirst { it.id == track.id }
-        if (idx >= 0) {
-            setQueue(list, idx)
+        val s = _state.value
+        val updatedLib = if (s.libraryTracks.any { it.id == track.id }) {
+            s.libraryTracks
         } else {
-            val updated = listOf(track) + list
             repository?.saveTrack(track)
-            _state.update { it.copy(libraryTracks = updated) }
-            setQueue(updated, 0)
+            listOf(track) + s.libraryTracks
+        }
+        val recommendedTail = computeRecommendations(
+            seed = track,
+            pool = updatedLib + s.recommendations,
+            liked = updatedLib.filter { it.isLiked },
+            limit = 18,
+        )
+        val dynamicQueue = listOf(track) + recommendedTail
+        _state.update {
+            it.copy(
+                libraryTracks = updatedLib,
+                recommendations = recommendedTail.ifEmpty { it.recommendations },
+            )
+        }
+        setQueue(dynamicQueue, 0)
+        if (enableRemoteCalls && streamResolver != null) {
+            radioJob?.cancel()
+            radioJob = scope.launch {
+                refreshOnlineRecommendations(seed = track, updateUpcomingQueue = true)
+            }
         }
     }
 
@@ -353,14 +527,36 @@ class SoftifyAppController(
 
     fun skipNext() {
         val s = _state.value
+        val cur = s.queue.currentTrack
+        if (cur != null && s.queue.positionMs < 20_000L && cur.durationMs > 40_000L) {
+            val key = normalizeArtistKey(cur.artist)
+            artistSkipPenalties[key] = (artistSkipPenalties[key] ?: 0) + 1
+            runCatching { repository?.recordPlay(cur, completionRatio = 0.1, skipped = true) }
+        }
         val tracks = s.queue.tracks
         if (tracks.isEmpty()) return
         val nextIdx = if (s.shuffleEnabled && tracks.size > 1) {
-            (s.queue.currentIndex + 2) % tracks.size
+            val remaining = tracks.indices.filter { it != s.queue.currentIndex }
+            remaining.randomOrNull() ?: ((s.queue.currentIndex + 1) % tracks.size)
         } else {
             val candidate = s.queue.currentIndex + 1
             if (candidate >= tracks.size) {
-                if (s.repeatMode == RepeatMode.ALL) 0 else s.queue.currentIndex
+                if (s.repeatMode == RepeatMode.ALL) {
+                    0
+                } else {
+                    val fresh = computeRecommendations(
+                        seed = cur,
+                        pool = s.libraryTracks + s.recommendations,
+                        liked = s.libraryTracks.filter { it.isLiked },
+                        limit = 10,
+                    ).filter { r -> tracks.none { it.id == r.id } }
+                    if (fresh.isNotEmpty()) {
+                        val extended = tracks + fresh
+                        setQueue(extended, tracks.size)
+                        return
+                    }
+                    0
+                }
             } else {
                 candidate
             }
@@ -419,13 +615,22 @@ class SoftifyAppController(
         repository?.toggleLike(trackId, newLiked)
     }
 
+    fun setShowSearchVariants(show: Boolean) {
+        _state.update { it.copy(showSearchVariants = show) }
+        val q = _state.value.searchQuery
+        if (q.isNotBlank()) {
+            updateSearchQuery(q)
+        }
+    }
+
     fun updateSearchQuery(query: String) {
         val intent = runCatching { core.classifySearchIntent(query) }.getOrDefault(SearchIntent.SONG)
+        val collapse = !_state.value.showSearchVariants
         val localCandidates = _state.value.libraryTracks.map { SearchCandidate(track = it) }
         val localRanked = if (query.isBlank()) {
             localCandidates
         } else {
-            runCatching { core.rerankSearch(query, localCandidates) }.getOrDefault(localCandidates)
+            runCatching { core.rerankSearch(query, localCandidates, collapse) }.getOrDefault(localCandidates)
         }
         _state.update {
             it.copy(
@@ -441,13 +646,14 @@ class SoftifyAppController(
             return
         }
         searchJob = scope.launch {
-            delay(320)
-            val remoteTracks = runCatching { streamResolver.searchTracks(query.trim(), limit = 20) }
+            delay(260)
+            val remoteTracks = runCatching { streamResolver.searchTracks(query.trim(), limit = 25) }
                 .getOrDefault(emptyList())
             val merged = (_state.value.libraryTracks + remoteTracks)
                 .distinctBy { it.id }
                 .map { SearchCandidate(track = it) }
-            val reranked = runCatching { core.rerankSearch(query, merged) }.getOrDefault(merged)
+            val currentCollapse = !_state.value.showSearchVariants
+            val reranked = runCatching { core.rerankSearch(query, merged, currentCollapse) }.getOrDefault(merged)
             if (_state.value.searchQuery == query) {
                 _state.update { it.copy(searchResults = reranked, isSearchingOnline = false) }
             }
@@ -606,6 +812,14 @@ class SoftifyAppController(
 
     fun clearStatusMessage() {
         _state.update { it.copy(statusMessage = null) }
+    }
+
+    fun release() {
+        playJob?.cancel()
+        searchJob?.cancel()
+        radioJob?.cancel()
+        audioEngine?.release()
+        scope.cancel()
     }
 
     companion object {

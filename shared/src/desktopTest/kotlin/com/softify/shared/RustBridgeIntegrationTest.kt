@@ -5,6 +5,7 @@ import com.softify.shared.audio.createAudioPlayerEngine
 import com.softify.shared.db.SoftifyLibraryRepository
 import com.softify.shared.domain.LoudnessProfile
 import com.softify.shared.domain.Playlist
+import com.softify.shared.domain.RecommendationCandidate
 import com.softify.shared.domain.SearchCandidate
 import com.softify.shared.domain.SearchIntent
 import com.softify.shared.domain.Track
@@ -12,6 +13,7 @@ import com.softify.shared.engine.SoftifyCoreService
 import com.softify.shared.state.SoftifyAppController
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 class RustBridgeIntegrationTest {
@@ -39,21 +41,30 @@ class RustBridgeIntegrationTest {
         assertEquals("SYLLABLE_SYNCED", synced.syncType)
         assertEquals("Softify", synced.lines.first().text)
 
-        // 4. Search intent + reranking
+        // 4. Search intent + reranking + variant deduplication
         assertEquals(SearchIntent.ARTIST, service.classifySearchIntent("Arijit Singh"))
         val t1 = Track(id = "1", sourceId = "saavn_1", title = "Nightcall", artist = "Kavinsky", durationMs = 258_000)
+        val t1Lofi = Track(id = "1_lofi", sourceId = "saavn_1b", title = "Nightcall (Lofi Mix)", artist = "Kavinsky", durationMs = 250_000)
         val t2 = Track(id = "2", sourceId = "saavn_2", title = "Other", artist = "Unknown", durationMs = 180_000)
-        val ranked = service.rerankSearch("nightcall", listOf(SearchCandidate(t2), SearchCandidate(t1)))
+        val ranked = service.rerankSearch("nightcall", listOf(SearchCandidate(t2), SearchCandidate(t1Lofi), SearchCandidate(t1)))
         assertEquals("1", ranked.first().track.id)
+        assertEquals(2, ranked.size)
 
-        // 5. M3U8 export/import roundtrip & MMR diversity
+        // 5. Recommendation ranker + M3U8 export/import roundtrip & MMR diversity
+        val recRanked = service.rankRecommendations(
+            listOf(
+                RecommendationCandidate(t2, mapOf("taste_sim" to 0.1, "artist_skip_penalty" to 2.0)),
+                RecommendationCandidate(t1, mapOf("taste_sim" to 0.9, "cooccurrence" to 0.8)),
+            ),
+        )
+        assertEquals("1", recRanked.first().track.id)
         val m3u = service.exportM3u8("Favorites", listOf(t1, t2))
         val imported = service.importM3u8(m3u)
         assertEquals(2, imported.size)
         val mmr = service.applyMmrDiversity(listOf(t1, t1.copy(id = "1b"), t1.copy(id = "1c"), t2), maxPerArtist = 2)
         assertEquals(3, mmr.size)
 
-        // 6. Reactive controller wired to in-memory SQLite + audio engine
+        // 6. Reactive controller wired to in-memory SQLite + audio engine + dynamic queue
         val controller = SoftifyAppController(
             core = service,
             audioEngine = createAudioPlayerEngine(),
@@ -61,6 +72,11 @@ class RustBridgeIntegrationTest {
             enableRemoteCalls = false,
         )
         assertTrue(controller.state.value.presets.isNotEmpty())
+        assertTrue(controller.state.value.recommendations.isNotEmpty())
+        val firstTrack = controller.state.value.libraryTracks.last()
+        controller.playTrack(firstTrack)
+        assertEquals(firstTrack.id, controller.state.value.queue.currentTrack?.id)
+        assertNotEquals(controller.state.value.libraryTracks.map { it.id }, controller.state.value.queue.tracks.map { it.id })
         val firstId = controller.state.value.libraryTracks.first().id
         val wasLiked = controller.state.value.libraryTracks.first().isLiked
         controller.toggleLike(firstId)
@@ -69,6 +85,7 @@ class RustBridgeIntegrationTest {
         assertTrue(controller.state.value.searchResults.isNotEmpty())
         controller.selectEqualizerPreset("Rock")
         assertEquals("Rock", controller.state.value.equalizer.currentPreset)
+        controller.release()
     }
 
     @Test

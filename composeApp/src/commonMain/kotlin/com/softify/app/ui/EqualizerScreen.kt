@@ -25,14 +25,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.softify.app.theme.MdSpacing
 import com.softify.shared.domain.LoudnessProfile
 import com.softify.shared.state.SoftifyUiState
 import kotlin.math.roundToInt
 
+/**
+ * Reusable DSP & 10-band Equalizer controls section embedded inside Settings.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun EqualizerScreen(
+fun EqualizerSection(
     state: SoftifyUiState,
     onToggleEnabled: (Boolean) -> Unit,
     onSelectPreset: (String) -> Unit,
@@ -41,13 +45,9 @@ fun EqualizerScreen(
     modifier: Modifier = Modifier,
 ) {
     val eq = state.equalizer
-    val scroll = rememberScrollState()
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(scroll)
-            .padding(MdSpacing.sm),
+        modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(MdSpacing.sm),
     ) {
         Row(
@@ -55,16 +55,28 @@ fun EqualizerScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column {
-                Text(
-                    text = "DSP & Equalizer",
-                    style = MaterialTheme.typography.headlineMedium,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MdSpacing.xs),
+                modifier = Modifier.weight(1f),
+            ) {
+                FlaticonIcon(
+                    icon = SoftifyIcon.Equalizer,
+                    contentDescription = "DSP & Equalizer",
+                    size = 22.dp,
+                    tint = MaterialTheme.colorScheme.primary,
                 )
-                Text(
-                    text = "RBJ Biquad IIR • True-Peak Limiter (${((state.computedGainMultiplier * 100).roundToInt() / 100.0)}x)",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Column {
+                    Text(
+                        text = "DSP & Equalizer",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        text = "RBJ Biquad IIR • True-Peak Limiter (${((state.computedGainMultiplier * 100).roundToInt() / 100.0)}x)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             Switch(
                 checked = eq.enabled,
@@ -85,7 +97,7 @@ fun EqualizerScreen(
             ) {
                 Text(
                     text = "Loudness Normalization (EBU R128)",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                 )
                 val profiles = LoudnessProfile.entries
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -105,8 +117,8 @@ fun EqualizerScreen(
 
         if (state.presets.isNotEmpty()) {
             Text(
-                text = "Presets (${eq.currentPreset})",
-                style = MaterialTheme.typography.titleMedium,
+                text = "EQ Presets (${eq.currentPreset})",
+                style = MaterialTheme.typography.titleSmall,
             )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(MdSpacing.xs),
@@ -131,11 +143,11 @@ fun EqualizerScreen(
         ) {
             Column(
                 modifier = Modifier.padding(MdSpacing.sm),
-                verticalArrangement = Arrangement.spacedBy(MdSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(MdSpacing.xxs),
             ) {
                 Text(
                     text = "10-Band Parametric Gains",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                 )
                 eq.bandGains.forEachIndexed { idx, gain ->
                     val freq = eq.bandFrequencies.getOrElse(idx) { 1000.0 }
@@ -167,7 +179,32 @@ fun EqualizerScreen(
                 }
             }
         }
+    }
+}
 
+@Composable
+fun EqualizerScreen(
+    state: SoftifyUiState,
+    onToggleEnabled: (Boolean) -> Unit,
+    onSelectPreset: (String) -> Unit,
+    onBandGainChange: (Int, Double) -> Unit,
+    onSelectLoudnessProfile: (LoudnessProfile) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scroll = rememberScrollState()
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(scroll)
+            .padding(MdSpacing.sm),
+    ) {
+        EqualizerSection(
+            state = state,
+            onToggleEnabled = onToggleEnabled,
+            onSelectPreset = onSelectPreset,
+            onBandGainChange = onBandGainChange,
+            onSelectLoudnessProfile = onSelectLoudnessProfile,
+        )
         Spacer(modifier = Modifier.height(MdSpacing.lg))
     }
 }

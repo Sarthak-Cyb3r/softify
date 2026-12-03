@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -20,9 +21,11 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.softify.app.theme.MdSpacing
 import com.softify.shared.domain.Track
@@ -32,12 +35,13 @@ import com.softify.shared.state.SoftifyUiState
 fun SearchScreen(
     state: SoftifyUiState,
     onQueryChange: (String) -> Unit,
+    onToggleShowVariants: (Boolean) -> Unit,
     onPlayTrack: (Track) -> Unit,
     onToggleLike: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val results = if (state.searchQuery.isBlank()) {
-        state.libraryTracks
+        if (state.recommendations.isNotEmpty()) state.recommendations else state.libraryTracks
     } else {
         state.searchResults.map { it.track }
     }
@@ -66,6 +70,13 @@ fun SearchScreen(
                     size = 20.dp,
                 )
             },
+            trailingIcon = {
+                if (state.searchQuery.isNotEmpty()) {
+                    TextButton(onClick = { onQueryChange("") }) {
+                        Text("Clear")
+                    }
+                }
+            },
             shape = MaterialTheme.shapes.extraLarge,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -75,15 +86,24 @@ fun SearchScreen(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MdSpacing.xs),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             AssistChip(
                 onClick = {},
                 label = {
-                    Text("Rust Intent: ${state.searchIntent.name.lowercase().replaceFirstChar { it.uppercase() }}")
+                    Text("Intent: ${state.searchIntent.name.lowercase().replaceFirstChar { it.uppercase() }}")
                 },
             )
+            FilterChip(
+                selected = !state.showSearchVariants,
+                onClick = { onToggleShowVariants(!state.showSearchVariants) },
+                label = {
+                    Text(if (state.showSearchVariants) "All Versions" else "Originals Only")
+                },
+            )
+            Spacer(modifier = Modifier.weight(1f))
             Text(
-                text = "${results.size} ranked tracks",
+                text = "${results.size} tracks",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -101,17 +121,29 @@ fun SearchScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
             items(results, key = { it.id }) { track ->
+                val isCurrent = state.queue.currentTrack?.id == track.id
                 ListItem(
-                    headlineContent = { Text(track.title) },
+                    headlineContent = {
+                        Text(
+                            text = track.title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        )
+                    },
                     supportingContent = {
-                        Text(listOfNotNull(track.artist, track.album).joinToString(" • "))
+                        Text(
+                            text = listOfNotNull(track.artist, track.album).joinToString(" • "),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     },
                     leadingContent = {
-                        FlaticonIcon(
-                            icon = SoftifyIcon.Music,
-                            contentDescription = track.title,
-                            size = 24.dp,
-                            tint = MaterialTheme.colorScheme.primary,
+                        TrackArtwork(
+                            coverUrl = track.coverUrl,
+                            title = track.title,
+                            size = 44.dp,
+                            shape = MaterialTheme.shapes.small,
                         )
                     },
                     trailingContent = {

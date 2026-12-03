@@ -36,6 +36,12 @@ actual object SoftifyRustBridge {
     actual external fun classifySearchIntent(query: String): String
     actual external fun normalizeSearchText(query: String): String
     actual external fun rerankSearchJson(query: String, candidatesJson: String): String
+    actual external fun rerankSearchOptionsJson(
+        query: String,
+        candidatesJson: String,
+        collapseVariants: Boolean,
+    ): String
+    actual external fun rankRecommendationsJson(candidatesJson: String, weightsJson: String): String
     actual external fun applyMmrJson(tracksJson: String, maxPerArtist: Int, lambda: Double): String
     actual external fun exportM3u8(playlistName: String, tracksJson: String): String
     actual external fun parseM3u8Json(content: String): String

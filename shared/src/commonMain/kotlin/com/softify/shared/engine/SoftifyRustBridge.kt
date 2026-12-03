@@ -20,6 +20,8 @@ expect object SoftifyRustBridge {
     fun classifySearchIntent(query: String): String
     fun normalizeSearchText(query: String): String
     fun rerankSearchJson(query: String, candidatesJson: String): String
+    fun rerankSearchOptionsJson(query: String, candidatesJson: String, collapseVariants: Boolean): String
+    fun rankRecommendationsJson(candidatesJson: String, weightsJson: String): String
     fun applyMmrJson(tracksJson: String, maxPerArtist: Int, lambda: Double): String
     fun exportM3u8(playlistName: String, tracksJson: String): String
     fun parseM3u8Json(content: String): String

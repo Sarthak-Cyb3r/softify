@@ -40,6 +40,14 @@ class DesktopAudioPlayerEngine : AudioPlayerEngine {
 
     private var pollJob: Job? = null
 
+    private val shutdownHook = Thread {
+        runCatching { stopProcess() }
+    }
+
+    init {
+        runCatching { Runtime.getRuntime().addShutdownHook(shutdownHook) }
+    }
+
     override fun playUri(uri: String, headers: Map<String, String>) {
         stopProcess()
         _state.update {
@@ -182,6 +190,7 @@ class DesktopAudioPlayerEngine : AudioPlayerEngine {
     }
 
     override fun release() {
+        runCatching { Runtime.getRuntime().removeShutdownHook(shutdownHook) }
         stopProcess()
         scope.cancel()
     }
@@ -189,8 +198,13 @@ class DesktopAudioPlayerEngine : AudioPlayerEngine {
     private fun stopProcess() {
         pollJob?.cancel()
         pollJob = null
-        process?.destroyForcibly()
+        val proc = process
         process = null
+        if (proc != null) {
+            runCatching { sendMpvCommand("""{"command":["quit"]}""") }
+            runCatching { proc.descendants().forEach { it.destroyForcibly() } }
+            runCatching { proc.destroyForcibly() }
+        }
         ipcSocketPath?.let { runCatching { Files.deleteIfExists(it) } }
         ipcSocketPath = null
     }

@@ -37,11 +37,12 @@ class SaavnStreamResolver(
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return emptyList()
 
+        val fetchCount = (limit * 2).coerceIn(25, 45)
         val raw = client.get("https://www.jiosaavn.com/api.php") {
             parameter("__call", "search.getResults")
             parameter("_format", "json")
             parameter("_marker", "0")
-            parameter("n", limit.toString())
+            parameter("n", fetchCount.toString())
             parameter("q", trimmed)
             header("User-Agent", DESKTOP_UA)
         }.bodyAsText()

@@ -34,15 +34,24 @@ import {
   type TrackItem,
 } from "@/data/mockCatalog"
 
-type NavKey = "home" | "search" | "library" | "equalizer" | "settings"
+type NavKey = "home" | "search" | "library" | "settings"
 
-const NAV_ITEMS: { key: NavKey; label: string; icon: "home" | "search" | "library" | "equalizer" | "settings" }[] = [
+const NAV_ITEMS: { key: NavKey; label: string; icon: "home" | "search" | "library" | "settings" }[] = [
   { key: "home", label: "Home", icon: "home" },
   { key: "search", label: "Search", icon: "search" },
   { key: "library", label: "Library", icon: "library" },
-  { key: "equalizer", label: "DSP & EQ", icon: "equalizer" },
   { key: "settings", label: "Settings", icon: "settings" },
 ]
+
+function canonicalTitle(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/\([^)]*\)|\[[^\]]*\]/g, " ")
+    .replace(/\s+-\s+(remix|lofi|lo-fi|live|acoustic|slowed|reverb|instrumental|karaoke|cover|edit).*$/i, "")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+}
 
 export function App() {
   const [darkMode, setDarkMode] = useState(true)
@@ -56,6 +65,8 @@ export function App() {
   const [repeat, setRepeat] = useState(false)
   const [muted, setMuted] = useState(false)
   const [query, setQuery] = useState("")
+  const [showVariants, setShowVariants] = useState(false)
+  const [fullPlayerOpen, setFullPlayerOpen] = useState(false)
   const [searching, setSearching] = useState(false)
   const [eqEnabled, setEqEnabled] = useState(true)
   const [presetName, setPresetName] = useState("Flat")
@@ -176,14 +187,23 @@ export function App() {
 
   const filteredTracks = useMemo(() => {
     const q = query.trim().toLowerCase()
-    if (!q) return tracks
-    return tracks.filter(
-      (t) =>
-        t.title.toLowerCase().includes(q) ||
-        t.artist.toLowerCase().includes(q) ||
-        t.album.toLowerCase().includes(q)
-    )
-  }, [tracks, query])
+    const base = !q
+      ? tracks
+      : tracks.filter(
+          (t) =>
+            t.title.toLowerCase().includes(q) ||
+            t.artist.toLowerCase().includes(q) ||
+            t.album.toLowerCase().includes(q)
+        )
+    if (showVariants) return base
+    const seen = new Set<string>()
+    return base.filter((t) => {
+      const key = `${canonicalTitle(t.title)}|${t.artist.toLowerCase().split(",")[0].trim()}`
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+  }, [tracks, query, showVariants])
 
   const loadLyricsForTrack = async (track: TrackItem) => {
     setLyrics(DEFAULT_LYRICS)
@@ -511,16 +531,26 @@ export function App() {
 
           {nav === "search" && (
             <section className="space-y-4">
-              <div className="relative">
-                <Input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search tracks, artists, or albums..."
-                  className="h-11 rounded-full pl-11"
-                />
-                <div className="pointer-events-none absolute top-3 left-3.5">
-                  <FlaticonIcon name="search" alt="Search" />
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative flex-1">
+                  <Input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Search tracks, artists, or albums..."
+                    className="h-11 rounded-full pl-11"
+                  />
+                  <div className="pointer-events-none absolute top-3 left-3.5">
+                    <FlaticonIcon name="search" alt="Search" />
+                  </div>
                 </div>
+                <Button
+                  size="sm"
+                  variant={showVariants ? "default" : "outline"}
+                  className="rounded-full"
+                  onClick={() => setShowVariants((v) => !v)}
+                >
+                  {showVariants ? "All Versions" : "Originals Only"}
+                </Button>
               </div>
               {searching && (
                 <p className="text-xs text-muted-foreground">Searching online catalog...</p>
@@ -603,123 +633,131 @@ export function App() {
             </Tabs>
           )}
 
-          {nav === "equalizer" && (
-            <Card>
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <CardTitle>10-Band Parametric Equalizer</CardTitle>
-                    <CardDescription>
-                      Live Web Audio BiquadFilterNode Cascade &amp; Gain Limiter
-                    </CardDescription>
-                  </div>
-                  <Switch checked={eqEnabled} onCheckedChange={setEqEnabled} />
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-5">
-                <div className="flex flex-wrap gap-2">
-                  {Object.keys(EQ_PRESETS).map((name) => (
-                    <Button
-                      key={name}
-                      size="sm"
-                      variant={presetName === name ? "default" : "secondary"}
-                      className="rounded-full"
-                      onClick={() => {
-                        setPresetName(name)
-                        setBandGains(EQ_PRESETS[name])
-                      }}
-                    >
-                      {name}
-                    </Button>
-                  ))}
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  {(["Normal", "Loud", "Quiet", "Off"] as const).map((p) => (
-                    <Button
-                      key={p}
-                      size="sm"
-                      variant={loudness === p ? "default" : "outline"}
-                      className="rounded-full"
-                      onClick={() => setLoudness(p)}
-                    >
-                      LUFS: {p}
-                    </Button>
-                  ))}
-                </div>
-
-                <Separator />
-
-                <div className="space-y-3">
-                  {EQ_BANDS.map((band, idx) => (
-                    <div key={band} className="grid grid-cols-12 items-center gap-3">
-                      <span className="col-span-2 text-xs font-medium text-muted-foreground">
-                        {band}
-                      </span>
-                      <div className="col-span-8">
-                        <Slider
-                          min={-12}
-                          max={12}
-                          step={0.5}
-                          disabled={!eqEnabled}
-                          value={[bandGains[idx]]}
-                          onValueChange={(vals) => {
-                            const nextVal = Array.isArray(vals) ? vals[0] : vals
-                            setPresetName("Custom")
-                            setBandGains((prev) =>
-                              prev.map((g, i) => (i === idx ? nextVal : g))
-                            )
-                          }}
-                        />
-                      </div>
-                      <span className="col-span-2 text-right font-mono text-xs">
-                        {bandGains[idx] > 0 ? `+${bandGains[idx]}` : bandGains[idx]} dB
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          )}
-
           {nav === "settings" && (
-            <Card>
-              <CardHeader>
-                <div className="flex items-center gap-2">
-                  <UseAnimations
-                    animation={settingsAnim}
-                    size={24}
-                    strokeColor="var(--md-sys-color-primary)"
-                  />
-                  <CardTitle>Platform &amp; Theme Preferences</CardTitle>
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <div className="font-medium">Material 3 Dark Scheme</div>
-                    <div className="text-xs text-muted-foreground">
-                      Uses --md-sys-color-* tonal palette tokens
+            <div className="space-y-4">
+              <Card>
+                <CardHeader>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <CardTitle>10-Band Parametric Equalizer</CardTitle>
+                      <CardDescription>
+                        Live Web Audio BiquadFilterNode Cascade &amp; Gain Limiter
+                      </CardDescription>
                     </div>
+                    <Switch checked={eqEnabled} onCheckedChange={setEqEnabled} />
                   </div>
-                  <Switch checked={darkMode} onCheckedChange={setDarkMode} />
-                </div>
-                <Separator />
-                <div className="flex items-center justify-between text-sm">
-                  <span>Backend Endpoint</span>
-                  <code className="rounded bg-muted px-2 py-1 text-xs">
-                    http://localhost:3000 ({fleetStatus})
-                  </code>
-                </div>
-              </CardContent>
-            </Card>
+                </CardHeader>
+                <CardContent className="space-y-5">
+                  <div className="flex flex-wrap gap-2">
+                    {Object.keys(EQ_PRESETS).map((name) => (
+                      <Button
+                        key={name}
+                        size="sm"
+                        variant={presetName === name ? "default" : "secondary"}
+                        className="rounded-full"
+                        onClick={() => {
+                          setPresetName(name)
+                          setBandGains(EQ_PRESETS[name])
+                        }}
+                      >
+                        {name}
+                      </Button>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    {(["Normal", "Loud", "Quiet", "Off"] as const).map((p) => (
+                      <Button
+                        key={p}
+                        size="sm"
+                        variant={loudness === p ? "default" : "outline"}
+                        className="rounded-full"
+                        onClick={() => setLoudness(p)}
+                      >
+                        LUFS: {p}
+                      </Button>
+                    ))}
+                  </div>
+
+                  <Separator />
+
+                  <div className="space-y-3">
+                    {EQ_BANDS.map((band, idx) => (
+                      <div key={band} className="grid grid-cols-12 items-center gap-3">
+                        <span className="col-span-2 text-xs font-medium text-muted-foreground">
+                          {band}
+                        </span>
+                        <div className="col-span-8">
+                          <Slider
+                            min={-12}
+                            max={12}
+                            step={0.5}
+                            disabled={!eqEnabled}
+                            value={[bandGains[idx]]}
+                            onValueChange={(vals) => {
+                              const nextVal = Array.isArray(vals) ? vals[0] : vals
+                              setPresetName("Custom")
+                              setBandGains((prev) =>
+                                prev.map((g, i) => (i === idx ? nextVal : g))
+                              )
+                            }}
+                          />
+                        </div>
+                        <span className="col-span-2 text-right font-mono text-xs">
+                          {bandGains[idx] > 0 ? `+${bandGains[idx]}` : bandGains[idx]} dB
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <div className="flex items-center gap-2">
+                    <UseAnimations
+                      animation={settingsAnim}
+                      size={24}
+                      strokeColor="var(--md-sys-color-primary)"
+                    />
+                    <CardTitle>Platform &amp; Theme Preferences</CardTitle>
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="font-medium">Material 3 Dark Scheme</div>
+                      <div className="text-xs text-muted-foreground">
+                        Uses neutral charcoal &amp; indigo --md-sys-color-* tokens
+                      </div>
+                    </div>
+                    <Switch checked={darkMode} onCheckedChange={setDarkMode} />
+                  </div>
+                  <Separator />
+                  <div className="flex items-center justify-between text-sm">
+                    <span>Backend Endpoint</span>
+                    <code className="rounded bg-muted px-2 py-1 text-xs">
+                      http://localhost:3000 ({fleetStatus})
+                    </code>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
           )}
         </div>
       </main>
 
       {/* MD3 Side Now Playing + Synced Lyrics Pane */}
       <aside className="hidden w-80 shrink-0 flex-col gap-4 border-l border-border bg-sidebar p-4 lg:flex">
-        <div className="flex items-center gap-3 rounded-2xl bg-accent/60 p-4">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => setFullPlayerOpen(true)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") setFullPlayerOpen(true)
+          }}
+          className="flex cursor-pointer items-center gap-3 rounded-2xl bg-accent/60 p-4 transition-opacity hover:opacity-90"
+        >
           <div className="flex size-12 items-center justify-center overflow-hidden rounded-xl bg-primary text-primary-foreground">
             {currentTrack.coverUrl ? (
               <img
@@ -849,7 +887,11 @@ export function App() {
       {/* Compact Mobile Bottom Mini-Player + MD3 Nav Bar */}
       <div className="fixed inset-x-0 bottom-0 border-t border-border bg-sidebar/95 backdrop-blur md:hidden">
         <div className="flex items-center justify-between px-4 py-2">
-          <div className="flex min-w-0 items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setFullPlayerOpen(true)}
+            className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+          >
             <FlaticonIcon name="music" alt={currentTrack.title} />
             <div className="min-w-0">
               <div className="truncate text-sm font-medium">{currentTrack.title}</div>
@@ -857,7 +899,7 @@ export function App() {
                 {currentTrack.artist}
               </div>
             </div>
-          </div>
+          </button>
           <div className="flex items-center gap-1">
             <button
               type="button"
@@ -877,7 +919,7 @@ export function App() {
             </Button>
           </div>
         </div>
-        <nav className="grid grid-cols-5 border-t border-border py-1">
+        <nav className="grid grid-cols-4 border-t border-border py-1">
           {NAV_ITEMS.map((item) => (
             <button
               key={item.key}
@@ -893,6 +935,78 @@ export function App() {
           ))}
         </nav>
       </div>
+
+      {fullPlayerOpen && (
+        <div className="fixed inset-0 z-50 flex flex-col bg-background/95 p-6 backdrop-blur-lg">
+          <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-between gap-6">
+            <div className="flex items-center justify-between">
+              <Button variant="ghost" className="rounded-full" onClick={() => setFullPlayerOpen(false)}>
+                Minimize
+              </Button>
+              <Badge variant="secondary">{loudness} LUFS • {presetName}</Badge>
+            </div>
+            <div className="grid flex-1 items-center gap-8 md:grid-cols-2">
+              <div className="flex flex-col items-center gap-5">
+                <div className="flex size-64 items-center justify-center overflow-hidden rounded-3xl bg-accent">
+                  {currentTrack.coverUrl ? (
+                    <img src={currentTrack.coverUrl} alt={currentTrack.title} className="size-full object-cover" />
+                  ) : (
+                    <FlaticonIcon name="music" alt={currentTrack.title} className="size-24" />
+                  )}
+                </div>
+                <div className="text-center">
+                  <h2 className="text-2xl font-semibold">{currentTrack.title}</h2>
+                  <p className="text-sm text-muted-foreground">{currentTrack.artist} • {currentTrack.album}</p>
+                </div>
+                <div className="w-full space-y-2">
+                  <Slider
+                    min={0}
+                    max={Math.max(1, durationSec)}
+                    value={[Math.min(positionSec, Math.max(1, durationSec))]}
+                    onValueChange={(vals) => {
+                      const nextPos = Array.isArray(vals) ? vals[0] : vals
+                      setPositionSec(nextPos)
+                      if (audioRef.current) audioRef.current.currentTime = nextPos
+                    }}
+                  />
+                  <div className="flex justify-between font-mono text-xs text-muted-foreground">
+                    <span>{formatSeconds(positionSec)}</span>
+                    <span>{formatSeconds(durationSec)}</span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-4">
+                  <Button size="icon" variant="ghost" onClick={() => stepTrack(-1)}>
+                    <FlaticonIcon name="prev" alt="Previous" />
+                  </Button>
+                  <button
+                    type="button"
+                    onClick={() => void togglePlayPause()}
+                    className="flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground"
+                  >
+                    <UseAnimations animation={playPause} size={28} active={isPlaying} strokeColor="var(--md-sys-color-on-primary)" />
+                  </button>
+                  <Button size="icon" variant="ghost" onClick={() => stepTrack(1)}>
+                    <FlaticonIcon name="next" alt="Next" />
+                  </Button>
+                </div>
+              </div>
+              <div className="h-96 space-y-2.5 overflow-y-auto rounded-2xl border bg-card p-5 text-sm">
+                <div className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                  Synced Lyrics
+                </div>
+                {lyrics.map((line, i) => (
+                  <p
+                    key={`fs_${line.timeSec}_${i}`}
+                    className={positionSec >= line.timeSec ? "font-semibold text-primary" : "text-muted-foreground"}
+                  >
+                    {line.text}
+                  </p>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
