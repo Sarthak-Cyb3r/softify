@@ -60,5 +60,10 @@ compose.desktop {
     application {
         mainClass = "com.softify.app.MainKt"
         jvmArgs += listOf("-Dsoftify.native.dir=${rootProject.file("rust/target/release").absolutePath}")
+        nativeDistributions {
+            packageName = "Softify"
+            packageVersion = "4.0.4"
+            modules("java.sql", "jdk.crypto.ec", "java.naming", "java.management", "jdk.unsupported")
+        }
     }
 }

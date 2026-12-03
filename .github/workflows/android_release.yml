@@ -33,11 +33,14 @@ jobs:
       - name: Set up Android SDK & NDK
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platforms;android-37 build-tools;36.0.0 ndk;28.0.13004108'
+          packages: 'platforms;android-37.0 build-tools;37.0.0 ndk;28.0.13004108'
 
       - name: Configure Android NDK Env
         shell: bash
         run: |
+          if [ ! -d "${ANDROID_HOME}/platforms/android-37" ] && [ -d "${ANDROID_HOME}/platforms/android-37.0" ]; then
+            ln -sfn "${ANDROID_HOME}/platforms/android-37.0" "${ANDROID_HOME}/platforms/android-37"
+          fi
           NDK_DIR="$(ls -d "${ANDROID_HOME}/ndk"/* 2>/dev/null | sort -V | tail -n1 || true)"
           if [ -z "$NDK_DIR" ]; then
             echo "::error::Android NDK not found under $ANDROID_HOME/ndk"

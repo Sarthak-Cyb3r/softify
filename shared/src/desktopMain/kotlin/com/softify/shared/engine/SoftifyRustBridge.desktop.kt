@@ -4,10 +4,16 @@ import java.io.File
 
 actual object SoftifyRustBridge {
     init {
-        val customDir = System.getProperty("softify.native.dir")
         val libName = System.mapLibraryName("softify_native")
-        val candidate = customDir?.let { File(it, libName) }
-        if (candidate != null && candidate.exists()) {
+        val searchDirs = listOfNotNull(
+            System.getProperty("softify.native.dir"),
+            System.getProperty("compose.application.resources.dir")?.let { File(it).parentFile?.absolutePath },
+            System.getProperty("compose.application.resources.dir")?.let { File(it).parentFile?.parentFile?.absolutePath },
+            System.getProperty("jpackage.app-path")?.let { File(it).parentFile?.parentFile?.absolutePath },
+            "${System.getProperty("user.home")}/.local/share/softify",
+        )
+        val candidate = searchDirs.asSequence().map { File(it, libName) }.firstOrNull { it.exists() }
+        if (candidate != null) {
             System.load(candidate.absolutePath)
         } else {
             System.loadLibrary("softify_native")

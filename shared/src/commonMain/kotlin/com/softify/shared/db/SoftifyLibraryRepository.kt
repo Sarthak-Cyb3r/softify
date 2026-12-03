@@ -75,9 +75,8 @@ class SoftifyLibraryRepository(
         }
     }
 
-    fun getPlaylists(): List<Playlist> =
-        queries.selectAllPlaylists { id, name, description, isImported, sourceUrl, createdAtMs ->
-            val count = queries.selectTracksForPlaylist(id).executeAsList().size
+    fun getPlaylists(): List<Playlist> {
+        val playlists = queries.selectAllPlaylists { id, name, description, isImported, sourceUrl, createdAtMs ->
             Playlist(
                 id = id,
                 name = name,
@@ -85,9 +84,14 @@ class SoftifyLibraryRepository(
                 isImported = isImported == 1L,
                 sourceUrl = sourceUrl,
                 createdAtMs = createdAtMs,
-                trackCount = count,
+                trackCount = 0,
             )
         }.executeAsList()
+        return playlists.map { playlist ->
+            val count = queries.selectTracksForPlaylist(playlist.id).executeAsList().size
+            playlist.copy(trackCount = count)
+        }
+    }
 
     fun getPlaylistTracks(playlistId: String): List<Track> =
         queries.selectTracksForPlaylist(playlistId) { id, sourceId, title, artist, album, durationMs, coverUrl, isLiked, _ ->

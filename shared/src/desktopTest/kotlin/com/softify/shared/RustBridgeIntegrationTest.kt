@@ -91,6 +91,7 @@ class RustBridgeIntegrationTest {
 
         assertEquals(1, repo.getLikedTracks().size)
         assertEquals(1, repo.getPlaylistTracks("pl_1").size)
+        assertEquals(1, repo.getPlaylists().single().trackCount)
         assertEquals(1, repo.getRecentHistory().size)
         assertEquals("high", repo.getSetting("quality"))
 
