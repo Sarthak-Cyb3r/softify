@@ -45,4 +45,57 @@ actual object SoftifyRustBridge {
     actual external fun applyMmrJson(tracksJson: String, maxPerArtist: Int, lambda: Double): String
     actual external fun exportM3u8(playlistName: String, tracksJson: String): String
     actual external fun parseM3u8Json(content: String): String
+
+    actual external fun dspCreate(sampleRate: Double, channels: Int): Long
+    actual external fun dspDestroy(handle: Long)
+    actual external fun dspReset(handle: Long)
+    actual external fun dspSetEq10Band(
+        handle: Long,
+        enabled: Boolean,
+        gainsDb: DoubleArray,
+        preampDb: Double,
+    )
+    actual external fun dspSetReverb(
+        handle: Long,
+        enabled: Boolean,
+        mix: Float,
+        roomSize: Float,
+        damping: Float,
+        wet: Float,
+        dry: Float,
+        width: Float,
+        preDelayMs: Float,
+    )
+    actual external fun dspSetSpatialStage(
+        handle: Long,
+        enabled: Boolean,
+        roomSize: Float,
+        walls: Int,
+        nodesFlat: FloatArray,
+    )
+    actual external fun dspSetLimiterEnabled(handle: Long, enabled: Boolean)
+    actual external fun dspSetAudioModes(
+        handle: Long,
+        eightDEnabled: Boolean,
+        eightDRateHz: Float,
+        monoEnabled: Boolean,
+        atmosEnabled: Boolean,
+    )
+    actual external fun dspProcessInterleaved(handle: Long, samples: FloatArray, sampleCount: Int)
+
+    actual external fun computeEqResponseCurve(
+        gainsDb: DoubleArray,
+        preampDb: Double,
+        sampleRate: Double,
+        freqCount: Int,
+    ): DoubleArray
+
+    actual external fun computeSpectrum(samples: FloatArray, binCount: Int): FloatArray
+
+    actual external fun trainSgdStepJson(
+        weightsJson: String,
+        featuresJson: String,
+        positiveLabel: Boolean,
+        learningRate: Double,
+    ): String
 }

@@ -68,6 +68,29 @@ CREATE TABLE app_settings (
     value TEXT NOT NULL
 );
 
+CREATE TABLE auth_tokens (
+    service TEXT NOT NULL PRIMARY KEY,
+    bearer_token TEXT,
+    cookie_header TEXT,
+    sapisid TEXT,
+    visitor_data TEXT,
+    music_user_token TEXT,
+    account_name TEXT,
+    account_email TEXT,
+    captured_at_ms INTEGER NOT NULL,
+    expires_at_ms INTEGER
+);
+
+CREATE TABLE cached_tracks (
+    track_id TEXT NOT NULL PRIMARY KEY,
+    local_path TEXT NOT NULL,
+    file_size_bytes INTEGER NOT NULL DEFAULT 0,
+    bitrate INTEGER NOT NULL DEFAULT 0,
+    container TEXT NOT NULL DEFAULT 'mp4',
+    cached_at_ms INTEGER NOT NULL,
+    last_accessed_ms INTEGER NOT NULL
+);
+
 upsertTrack:
 INSERT OR REPLACE INTO tracks (id, source_id, title, artist, album, duration_ms, cover_url, is_liked, updated_at_ms)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
@@ -123,9 +146,111 @@ INSERT OR REPLACE INTO artist_snoozes (artist_id, snoozed_until_ms) VALUES (?, ?
 selectActiveSnoozes:
 SELECT artist_id FROM artist_snoozes WHERE snoozed_until_ms > ?;
 
+deleteSnooze:
+DELETE FROM artist_snoozes WHERE artist_id = ?;
+
+deleteExpiredSnoozes:
+DELETE FROM artist_snoozes WHERE snoozed_until_ms <= ?;
+
 upsertBanditState:
 INSERT OR REPLACE INTO bandit_states (shelf_id, epsilon, pull_count, cumulative_reward, current_novelty_ratio, updated_at_ms)
 VALUES (?, ?, ?, ?, ?, ?);
 
 selectBanditState:
 SELECT * FROM bandit_states WHERE shelf_id = ?;
+
+selectAllBanditStates:
+SELECT * FROM bandit_states ORDER BY updated_at_ms DESC;
+
+upsertTasteProfile:
+INSERT OR REPLACE INTO taste_profile (entity_key, score, play_count, updated_at_ms)
+VALUES (?, ?, ?, ?);
+
+selectTasteProfileByKey:
+SELECT * FROM taste_profile WHERE entity_key = ?;
+
+selectAllTasteProfiles:
+SELECT * FROM taste_profile ORDER BY score DESC, updated_at_ms DESC;
+
+deleteTasteProfile:
+DELETE FROM taste_profile WHERE entity_key = ?;
+
+upsertCooccurrence:
+INSERT OR REPLACE INTO cooccurrence (source_track_id, target_track_id, weight)
+VALUES (?, ?, ?);
+
+selectCooccurrencesForSource:
+SELECT * FROM cooccurrence WHERE source_track_id = ? ORDER BY weight DESC LIMIT ?;
+
+selectCooccurrenceWeight:
+SELECT weight FROM cooccurrence WHERE source_track_id = ? AND target_track_id = ?;
+
+upsertAuthToken:
+INSERT OR REPLACE INTO auth_tokens (
+    service, bearer_token, cookie_header, sapisid, visitor_data,
+    music_user_token, account_name, account_email, captured_at_ms, expires_at_ms
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectAuthToken:
+SELECT * FROM auth_tokens WHERE service = ?;
+
+selectAllAuthTokens:
+SELECT * FROM auth_tokens ORDER BY captured_at_ms DESC;
+
+deleteAuthToken:
+DELETE FROM auth_tokens WHERE service = ?;
+
+upsertCachedTrack:
+INSERT OR REPLACE INTO cached_tracks (
+    track_id, local_path, file_size_bytes, bitrate, container, cached_at_ms, last_accessed_ms
+)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+selectCachedTrack:
+SELECT * FROM cached_tracks WHERE track_id = ?;
+
+selectAllCachedTracks:
+SELECT * FROM cached_tracks ORDER BY last_accessed_ms DESC;
+
+touchCachedTrack:
+UPDATE cached_tracks SET last_accessed_ms = ? WHERE track_id = ?;
+
+deleteCachedTrack:
+DELETE FROM cached_tracks WHERE track_id = ?;
+
+sumCachedBytes:
+SELECT COALESCE(SUM(file_size_bytes), 0) FROM cached_tracks;
+
+clearTracks:
+DELETE FROM tracks;
+
+clearPlaylists:
+DELETE FROM playlists;
+
+clearPlaylistEntries:
+DELETE FROM playlist_entries;
+
+clearListeningHistory:
+DELETE FROM listening_history;
+
+clearTasteProfile:
+DELETE FROM taste_profile;
+
+clearCooccurrence:
+DELETE FROM cooccurrence;
+
+clearBanditStates:
+DELETE FROM bandit_states;
+
+clearArtistSnoozes:
+DELETE FROM artist_snoozes;
+
+clearAuthTokens:
+DELETE FROM auth_tokens;
+
+clearCachedTracks:
+DELETE FROM cached_tracks;
+
+clearAppSettings:
+DELETE FROM app_settings;

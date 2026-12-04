@@ -31,6 +31,9 @@ interface AudioPlayerEngine {
     fun stop()
     fun setVolume(volume: Float)
     fun setPlaybackSpeed(speed: Float)
+    fun crossfadeGain(gain: Float) {
+        setVolume(gain.coerceIn(0f, 1f))
+    }
     fun release()
 }
 

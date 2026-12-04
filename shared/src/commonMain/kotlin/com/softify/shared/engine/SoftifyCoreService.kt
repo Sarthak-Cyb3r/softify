@@ -100,4 +100,32 @@ class SoftifyCoreService(
 
     fun importM3u8(content: String): List<Track> =
         json.decodeFromString(SoftifyRustBridge.parseM3u8Json(content))
+
+    fun computeEqResponseCurve(
+        gainsDb: List<Double>,
+        preampDb: Double = 0.0,
+        sampleRate: Double = 48_000.0,
+        freqCount: Int = 64,
+    ): List<Double> = SoftifyRustBridge.computeEqResponseCurve(
+        gainsDb.toDoubleArray(),
+        preampDb,
+        sampleRate,
+        freqCount,
+    ).toList()
+
+    fun computeSpectrum(samples: FloatArray, binCount: Int = 32): FloatArray =
+        SoftifyRustBridge.computeSpectrum(samples, binCount)
+
+    fun trainRecommendationSgdStep(
+        weights: Map<String, Double>,
+        features: Map<String, Double>,
+        positiveLabel: Boolean,
+        learningRate: Double = 0.05,
+    ): Map<String, Double> {
+        val wPayload = json.encodeToString(weights)
+        val fPayload = json.encodeToString(features)
+        return json.decodeFromString(
+            SoftifyRustBridge.trainSgdStepJson(wPayload, fPayload, positiveLabel, learningRate),
+        )
+    }
 }

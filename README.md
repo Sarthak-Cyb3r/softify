@@ -50,6 +50,23 @@ softify/
 
 ---
 
+## Linux Quick Install & Update
+
+Install or update **Softify** on Linux (`x86_64`) with a single command:
+
+```bash
+# Install
+curl -fsSL https://raw.githubusercontent.com/Sarthak-Cyb3r/softify/main/install.sh | bash
+
+# Update existing installation
+curl -fsSL https://raw.githubusercontent.com/Sarthak-Cyb3r/softify/main/install.sh | bash -s -- --update
+```
+
+> [!NOTE]
+> `v5.0.0` is currently published as a **Pre-Release** (`v5.0.0`). In-app GitHub updates track stable `/releases/latest` only and ignore pre-releases.
+
+---
+
 ## Building & Running
 
 ### Prerequisites

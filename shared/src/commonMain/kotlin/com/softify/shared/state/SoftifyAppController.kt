@@ -2,28 +2,55 @@ package com.softify.shared.state
 
 import com.softify.shared.audio.AudioEngineState
 import com.softify.shared.audio.AudioPlayerEngine
+import com.softify.shared.audio.CacheState
+import com.softify.shared.audio.CrossmixDirector
+import com.softify.shared.audio.CrossmixStyle
+import com.softify.shared.audio.OfflineCacheManager
 import com.softify.shared.audio.PlaybackStatus
 import com.softify.shared.audio.createAudioPlayerEngine
+import com.softify.shared.audio.createOfflineCacheManager
 import com.softify.shared.db.SoftifyLibraryRepository
 import com.softify.shared.db.currentTimeMs
 import com.softify.shared.domain.AudioQualityPreset
 import com.softify.shared.domain.EqualizerPreset
 import com.softify.shared.domain.EqualizerState
+import com.softify.shared.domain.GenreDetailResult
+import com.softify.shared.domain.ImportedPlaylistData
 import com.softify.shared.domain.LoudnessProfile
+import com.softify.shared.domain.MoodGenreSection
 import com.softify.shared.domain.Playlist
 import com.softify.shared.domain.QueueState
 import com.softify.shared.domain.RecommendationCandidate
+import com.softify.shared.domain.ReleaseInfo
 import com.softify.shared.domain.RepeatMode
 import com.softify.shared.domain.SearchCandidate
 import com.softify.shared.domain.SearchIntent
+import com.softify.shared.domain.SearchItemKind
+import com.softify.shared.domain.SearchMatchCandidate
+import com.softify.shared.domain.SearchResultRanker
 import com.softify.shared.domain.SyncedLyrics
 import com.softify.shared.domain.Track
+import com.softify.shared.domain.TrackMatcher
 import com.softify.shared.engine.SoftifyCoreService
+import com.softify.shared.engine.SoftifyRustBridge
+import com.softify.shared.network.AppleMusicPlaylistImporter
+import com.softify.shared.network.AuthService
+import com.softify.shared.network.CanvasArtworkClient
 import com.softify.shared.network.CompositeLyricsProvider
+import com.softify.shared.network.GithubUpdateChecker
 import com.softify.shared.network.HybridStreamResolver
+import com.softify.shared.network.InnerTubeBrowseClient
+import com.softify.shared.network.LastFmScrobblerClient
+import com.softify.shared.network.ListenBrainzClient
+import com.softify.shared.network.ModuleStoreClient
+import com.softify.shared.network.ModuleStoreState
 import com.softify.shared.network.SaavnStreamResolver
+import com.softify.shared.network.ServiceAuthTokens
+import com.softify.shared.network.ShazamRecognitionClient
 import com.softify.shared.network.SoftifyConnectClient
 import com.softify.shared.network.SpotifyImporter
+import com.softify.shared.network.YouTubePlaylistImporter
+import io.ktor.util.encodeBase64
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -35,6 +62,30 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+data class Spatial3DState(
+    val enabled: Boolean = false,
+    val roomPreset: String = "Studio",
+    val roomMaterial: String = "Wood",
+    val roomSize: Float = 0.6f,
+    val walls: Int = 1,
+    val nodesFlat: List<Float> = emptyList(),
+)
+
+data class ReverbState(
+    val enabled: Boolean = false,
+    val presetName: String = "Room",
+    val mix: Float = 24f,
+    val roomSize: Float = 34f,
+    val damping: Float = 52f,
+    val wet: Float = 28f,
+    val dry: Float = 84f,
+    val width: Float = 65f,
+    val preDelayMs: Float = 12f,
+)
+
+const val CURRENT_APP_VERSION = "5.0.0"
 
 data class SoftifyUiState(
     val queue: QueueState = QueueState(),
@@ -64,6 +115,42 @@ data class SoftifyUiState(
     val fleetAllowed: Boolean? = null,
     val audioState: AudioEngineState = AudioEngineState(),
     val material3UiReady: Boolean = true,
+    val showOnboarding: Boolean = false,
+    val showWhatsNew: Boolean = false,
+    val whatsNewVersion: String = CURRENT_APP_VERSION,
+    val username: String = "Listener",
+    val profileCardNumber: String = "48791826126",
+    val autoCrossfadeEnabled: Boolean = true,
+    val gaplessEnabled: Boolean = true,
+    val spatial3D: Spatial3DState = Spatial3DState(),
+    val reverb: ReverbState = ReverbState(),
+    val activeAutoEqProfile: String? = null,
+    val topSearchResult: SearchMatchCandidate? = null,
+    val moodGenreSections: List<MoodGenreSection> = emptyList(),
+    val isLoadingMoodsAndGenres: Boolean = false,
+    val activeGenreDetail: GenreDetailResult? = null,
+    val isLoadingGenreDetail: Boolean = false,
+    val latestRelease: ReleaseInfo? = null,
+    val isCheckingUpdates: Boolean = false,
+    val cacheState: CacheState = CacheState(),
+    val cacheLimitMb: Int = 1024,
+    val moduleStoreState: ModuleStoreState = ModuleStoreState(),
+    val connectedServices: Set<AuthService> = emptySet(),
+    val lastFmUsername: String? = null,
+    val scrobblingEnabled: Boolean = false,
+    val shazamRecognizing: Boolean = false,
+    val lastShazamResult: String? = null,
+    val crossmixStyle: CrossmixStyle = CrossmixStyle.SMOOTH_BLEND,
+    val activeCanvasUrl: String? = null,
+    val moodGenres: List<MoodGenreSection> = emptyList(),
+    val selectedGenreDetail: GenreDetailResult? = null,
+    val eightDEnabled: Boolean = false,
+    val eightDRateHz: Float = 0.15f,
+    val monoEnabled: Boolean = false,
+    val dolbyAtmosEnabled: Boolean = false,
+    val updateProgress: Float? = null,
+    val artistAlbums: List<Track> = emptyList(),
+    val selectedArtistName: String? = null,
 )
 
 private fun defaultCatalogTracks(): List<Track> = listOf(
@@ -156,25 +243,86 @@ class SoftifyAppController(
     private val lyricsProvider: CompositeLyricsProvider? = null,
     private val spotifyImporter: SpotifyImporter? = null,
     private val enableRemoteCalls: Boolean = false,
+    private val browseClient: InnerTubeBrowseClient? = null,
+    private val updateChecker: GithubUpdateChecker? = null,
+    private val appleMusicImporter: AppleMusicPlaylistImporter? = null,
+    private val youtubePlaylistImporter: YouTubePlaylistImporter? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val effectiveBrowseClient: InnerTubeBrowseClient? =
+        browseClient ?: if (enableRemoteCalls) InnerTubeBrowseClient() else null
+    private val effectiveUpdateChecker: GithubUpdateChecker? =
+        updateChecker ?: if (enableRemoteCalls) GithubUpdateChecker() else null
+    private val effectiveSpotifyImporter: SpotifyImporter? =
+        spotifyImporter ?: if (enableRemoteCalls) SpotifyImporter() else null
+    private val effectiveAppleMusicImporter: AppleMusicPlaylistImporter? =
+        appleMusicImporter ?: if (enableRemoteCalls) AppleMusicPlaylistImporter() else null
+    private val effectiveYoutubePlaylistImporter: YouTubePlaylistImporter? =
+        youtubePlaylistImporter ?: effectiveBrowseClient?.let { YouTubePlaylistImporter(it) }
+            ?: if (enableRemoteCalls) YouTubePlaylistImporter() else null
+    private val trackMatcher = TrackMatcher()
     private val artistSkipPenalties = mutableMapOf<String, Int>()
+    private val moduleStoreClient = ModuleStoreClient()
+    private val shazamClient = ShazamRecognitionClient()
+    private val lastFmClient = LastFmScrobblerClient(
+        apiKey = "",
+        apiSecret = "",
+        sessionKey = repository?.getSetting("lastfm_session_key"),
+    )
+    private val listenBrainzClient = ListenBrainzClient(
+        userToken = repository?.getSetting("listenbrainz_token"),
+    )
+    private val canvasArtworkClient = CanvasArtworkClient()
+    private val crossmixDirector = CrossmixDirector()
+    private var dspHandle: Long = runCatching { SoftifyRustBridge.dspCreate(48_000.0, 2) }.getOrDefault(0L)
+    private var wipeV5CachePending: Boolean = false
     private val _state = MutableStateFlow(initialState())
     val state: StateFlow<SoftifyUiState> = _state.asStateFlow()
+    private val cacheManager: OfflineCacheManager? = runCatching {
+        createOfflineCacheManager(cacheLimitMb = _state.value.cacheLimitMb)
+    }.getOrNull()
 
     private var playJob: Job? = null
     private var searchJob: Job? = null
     private var radioJob: Job? = null
+    private var browseJob: Job? = null
+    private var updateJob: Job? = null
+    private var artistJob: Job? = null
     private var lastObservedStatus: PlaybackStatus = PlaybackStatus.IDLE
+    private var lastPlayedTrackId: String? = null
 
     init {
-        if (enableRemoteCalls && streamResolver != null) {
+        if (wipeV5CachePending) {
+            wipeV5CachePending = false
+            cacheManager?.clearPlayerCache()
+        }
+        cacheManager?.let { manager ->
             scope.launch {
-                val seed = _state.value.libraryTracks.firstOrNull { it.isLiked } ?: _state.value.libraryTracks.firstOrNull()
-                if (seed != null) {
-                    refreshOnlineRecommendations(seed = seed, updateUpcomingQueue = false)
+                manager.state.collect { cs ->
+                    _state.update { it.copy(cacheState = cs) }
                 }
             }
+        }
+        scope.launch {
+            moduleStoreClient.state.collect { ms ->
+                _state.update { it.copy(moduleStoreState = ms) }
+            }
+        }
+        if (enableRemoteCalls) {
+            if (streamResolver != null) {
+                scope.launch {
+                    val seed = _state.value.libraryTracks.firstOrNull { it.isLiked } ?: _state.value.libraryTracks.firstOrNull()
+                    if (seed != null) {
+                        refreshOnlineRecommendations(seed = seed, updateUpcomingQueue = false)
+                    }
+                }
+            }
+            checkForUpdates(silent = true)
+            syncWithFleetServer(
+                deviceId = resolveOrCreateDeviceId(),
+                platform = "KMP",
+                model = "Softify",
+            )
         }
         if (audioEngine != null) {
             scope.launch {
@@ -205,9 +353,14 @@ class SoftifyAppController(
     }
 
     private fun initialState(): SoftifyUiState {
+        if (enableRemoteCalls && repository != null && repository.getSetting("wipe_v5_done") != "1") {
+            repository.wipeAllUserData()
+            wipeV5CachePending = true
+            repository.setSetting("wipe_v5_done", "1")
+        }
         val presets = runCatching { core.getEqualizerPresets() }.getOrDefault(emptyList())
         val persistedTracks = repository?.getAllTracks().orEmpty()
-        val catalog = if (persistedTracks.isNotEmpty()) {
+        val catalog = if (persistedTracks.isNotEmpty() || enableRemoteCalls) {
             persistedTracks
         } else {
             defaultCatalogTracks().also { seeds ->
@@ -215,7 +368,7 @@ class SoftifyAppController(
             }
         }
         val persistedPlaylists = repository?.getPlaylists().orEmpty()
-        val playlists = if (persistedPlaylists.isNotEmpty()) {
+        val playlists = if (persistedPlaylists.isNotEmpty() || enableRemoteCalls) {
             persistedPlaylists
         } else {
             defaultPlaylists().also { pls ->
@@ -245,6 +398,35 @@ class SoftifyAppController(
         )
         val initialQueueTracks = if (initialRecs.isNotEmpty()) initialRecs else catalog
 
+        val onboardingDone = repository?.getSetting("onboarding_completed") == "true"
+        val showWhatsNew = repository?.getSetting("last_seen_whats_new_version") != CURRENT_APP_VERSION
+        val savedUsername = repository?.getSetting("username")?.takeIf { it.isNotBlank() } ?: "Listener"
+        val savedCardNumber = repository?.getSetting("profile_card_number")?.takeIf { it.isNotBlank() }
+            ?: (100_000_000_00L + (currentTimeMs() % 899_999_999_99L)).toString().also {
+                repository?.setSetting("profile_card_number", it)
+            }
+        val savedCrossfade = repository?.getSetting("auto_crossfade")?.toBooleanStrictOrNull() ?: true
+        val savedGapless = repository?.getSetting("gapless_playback")?.toBooleanStrictOrNull() ?: true
+        val savedSpatialEnabled = repository?.getSetting("spatial_3d_enabled")?.toBooleanStrictOrNull() ?: false
+        val savedEightDEnabled = repository?.getSetting("eight_d_enabled")?.toBooleanStrictOrNull() ?: false
+        val savedEightDRateHz = repository?.getSetting("eight_d_rate_hz")?.toFloatOrNull()?.coerceIn(0.05f, 2.0f) ?: 0.15f
+        val savedMonoEnabled = repository?.getSetting("mono_enabled")?.toBooleanStrictOrNull() ?: false
+        val savedDolbyAtmosEnabled = repository?.getSetting("dolby_atmos_enabled")?.toBooleanStrictOrNull() ?: false
+        val savedReverbEnabled = repository?.getSetting("reverb_enabled")?.toBooleanStrictOrNull() ?: false
+        val savedReverbPreset = repository?.getSetting("reverb_preset")?.takeIf { it.isNotBlank() } ?: "Room"
+        val savedCacheLimitMb = repository?.getSetting("cache_limit_mb")?.toIntOrNull()?.coerceIn(128, 16384) ?: 1024
+        val savedScrobbling = repository?.getSetting("scrobbling_enabled")?.toBooleanStrictOrNull() ?: false
+        val savedLastFmUser = repository?.getSetting("lastfm_username")?.takeIf { it.isNotBlank() }
+        val savedCrossmixStyle = repository?.getSetting("crossmix_style")?.let { name ->
+            runCatching { CrossmixStyle.valueOf(name) }.getOrNull()
+        } ?: CrossmixStyle.SMOOTH_BLEND
+        val connectedServices = runCatching {
+            repository?.getAllAuthTokens().orEmpty()
+                .filter { it.hasValidCredentials() }
+                .map { it.service }
+                .toSet()
+        }.getOrDefault(emptySet())
+
         return SoftifyUiState(
             queue = QueueState(tracks = initialQueueTracks, currentIndex = 0, positionMs = 0L),
             qualityPreset = savedQuality,
@@ -255,7 +437,34 @@ class SoftifyAppController(
             playlists = playlists,
             activeLyrics = demoLyrics,
             computedGainMultiplier = gain,
+            showOnboarding = !onboardingDone,
+            showWhatsNew = showWhatsNew,
+            whatsNewVersion = CURRENT_APP_VERSION,
+            username = savedUsername,
+            profileCardNumber = savedCardNumber,
+            autoCrossfadeEnabled = savedCrossfade,
+            gaplessEnabled = savedGapless,
+            spatial3D = Spatial3DState(enabled = savedSpatialEnabled),
+            reverb = ReverbState(enabled = savedReverbEnabled, presetName = savedReverbPreset),
+            cacheLimitMb = savedCacheLimitMb,
+            moduleStoreState = moduleStoreClient.state.value,
+            connectedServices = connectedServices,
+            lastFmUsername = savedLastFmUser,
+            scrobblingEnabled = savedScrobbling,
+            crossmixStyle = savedCrossmixStyle,
+            eightDEnabled = savedEightDEnabled,
+            eightDRateHz = savedEightDRateHz,
+            monoEnabled = savedMonoEnabled,
+            dolbyAtmosEnabled = savedDolbyAtmosEnabled,
         )
+    }
+
+    private fun resolveOrCreateDeviceId(): String {
+        val existing = repository?.getSetting("device_id")?.takeIf { it.isNotBlank() }
+        if (existing != null) return existing
+        val generated = "softify_${currentTimeMs()}_${(1000..9999).random()}"
+        repository?.setSetting("device_id", generated)
+        return generated
     }
 
     private fun normalizeArtistKey(artist: String): String =
@@ -268,10 +477,24 @@ class SoftifyAppController(
         liked: List<Track> = pool.filter { it.isLiked },
         limit: Int = 18,
     ): List<Track> {
+        val snoozedArtists = runCatching { repository?.getActiveSnoozedArtists().orEmpty() }.getOrDefault(emptySet())
+        val tasteProfiles = runCatching {
+            repository?.getAllTasteProfiles().orEmpty().associateBy { it.entityKey }
+        }.getOrDefault(emptyMap())
+        val cooccurrences = if (seed != null) {
+            runCatching {
+                repository?.getCooccurrencesForTrack(seed.id, limit = 50).orEmpty()
+                    .associate { it.targetTrackId to it.weight }
+            }.getOrDefault(emptyMap())
+        } else {
+            emptyMap()
+        }
+
         val uniquePool = pool
             .filter { !it.isUnavailable }
             .distinctBy { "${core.normalizeSearchQuery(it.title)}|${normalizeArtistKey(it.artist)}" }
             .filter { seed == null || it.id != seed.id }
+            .filter { normalizeArtistKey(it.artist) !in snoozedArtists }
 
         if (uniquePool.isEmpty()) return emptyList()
 
@@ -291,16 +514,20 @@ class SoftifyAppController(
             }
             val sameAlbum = seed?.album != null && candidate.album != null &&
                 seed.album.equals(candidate.album, ignoreCase = true)
-            val tasteSim = when {
+            val persistedArtistScore = tasteProfiles["artist:$candArtist"]?.score ?: 0.0
+            val persistedBoost = (persistedArtistScore / 20.0).coerceIn(-0.2, 0.25)
+            val baseTasteSim = when {
                 candArtist in likedArtists -> 0.85
                 candArtist in recentArtists -> 0.65
                 candidate.isLiked -> 0.80
                 else -> 0.25
             }
+            val tasteSim = (baseTasteSim + persistedBoost).coerceIn(0.0, 1.0)
+            val persistedCooc = ((cooccurrences[candidate.id] ?: 0.0) / 5.0).coerceIn(0.0, 0.5)
             val cooccurrence = when {
                 seedArtist != null && candArtist == seedArtist -> 0.92
                 sameAlbum -> 0.88
-                else -> (wordOverlap * 0.6 + if (candArtist in recentArtists) 0.3 else 0.0).coerceAtMost(1.0)
+                else -> (wordOverlap * 0.6 + if (candArtist in recentArtists) 0.3 else 0.0 + persistedCooc).coerceAtMost(1.0)
             }
             val recency = recentIds[candidate.id] ?: 0.0
             val novelty = if (candidate.id !in recentIds) 0.85 else 0.2
@@ -438,12 +665,26 @@ class SoftifyAppController(
     private fun resolveAndStartTrack(track: Track) {
         playJob?.cancel()
         playJob = scope.launch {
-            runCatching { repository?.recordPlay(track) }
+            runCatching {
+                repository?.recordPlay(track)
+                val artistKey = normalizeArtistKey(track.artist)
+                if (artistKey.isNotBlank()) {
+                    repository?.incrementTasteProfile("artist:$artistKey", 1.0)
+                }
+                repository?.incrementTasteProfile("track:${track.id}", 0.5)
+                val prevId = lastPlayedTrackId
+                if (prevId != null && prevId != track.id) {
+                    repository?.recordCooccurrence(prevId, track.id, 1.0)
+                }
+                lastPlayedTrackId = track.id
+            }
             val fallbackLyrics = runCatching { core.parseLrcLyrics(track.id, FALLBACK_LRC) }.getOrNull()
+            val cachedUri = cacheManager?.resolveCachedUri(track.id)
             _state.update {
                 it.copy(
-                    isResolvingStream = enableRemoteCalls && !track.sourceId.startsWith("/"),
+                    isResolvingStream = enableRemoteCalls && cachedUri == null && !track.sourceId.startsWith("/"),
                     activeLyrics = fallbackLyrics,
+                    activeCanvasUrl = null,
                     statusMessage = null,
                 )
             }
@@ -458,7 +699,31 @@ class SoftifyAppController(
                 }
             }
 
-            // Play local file directly, or resolve remote JioSaavn / Piped stream
+            // Fetch animated canvas artwork in parallel
+            if (enableRemoteCalls) {
+                launch {
+                    val canvas = runCatching { canvasArtworkClient.fetchCanvasArtwork(track) }.getOrNull()
+                    if (_state.value.queue.currentTrack?.id == track.id) {
+                        _state.update { it.copy(activeCanvasUrl = canvas?.videoUrl) }
+                    }
+                }
+            }
+
+            // Submit now-playing scrobble when enabled
+            if (enableRemoteCalls && _state.value.scrobblingEnabled) {
+                launch {
+                    runCatching { lastFmClient.updateNowPlaying(track) }
+                    runCatching { listenBrainzClient.submitPlayingNow(track) }
+                }
+            }
+
+            // Play cached offline file, local file, or resolve remote stream
+            if (cachedUri != null) {
+                runCatching { repository?.touchCachedTrack(track.id) }
+                audioEngine?.playUri(cachedUri)
+                _state.update { it.copy(isResolvingStream = false) }
+                return@launch
+            }
             if (track.sourceId.startsWith("/") || track.sourceId.startsWith("http")) {
                 audioEngine?.playUri(track.sourceId)
                 _state.update { it.copy(isResolvingStream = false) }
@@ -470,8 +735,13 @@ class SoftifyAppController(
                 return@launch
             }
 
+            val resolveTarget = if (track.sourceId.startsWith("yt_")) {
+                track.copy(sourceId = "${track.title} ${track.artist}".trim())
+            } else {
+                track
+            }
             runCatching {
-                streamResolver.resolve(track, _state.value.qualityPreset)
+                streamResolver.resolve(resolveTarget, _state.value.qualityPreset)
             }.onSuccess { stream ->
                 if (_state.value.queue.currentTrack?.id == track.id) {
                     audioEngine?.setVolume(_state.value.computedGainMultiplier.toFloat().coerceIn(0.05f, 1.0f))
@@ -497,6 +767,13 @@ class SoftifyAppController(
 
     private fun handleTrackEnded() {
         val s = _state.value
+        val finishedTrack = s.queue.currentTrack
+        if (enableRemoteCalls && s.scrobblingEnabled && finishedTrack != null) {
+            scope.launch {
+                runCatching { lastFmClient.scrobble(finishedTrack) }
+                runCatching { listenBrainzClient.submitListen(finishedTrack) }
+            }
+        }
         when (s.repeatMode) {
             RepeatMode.ONE -> s.queue.currentTrack?.let(::resolveAndStartTrack)
             RepeatMode.ALL -> skipNext()
@@ -530,8 +807,17 @@ class SoftifyAppController(
         val cur = s.queue.currentTrack
         if (cur != null && s.queue.positionMs < 20_000L && cur.durationMs > 40_000L) {
             val key = normalizeArtistKey(cur.artist)
-            artistSkipPenalties[key] = (artistSkipPenalties[key] ?: 0) + 1
-            runCatching { repository?.recordPlay(cur, completionRatio = 0.1, skipped = true) }
+            val penalties = (artistSkipPenalties[key] ?: 0) + 1
+            artistSkipPenalties[key] = penalties
+            runCatching {
+                repository?.recordPlay(cur, completionRatio = 0.1, skipped = true)
+                if (key.isNotBlank()) {
+                    repository?.incrementTasteProfile("artist:$key", -0.5)
+                    if (penalties >= 3) {
+                        repository?.snoozeArtist(key, currentTimeMs() + 3_600_000L)
+                    }
+                }
+            }
         }
         val tracks = s.queue.tracks
         if (tracks.isEmpty()) return
@@ -623,6 +909,39 @@ class SoftifyAppController(
         }
     }
 
+    private fun Track.toMatchCandidate(): SearchMatchCandidate {
+        val lowerTitle = title.lowercase()
+        val isVideo = lowerTitle.contains("official video") ||
+            lowerTitle.contains("music video") ||
+            lowerTitle.contains("(video)")
+        return SearchMatchCandidate(
+            id = id,
+            title = title,
+            artists = TrackMatcher.splitArtists(artist),
+            kind = if (isVideo) SearchItemKind.VIDEO else SearchItemKind.SONG,
+            track = this,
+        )
+    }
+
+    private fun promoteTopResult(
+        query: String,
+        candidates: List<SearchCandidate>,
+    ): Pair<List<SearchCandidate>, SearchMatchCandidate?> {
+        if (query.isBlank() || candidates.isEmpty()) return candidates to null
+        val matchCandidates = candidates.map { it.track.toMatchCandidate() }
+        val top = SearchResultRanker.pickTopResult(matchCandidates, query) ?: return candidates to null
+        val topIdx = candidates.indexOfFirst { it.track.id == top.id }
+        val reordered = if (topIdx > 0) {
+            val mutable = candidates.toMutableList()
+            val picked = mutable.removeAt(topIdx)
+            mutable.add(0, picked)
+            mutable
+        } else {
+            candidates
+        }
+        return reordered to top
+    }
+
     fun updateSearchQuery(query: String) {
         val intent = runCatching { core.classifySearchIntent(query) }.getOrDefault(SearchIntent.SONG)
         val collapse = !_state.value.showSearchVariants
@@ -632,11 +951,13 @@ class SoftifyAppController(
         } else {
             runCatching { core.rerankSearch(query, localCandidates, collapse) }.getOrDefault(localCandidates)
         }
+        val (promotedLocal, topLocal) = promoteTopResult(query, localRanked)
         _state.update {
             it.copy(
                 searchQuery = query,
                 searchIntent = intent,
-                searchResults = localRanked,
+                searchResults = promotedLocal,
+                topSearchResult = topLocal,
                 isSearchingOnline = enableRemoteCalls && query.trim().length >= 2,
             )
         }
@@ -654,10 +975,24 @@ class SoftifyAppController(
                 .map { SearchCandidate(track = it) }
             val currentCollapse = !_state.value.showSearchVariants
             val reranked = runCatching { core.rerankSearch(query, merged, currentCollapse) }.getOrDefault(merged)
+            val (promotedRemote, topRemote) = promoteTopResult(query, reranked)
             if (_state.value.searchQuery == query) {
-                _state.update { it.copy(searchResults = reranked, isSearchingOnline = false) }
+                _state.update {
+                    it.copy(
+                        searchResults = promotedRemote,
+                        topSearchResult = topRemote,
+                        isSearchingOnline = false,
+                    )
+                }
             }
         }
+    }
+
+    private fun syncRustEq(enabled: Boolean, gains: List<Double>) {
+        val handle = dspHandle
+        if (handle == 0L) return
+        val gainsArr = DoubleArray(10) { idx -> gains.getOrElse(idx) { 0.0 } }
+        runCatching { SoftifyRustBridge.dspSetEq10Band(handle, enabled, gainsArr, 0.0) }
     }
 
     fun selectEqualizerPreset(presetName: String) {
@@ -668,6 +1003,7 @@ class SoftifyAppController(
                 core.computeLoudnessGain(s.loudnessProfile, -10.5, 0.95, maxBoost)
             }.getOrDefault(s.computedGainMultiplier)
             audioEngine?.setVolume(gain.toFloat().coerceIn(0.05f, 1.0f))
+            syncRustEq(s.equalizer.enabled, preset.gains)
             s.copy(
                 equalizer = s.equalizer.copy(
                     currentPreset = preset.name,
@@ -688,6 +1024,7 @@ class SoftifyAppController(
                 core.computeLoudnessGain(s.loudnessProfile, -10.5, 0.95, maxBoost)
             }.getOrDefault(s.computedGainMultiplier)
             audioEngine?.setVolume(gain.toFloat().coerceIn(0.05f, 1.0f))
+            syncRustEq(s.equalizer.enabled, gains)
             s.copy(
                 equalizer = s.equalizer.copy(currentPreset = "Custom", bandGains = gains),
                 computedGainMultiplier = gain,
@@ -696,7 +1033,10 @@ class SoftifyAppController(
     }
 
     fun setEqualizerEnabled(enabled: Boolean) {
-        _state.update { it.copy(equalizer = it.equalizer.copy(enabled = enabled)) }
+        _state.update { s ->
+            syncRustEq(enabled, s.equalizer.bandGains)
+            s.copy(equalizer = s.equalizer.copy(enabled = enabled))
+        }
     }
 
     fun setLoudnessProfile(profile: LoudnessProfile) {
@@ -757,27 +1097,135 @@ class SoftifyAppController(
         return mapped.size
     }
 
-    fun importSpotifyPlaylist(playlistUrl: String) {
-        val importer = spotifyImporter ?: return
+    fun matchTrack(target: Track, candidates: List<Track>): Track? =
+        trackMatcher.pickBest(target, candidates)
+
+    private suspend fun matchImportedTracks(tracks: List<Track>): List<Track> {
+        val localPool = _state.value.libraryTracks
+        val resolver = streamResolver
+        return tracks.map { track ->
+            val localBest = trackMatcher.pickBest(track, localPool)
+            if (localBest != null) {
+                val confidence = trackMatcher.score(track, localBest)
+                localBest.copy(matchConfidence = confidence)
+            } else if (enableRemoteCalls && resolver != null) {
+                val query = "${track.title} ${track.artist}".trim()
+                val remoteCandidates = runCatching { resolver.searchTracks(query, limit = 8) }.getOrDefault(emptyList())
+                val remoteBest = trackMatcher.pickBest(track, remoteCandidates)
+                if (remoteBest != null) {
+                    val confidence = trackMatcher.score(track, remoteBest)
+                    remoteBest.copy(matchConfidence = confidence)
+                } else {
+                    track
+                }
+            } else {
+                track
+            }
+        }
+    }
+
+    fun importCsvPlaylist(name: String, csvContent: String) {
+        val lines = csvContent.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toList()
+        if (lines.isEmpty()) return
+
+        val dataLines = if (lines.first().lowercase().contains("title") && lines.first().contains(",")) {
+            lines.drop(1)
+        } else {
+            lines
+        }
+        val parsed = dataLines.mapIndexedNotNull { idx, line ->
+            val cols = line.split(',').map { it.trim().trim('"') }
+            val title = cols.getOrNull(0)?.takeIf { it.isNotBlank() } ?: return@mapIndexedNotNull null
+            val artist = cols.getOrNull(1)?.takeIf { it.isNotBlank() } ?: "Unknown Artist"
+            val album = cols.getOrNull(2)?.takeIf { it.isNotBlank() }
+            val durationMs = cols.getOrNull(3)?.toLongOrNull() ?: 0L
+            Track(
+                id = "csv_${currentTimeMs()}_$idx",
+                sourceId = "$title $artist".trim(),
+                title = title,
+                artist = artist,
+                album = album,
+                durationMs = durationMs,
+            )
+        }
+        if (parsed.isEmpty()) return
+
         scope.launch {
-            _state.update { it.copy(statusMessage = "Importing Spotify playlist...") }
-            runCatching { importer.importPlaylist(playlistUrl) }
+            val matched = matchImportedTracks(parsed)
+            val pl = Playlist(
+                id = "csv_${currentTimeMs()}",
+                name = name.ifBlank { "Imported CSV" },
+                isImported = true,
+                createdAtMs = currentTimeMs(),
+                trackCount = matched.size,
+            )
+            repository?.savePlaylist(pl, matched)
+            _state.update { s ->
+                s.copy(
+                    playlists = listOf(pl) + s.playlists,
+                    libraryTracks = (matched + s.libraryTracks).distinctBy { it.id },
+                    statusMessage = "Imported ${matched.size} CSV tracks into '${pl.name}'",
+                )
+            }
+        }
+    }
+
+    fun importSpotifyPlaylist(playlistUrl: String) {
+        val importer = effectiveSpotifyImporter ?: return
+        importExternalPlaylist("Spotify", "sp") { importer.importPlaylist(playlistUrl) }
+    }
+
+    fun importAppleMusicPlaylist(playlistUrl: String) {
+        val importer = effectiveAppleMusicImporter ?: return
+        importExternalPlaylist("Apple Music", "am") { importer.importPlaylist(playlistUrl) }
+    }
+
+    fun importYouTubePlaylist(playlistUrl: String) {
+        val importer = effectiveYoutubePlaylistImporter ?: return
+        importExternalPlaylist("YouTube Music", "yt") { importer.importPlaylist(playlistUrl) }
+    }
+
+    fun importPlaylistFromUrl(playlistUrl: String) {
+        val url = playlistUrl.trim()
+        when {
+            url.contains("spotify.com", ignoreCase = true) -> importSpotifyPlaylist(url)
+            url.contains("music.apple.com", ignoreCase = true) -> importAppleMusicPlaylist(url)
+            url.contains("youtube.com", ignoreCase = true) ||
+                url.contains("youtu.be", ignoreCase = true) -> importYouTubePlaylist(url)
+            else -> _state.update {
+                it.copy(statusMessage = "Unsupported playlist URL. Supported: Spotify, Apple Music, YouTube Music.")
+            }
+        }
+    }
+
+    private fun importExternalPlaylist(
+        sourceLabel: String,
+        idPrefix: String,
+        fetch: suspend () -> ImportedPlaylistData,
+    ) {
+        scope.launch {
+            _state.update { it.copy(statusMessage = "Importing $sourceLabel playlist...") }
+            runCatching { fetch() }
                 .onSuccess { imported ->
+                    val matchedTracks = matchImportedTracks(imported.tracks)
                     val pl = Playlist(
-                        id = "sp_${currentTimeMs()}",
+                        id = "${idPrefix}_${currentTimeMs()}",
                         name = imported.title,
                         description = imported.description,
                         isImported = true,
                         sourceUrl = imported.sourceUrl,
                         createdAtMs = currentTimeMs(),
-                        trackCount = imported.tracks.size,
+                        trackCount = matchedTracks.size,
                     )
-                    repository?.savePlaylist(pl, imported.tracks)
+                    repository?.savePlaylist(pl, matchedTracks)
                     _state.update { s ->
                         s.copy(
                             playlists = listOf(pl) + s.playlists,
-                            libraryTracks = (imported.tracks + s.libraryTracks).distinctBy { it.id },
-                            statusMessage = "Imported ${imported.tracks.size} tracks into '${pl.name}'",
+                            libraryTracks = (matchedTracks + s.libraryTracks).distinctBy { it.id },
+                            statusMessage = "Imported ${matchedTracks.size} tracks into '${pl.name}'",
                         )
                     }
                 }
@@ -785,6 +1233,450 @@ class SoftifyAppController(
                     _state.update { it.copy(statusMessage = "Import failed: ${err.message}") }
                 }
         }
+    }
+
+    fun createPlaylist(name: String, tracks: List<Track> = emptyList()) {
+        val cleanName = name.trim().ifBlank { "New Playlist" }
+        val pl = Playlist(
+            id = "pl_${currentTimeMs()}_${(100..999).random()}",
+            name = cleanName,
+            isImported = false,
+            createdAtMs = currentTimeMs(),
+            trackCount = tracks.size,
+        )
+        repository?.savePlaylist(pl, tracks)
+        _state.update { s ->
+            s.copy(
+                playlists = listOf(pl) + s.playlists,
+                libraryTracks = (tracks + s.libraryTracks).distinctBy { it.id },
+                statusMessage = "Created playlist '${pl.name}'",
+            )
+        }
+    }
+
+    fun addTrackToPlaylist(playlistId: String, track: Track) {
+        val existingPlaylist = _state.value.playlists.firstOrNull { it.id == playlistId } ?: return
+        val existingTracks = repository?.getPlaylistTracks(playlistId).orEmpty()
+        val updatedTracks = if (existingTracks.any { it.id == track.id }) {
+            existingTracks
+        } else {
+            existingTracks + track
+        }
+        val updatedPlaylist = existingPlaylist.copy(trackCount = updatedTracks.size)
+        repository?.savePlaylist(updatedPlaylist, updatedTracks)
+        _state.update { s ->
+            s.copy(
+                playlists = s.playlists.map { if (it.id == playlistId) updatedPlaylist else it },
+                libraryTracks = (listOf(track) + s.libraryTracks).distinctBy { it.id },
+                statusMessage = "Added '${track.title}' to '${existingPlaylist.name}'",
+            )
+        }
+    }
+
+    fun loadArtistAlbums(artistName: String) {
+        val cleanArtist = artistName.trim()
+        if (cleanArtist.isEmpty()) return
+        artistJob?.cancel()
+        val localMatches = _state.value.libraryTracks.filter {
+            it.artist.contains(cleanArtist, ignoreCase = true)
+        }
+        _state.update {
+            it.copy(
+                selectedArtistName = cleanArtist,
+                artistAlbums = localMatches,
+            )
+        }
+        if (!enableRemoteCalls || streamResolver == null) return
+        artistJob = scope.launch {
+            val remote = runCatching { streamResolver.searchTracks(cleanArtist, limit = 25) }
+                .getOrDefault(emptyList())
+                .filter { it.artist.contains(cleanArtist, ignoreCase = true) }
+            val combined = (localMatches + remote).distinctBy { it.id }
+            _state.update { s ->
+                if (s.selectedArtistName == cleanArtist) {
+                    s.copy(artistAlbums = combined)
+                } else {
+                    s
+                }
+            }
+        }
+    }
+
+    fun loadMoodsAndGenres() {
+        val client = effectiveBrowseClient ?: return
+        browseJob?.cancel()
+        browseJob = scope.launch {
+            _state.update { it.copy(isLoadingMoodsAndGenres = true) }
+            val sections = runCatching { client.fetchMoodsAndGenres() }.getOrDefault(emptyList())
+            _state.update {
+                it.copy(
+                    moodGenreSections = sections,
+                    moodGenres = sections,
+                    isLoadingMoodsAndGenres = false,
+                )
+            }
+        }
+    }
+
+    fun loadGenreDetail(browseId: String, params: String? = null) {
+        val client = effectiveBrowseClient ?: return
+        browseJob?.cancel()
+        browseJob = scope.launch {
+            _state.update { it.copy(isLoadingGenreDetail = true) }
+            val detail = runCatching { client.browse(browseId, params) }.getOrNull()
+            _state.update {
+                it.copy(
+                    activeGenreDetail = detail,
+                    selectedGenreDetail = detail,
+                    isLoadingGenreDetail = false,
+                )
+            }
+        }
+    }
+
+    fun checkForUpdates(silent: Boolean = false) {
+        val checker = effectiveUpdateChecker ?: return
+        updateJob?.cancel()
+        updateJob = scope.launch {
+            _state.update { it.copy(isCheckingUpdates = true) }
+            val release = runCatching { checker.fetchLatestRelease() }.getOrNull()
+            _state.update { s ->
+                val msg = when {
+                    release != null && !silent -> "Latest release: ${release.tag} (${release.name})"
+                    release == null && !silent -> "Unable to check for updates"
+                    else -> s.statusMessage
+                }
+                s.copy(
+                    latestRelease = release ?: s.latestRelease,
+                    isCheckingUpdates = false,
+                    statusMessage = msg,
+                )
+            }
+        }
+    }
+
+    fun setAutoCrossfade(enabled: Boolean) {
+        repository?.setSetting("auto_crossfade", enabled.toString())
+        _state.update { it.copy(autoCrossfadeEnabled = enabled) }
+    }
+
+    fun setGapless(enabled: Boolean) {
+        repository?.setSetting("gapless_playback", enabled.toString())
+        _state.update { it.copy(gaplessEnabled = enabled) }
+    }
+
+    fun setEightDEnabled(enabled: Boolean) {
+        repository?.setSetting("eight_d_enabled", enabled.toString())
+        _state.update { it.copy(eightDEnabled = enabled) }
+    }
+
+    fun setEightDRate(rateHz: Float) {
+        val clamped = rateHz.coerceIn(0.05f, 2.0f)
+        repository?.setSetting("eight_d_rate_hz", clamped.toString())
+        _state.update { it.copy(eightDRateHz = clamped) }
+    }
+
+    fun setMonoEnabled(enabled: Boolean) {
+        repository?.setSetting("mono_enabled", enabled.toString())
+        _state.update { it.copy(monoEnabled = enabled) }
+    }
+
+    fun setDolbyAtmosEnabled(enabled: Boolean) {
+        repository?.setSetting("dolby_atmos_enabled", enabled.toString())
+        _state.update { it.copy(dolbyAtmosEnabled = enabled) }
+    }
+
+    fun setSpatial3DState(
+        enabled: Boolean = _state.value.spatial3D.enabled,
+        roomPreset: String = _state.value.spatial3D.roomPreset,
+        roomMaterial: String = _state.value.spatial3D.roomMaterial,
+        roomSize: Float = _state.value.spatial3D.roomSize,
+        walls: Int = _state.value.spatial3D.walls,
+        nodesFlat: List<Float> = _state.value.spatial3D.nodesFlat,
+    ) {
+        val clampedSize = roomSize.coerceIn(0f, 1f)
+        val clampedWalls = walls.coerceAtLeast(0)
+        repository?.setSetting("spatial_3d_enabled", enabled.toString())
+        val handle = dspHandle
+        if (handle != 0L) {
+            runCatching {
+                SoftifyRustBridge.dspSetSpatialStage(
+                    handle = handle,
+                    enabled = enabled,
+                    roomSize = clampedSize,
+                    walls = clampedWalls,
+                    nodesFlat = nodesFlat.toFloatArray(),
+                )
+            }
+        }
+        _state.update {
+            it.copy(
+                spatial3D = Spatial3DState(
+                    enabled = enabled,
+                    roomPreset = roomPreset,
+                    roomMaterial = roomMaterial,
+                    roomSize = clampedSize,
+                    walls = clampedWalls,
+                    nodesFlat = nodesFlat,
+                ),
+            )
+        }
+    }
+
+    fun setReverbState(
+        enabled: Boolean = _state.value.reverb.enabled,
+        presetName: String = _state.value.reverb.presetName,
+        mix: Float = _state.value.reverb.mix,
+        roomSize: Float = _state.value.reverb.roomSize,
+        damping: Float = _state.value.reverb.damping,
+        wet: Float = _state.value.reverb.wet,
+        dry: Float = _state.value.reverb.dry,
+        width: Float = _state.value.reverb.width,
+        preDelayMs: Float = _state.value.reverb.preDelayMs,
+    ) {
+        val clampedMix = mix.coerceIn(0f, 100f)
+        val clampedRoom = roomSize.coerceIn(0f, 100f)
+        val clampedDamping = damping.coerceIn(0f, 100f)
+        val clampedWet = wet.coerceIn(0f, 100f)
+        val clampedDry = dry.coerceIn(0f, 100f)
+        val clampedWidth = width.coerceIn(0f, 100f)
+        val clampedPreDelay = preDelayMs.coerceIn(0f, 250f)
+        repository?.setSetting("reverb_enabled", enabled.toString())
+        repository?.setSetting("reverb_preset", presetName)
+        val handle = dspHandle
+        if (handle != 0L) {
+            runCatching {
+                SoftifyRustBridge.dspSetReverb(
+                    handle = handle,
+                    enabled = enabled,
+                    mix = clampedMix / 100f,
+                    roomSize = clampedRoom / 100f,
+                    damping = clampedDamping / 100f,
+                    wet = clampedWet / 100f,
+                    dry = clampedDry / 100f,
+                    width = clampedWidth / 100f,
+                    preDelayMs = clampedPreDelay,
+                )
+            }
+        }
+        _state.update {
+            it.copy(
+                reverb = ReverbState(
+                    enabled = enabled,
+                    presetName = presetName,
+                    mix = clampedMix,
+                    roomSize = clampedRoom,
+                    damping = clampedDamping,
+                    wet = clampedWet,
+                    dry = clampedDry,
+                    width = clampedWidth,
+                    preDelayMs = clampedPreDelay,
+                ),
+            )
+        }
+    }
+
+    fun applyAutoEqProfile(
+        profileName: String,
+        curve: List<Double>,
+        bassShelf: Double = 0.0,
+        spectralTilt: Double = 0.0,
+        trebleAir: Double = 0.0,
+    ) {
+        if (curve.isEmpty()) return
+        val computedGains = curve.take(10).mapIndexed { idx, base ->
+            val bassWeight = (1.0 - idx / 4.0).coerceAtLeast(0.0)
+            val tiltWeight = (idx - 4.5) / 4.5
+            val airWeight = ((idx - 6.0) / 3.0).coerceAtLeast(0.0)
+            val raw = (base + bassShelf * bassWeight + spectralTilt * tiltWeight + trebleAir * airWeight)
+                .coerceIn(-12.0, 12.0)
+            (raw * 10.0).roundToInt() / 10.0
+        }
+        val paddedGains = if (computedGains.size < 10) {
+            computedGains + List(10 - computedGains.size) { 0.0 }
+        } else {
+            computedGains
+        }
+        syncRustEq(true, paddedGains)
+        _state.update { s ->
+            val maxBoost = paddedGains.maxOrNull()?.coerceAtLeast(0.0) ?: 0.0
+            val gain = runCatching {
+                core.computeLoudnessGain(s.loudnessProfile, -10.5, 0.95, maxBoost)
+            }.getOrDefault(s.computedGainMultiplier)
+            audioEngine?.setVolume(gain.toFloat().coerceIn(0.05f, 1.0f))
+            s.copy(
+                equalizer = s.equalizer.copy(
+                    enabled = true,
+                    currentPreset = "AutoEQ: $profileName",
+                    bandGains = paddedGains,
+                ),
+                activeAutoEqProfile = profileName,
+                computedGainMultiplier = gain,
+                statusMessage = "Applied AutoEQ profile: $profileName",
+            )
+        }
+    }
+
+    fun downloadTrack(track: Track) {
+        val manager = cacheManager ?: return
+        if (track.sourceId.startsWith("http")) {
+            manager.enqueueDownload(track, track.sourceId)
+            _state.update { it.copy(statusMessage = "Downloading ${track.title}...") }
+            return
+        }
+        val resolver = streamResolver
+        if (!enableRemoteCalls || resolver == null) {
+            _state.update { it.copy(statusMessage = "Cannot download ${track.title}: stream resolver unavailable") }
+            return
+        }
+        scope.launch {
+            _state.update { it.copy(statusMessage = "Resolving download for ${track.title}...") }
+            runCatching { resolver.resolve(track, _state.value.qualityPreset) }
+                .onSuccess { stream ->
+                    manager.enqueueDownload(track, stream.url)
+                    runCatching {
+                        repository?.saveCachedTrack(
+                            trackId = track.id,
+                            localPath = manager.resolveCachedUri(track.id).orEmpty(),
+                            bitrate = stream.bitrate,
+                        )
+                    }
+                    _state.update { it.copy(statusMessage = "Downloading ${track.title}") }
+                }
+                .onFailure { err ->
+                    _state.update {
+                        it.copy(statusMessage = "Download failed: ${err.message ?: "Unable to resolve stream"}")
+                    }
+                }
+        }
+    }
+
+    fun removeDownload(trackId: String) {
+        cacheManager?.removeDownload(trackId)
+        runCatching { repository?.deleteCachedTrack(trackId) }
+    }
+
+    fun clearPlayerCache() {
+        cacheManager?.clearPlayerCache()
+        _state.update { it.copy(statusMessage = "Cleared player cache") }
+    }
+
+    fun setCacheLimitMb(mb: Int) {
+        val clamped = mb.coerceIn(128, 16384)
+        repository?.setSetting("cache_limit_mb", clamped.toString())
+        cacheManager?.evictPlayerCache(clamped.toLong() * 1024L * 1024L)
+        _state.update { it.copy(cacheLimitMb = clamped) }
+    }
+
+    fun refreshModuleStore() {
+        scope.launch {
+            moduleStoreClient.refreshCatalog()
+        }
+    }
+
+    fun toggleModule(id: String, enabled: Boolean) {
+        moduleStoreClient.setModuleEnabled(id, enabled)
+    }
+
+    fun reorderModule(id: String, delta: Int) {
+        val modules = moduleStoreClient.state.value.modules
+        val idx = modules.indexOfFirst { it.id == id }
+        if (idx == -1) return
+        val targetIdx = (idx + delta).coerceIn(0, modules.lastIndex)
+        if (targetIdx == idx) return
+        val ids = modules.map { it.id }.toMutableList()
+        val moved = ids.removeAt(idx)
+        ids.add(targetIdx, moved)
+        moduleStoreClient.reorderModules(ids)
+    }
+
+    fun saveServiceAuth(tokens: ServiceAuthTokens) {
+        runCatching { repository?.saveAuthTokens(tokens) }
+        _state.update { s ->
+            s.copy(
+                connectedServices = s.connectedServices + tokens.service,
+                statusMessage = "Connected ${tokens.service.name}",
+            )
+        }
+    }
+
+    fun disconnectService(service: AuthService) {
+        runCatching { repository?.deleteAuthTokens(service) }
+        _state.update { s ->
+            s.copy(
+                connectedServices = s.connectedServices - service,
+                statusMessage = "Disconnected ${service.name}",
+            )
+        }
+    }
+
+    fun connectLastFm(user: String, pass: String) {
+        val cleanUser = user.trim()
+        if (cleanUser.isEmpty() || pass.isEmpty()) return
+        scope.launch {
+            val session = if (enableRemoteCalls) {
+                runCatching { lastFmClient.getMobileSession(cleanUser, pass) }.getOrNull()
+            } else {
+                null
+            }
+            val resolvedName = session?.username ?: cleanUser
+            if (session != null) {
+                repository?.setSetting("lastfm_session_key", session.key)
+            }
+            repository?.setSetting("lastfm_username", resolvedName)
+            _state.update {
+                it.copy(
+                    lastFmUsername = resolvedName,
+                    scrobblingEnabled = session != null || it.scrobblingEnabled,
+                    statusMessage = if (session != null) {
+                        "Connected Last.fm as $resolvedName"
+                    } else {
+                        "Last.fm credentials saved for $resolvedName"
+                    },
+                )
+            }
+        }
+    }
+
+    fun setScrobblingEnabled(enabled: Boolean) {
+        repository?.setSetting("scrobbling_enabled", enabled.toString())
+        _state.update { it.copy(scrobblingEnabled = enabled) }
+    }
+
+    fun recognizeWithShazam(pcmSamples: FloatArray, sampleRate: Int = 16_000) {
+        if (pcmSamples.isEmpty()) {
+            _state.update { it.copy(shazamRecognizing = false, lastShazamResult = null) }
+            return
+        }
+        _state.update { it.copy(shazamRecognizing = true) }
+        scope.launch {
+            val durationMs = (pcmSamples.size.toLong() * 1_000L / sampleRate.coerceAtLeast(1)).coerceAtLeast(1_000L)
+            val pcmBytes = ByteArray(pcmSamples.size * 2)
+            for (i in pcmSamples.indices) {
+                val sample = (pcmSamples[i].coerceIn(-1f, 1f) * 32767f).toInt()
+                pcmBytes[i * 2] = (sample and 0xFF).toByte()
+                pcmBytes[i * 2 + 1] = ((sample ushr 8) and 0xFF).toByte()
+            }
+            val signatureUri = "data:audio/vnd.shazam.sig;base64,${pcmBytes.encodeBase64()}"
+            val result = if (enableRemoteCalls) {
+                runCatching { shazamClient.recognize(signatureUri, durationMs) }.getOrNull()
+            } else {
+                null
+            }
+            val label = result?.let { "${it.title} — ${it.artist}" }
+            _state.update {
+                it.copy(
+                    shazamRecognizing = false,
+                    lastShazamResult = label,
+                    statusMessage = label?.let { found -> "Shazam matched: $found" } ?: "No Shazam match found",
+                )
+            }
+        }
+    }
+
+    fun setCrossmixStyle(style: CrossmixStyle) {
+        repository?.setSetting("crossmix_style", style.name)
+        _state.update { it.copy(crossmixStyle = style) }
     }
 
     fun syncWithFleetServer(deviceId: String, platform: String, model: String) {
@@ -814,10 +1706,44 @@ class SoftifyAppController(
         _state.update { it.copy(statusMessage = null) }
     }
 
+    fun completeOnboarding(username: String, autoCrossfade: Boolean, enableDsp: Boolean) {
+        val cleanName = username.trim().ifEmpty { "Listener" }
+        repository?.setSetting("onboarding_completed", "true")
+        repository?.setSetting("username", cleanName)
+        repository?.setSetting("auto_crossfade", autoCrossfade.toString())
+        _state.update {
+            it.copy(
+                showOnboarding = false,
+                username = cleanName,
+                autoCrossfadeEnabled = autoCrossfade,
+                equalizer = it.equalizer.copy(enabled = enableDsp),
+            )
+        }
+    }
+
+    fun replayOnboarding() {
+        _state.update { it.copy(showOnboarding = true) }
+    }
+
+    fun dismissWhatsNew() {
+        repository?.setSetting("last_seen_whats_new_version", CURRENT_APP_VERSION)
+        _state.update { it.copy(showWhatsNew = false) }
+    }
+
     fun release() {
         playJob?.cancel()
         searchJob?.cancel()
         radioJob?.cancel()
+        browseJob?.cancel()
+        updateJob?.cancel()
+        artistJob?.cancel()
+        val handle = dspHandle
+        if (handle != 0L) {
+            dspHandle = 0L
+            runCatching { SoftifyRustBridge.dspDestroy(handle) }
+        }
+        cacheManager?.release()
+        crossmixDirector.reset()
         audioEngine?.release()
         scope.cancel()
     }
@@ -831,6 +1757,10 @@ class SoftifyAppController(
             val lyrics = CompositeLyricsProvider(core)
             val importer = SpotifyImporter()
             val engine = runCatching { createAudioPlayerEngine() }.getOrNull()
+            val browse = InnerTubeBrowseClient()
+            val updater = GithubUpdateChecker()
+            val appleMusic = AppleMusicPlaylistImporter()
+            val ytPlaylist = YouTubePlaylistImporter(browse)
             return SoftifyAppController(
                 core = core,
                 audioEngine = engine,
@@ -839,6 +1769,10 @@ class SoftifyAppController(
                 lyricsProvider = lyrics,
                 spotifyImporter = importer,
                 enableRemoteCalls = true,
+                browseClient = browse,
+                updateChecker = updater,
+                appleMusicImporter = appleMusic,
+                youtubePlaylistImporter = ytPlaylist,
             )
         }
     }

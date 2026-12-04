@@ -38,6 +38,27 @@ class DesktopAudioPlayerEngine : AudioPlayerEngine {
     @Volatile
     private var ipcSocketPath: Path? = null
 
+    @Volatile
+    private var eqEnabled: Boolean = false
+
+    @Volatile
+    private var eqGains: DoubleArray = DoubleArray(10)
+
+    @Volatile
+    private var eqPreampDb: Double = 0.0
+
+    @Volatile
+    private var reverbEnabled: Boolean = false
+
+    @Volatile
+    private var reverbWet: Float = 0.6f
+
+    @Volatile
+    private var reverbRoomSize: Float = 0.55f
+
+    @Volatile
+    private var reverbPreDelayMs: Float = 12.0f
+
     private var pollJob: Job? = null
 
     private val shutdownHook = Thread {
@@ -87,6 +108,10 @@ class DesktopAudioPlayerEngine : AudioPlayerEngine {
                         }
                         add("--volume=${(_state.value.volume * 100).toInt().coerceIn(0, 100)}")
                         add("--speed=${_state.value.speed}")
+                        val af = buildAudioFilterString()
+                        if (af.isNotEmpty()) {
+                            add("--af=$af")
+                        }
                         if (headers.isNotEmpty()) {
                             val headerArg = headers.entries.joinToString(",") { "${it.key}: ${it.value}" }
                             add("--http-header-fields=$headerArg")
@@ -187,6 +212,59 @@ class DesktopAudioPlayerEngine : AudioPlayerEngine {
         val clamped = speed.coerceIn(0.25f, 3.0f)
         _state.update { it.copy(speed = clamped) }
         scope.launch { sendMpvCommand("""{"command":["set_property","speed",$clamped]}""") }
+    }
+
+    fun setEq10Band(enabled: Boolean, gainsDb: DoubleArray, preampDb: Double = 0.0) {
+        eqEnabled = enabled
+        eqGains = gainsDb.copyOf()
+        eqPreampDb = preampDb
+        pushLiveAudioFilters()
+    }
+
+    fun setReverb(
+        enabled: Boolean,
+        mix: Float = 0.5f,
+        roomSize: Float = 0.55f,
+        damping: Float = 0.45f,
+        wet: Float = 0.6f,
+        dry: Float = 1.0f,
+        width: Float = 1.0f,
+        preDelayMs: Float = 12.0f,
+    ) {
+        reverbEnabled = enabled
+        reverbWet = wet.coerceIn(0.05f, 0.95f)
+        reverbRoomSize = roomSize.coerceIn(0.1f, 0.95f)
+        reverbPreDelayMs = preDelayMs.coerceIn(1.0f, 150.0f)
+        pushLiveAudioFilters()
+    }
+
+    private fun pushLiveAudioFilters() {
+        val af = buildAudioFilterString()
+        scope.launch {
+            sendMpvCommand("""{"command":["set_property","af","$af"]}""")
+        }
+    }
+
+    private fun buildAudioFilterString(): String {
+        val filters = buildList {
+            if (eqEnabled) {
+                val freqs = intArrayOf(31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
+                for (i in freqs.indices) {
+                    val gain = eqGains.getOrElse(i) { 0.0 }.coerceIn(-12.0, 12.0)
+                    if (kotlin.math.abs(gain) >= 0.05) {
+                        add("equalizer=f=${freqs[i]}:t=q:w=1.41:g=$gain")
+                    }
+                }
+                if (kotlin.math.abs(eqPreampDb) >= 0.05) {
+                    add("volume=${eqPreampDb}dB")
+                }
+            }
+            if (reverbEnabled) {
+                val delayMs = reverbPreDelayMs.toInt().coerceIn(1, 150)
+                add("aecho=0.8:$reverbWet:$delayMs:$reverbRoomSize")
+            }
+        }
+        return if (filters.isEmpty()) "" else "lavfi=[${filters.joinToString(",")}]"
     }
 
     override fun release() {

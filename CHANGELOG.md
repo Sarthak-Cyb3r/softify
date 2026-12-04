@@ -2,6 +2,45 @@
 
 All notable changes to the Softify project are documented in this file.
 
+## [5.0.0] - 2026-12-04 (Pre-Release)
+
+### Onboarding, What's New & Fresh-Start Migration
+- **Interactive Onboarding Flow (`composeApp/.../ui/onboarding/`)**:
+  - Built 6-step onboarding (`Welcome`, `Import`, `Profile`, `Hello Card`, `Preferences`, `Done`) inspired by Mochy Music (`GPL-3.0`), featuring drifting outlined multilingual backdrops, a tilted glass Hero Player Card with spinning vinyl & 13-bar spectrum, orbital feature pills (`10-Band EQ`, `Auto Crossfade`), a sweeping `SOFTIFYSOFTIFYSOFTIFY` Wipe Curtain, live 3D-tilted metallic `ProfileIdCard`, and confetti burst.
+- **Version-Gated What's New Screen & One-Time Upgrade Wipe**:
+  - Added `WhatsNewScreen` (`v5.0.0 • WHAT'S NEW`) shown automatically on first launch after every app update (and right after onboarding for `v5.0.0`).
+  - Added one-time v5.0.0 user data wipe (`wipeAllUserData()` in `SoftifyLibraryRepository` + `clearPlayerCache()`) so all upgrading devices start clean.
+
+### Redesigned Compose UI (Dark-First + Floating Navigation)
+- **Floating Capsule Bottom Nav & Obsidian Dark Mode (`App.kt`)**:
+  - Defaulted `SoftifyTheme` to dark mode and added `FloatingCapsuleBottomNav` over a bottom gradient scrim on compact screens.
+- **Home, Album Detail & Profile (`HomeScreen.kt`)**:
+  - Added `Listen` header with circular profile avatar opening `ProfileOverviewDialog` (`ProfileIdCard` + stats), horizontal Speed Dial / Quick Picks shelf, `AlbumDetailView`, and `ArtistAlbumsView` discography browser.
+- **Search & YT Music Moods/Genres (`SearchScreen.kt`)**:
+  - Added `"Search for tracks, albums, lyrics..."` pill bar, Shazam recognition trigger, 2-column tinted **Moods & moments** & **Genres** cards with tilted artwork, and `CategoryDetailView` (`Coffee shop blends`, `Songs`, `From the community` 3-art collages) wired to InnerTube browse & JioSaavn playback.
+- **Apple Music-Style Live Lyrics & Now Playing (`NowPlayingPane.kt`)**:
+  - Added dedicated `Lyrics` toggle on `FullScreenPlayerScreen` opening `AppleMusicLyricsScreen` (blurred artwork backdrop, `★`/`⋮` top bar, auto-scrolling tap-to-seek lyrics, `EN`/`⏱`/`Share`/`⤢` pills, audio quality badge, and bottom dock).
+- **Library, Playlists & Provider Badges (`LibraryScreen.kt`)**:
+  - Added `"Search anything on your library"`, `All | Local | Cached | Imported` chips, `"Import your music here!"` banner with vector **Spotify**, **Apple Music**, **TIDAL**, and **YouTube Music** tiles, 2×2 `ALL MUSIC` & `PLAYLISTS` count cards, `+ New Playlist` creation, `+ Playlist` track picker, and per-track `↓ Save` / `✓ Saved` offline download controls.
+- **Settings Hub & Audio Lab (`SettingsScreen.kt`, `EqualizerScreen.kt`)**:
+  - Added searchable Settings (`Search settings`), `Recommended for you`, `Module Store`, and category sub-pages (`Audio Lab`, `Playback`, `Now Playing`, `App behaviour`, `Customisation`, `Storage`, `Import & Sync`).
+  - Expanded Audio Lab into 5 tabs: `Graph` (interactive logarithmic curve), `Bands` (10-band swipe-to-draw sliders), `AutoEQ` (headphone target profiles + bass/tilt/treble), `3D Sims` (interactive 3D wireframe room + per-stem `Vocal`/`Center`/`Left`/`Right`/`Sub`/`Ambience` XYZ/level/mute/solo + `8D Audio`, `Mono Downmix`, `Dolby Atmos`), and `Reverb` (animated wave + 6 room presets + 7 acoustic sliders).
+
+### Rust DSP, Crossmix, Resolvers, Importers & Persistence
+- **Rust Native DSP (`rust/src/dsp.rs`, `lib.rs`, `jni_bridge.rs`)**:
+  - Implemented `ParametricEqProcessor` (RBJ `PK`/`LSC`/`HSC`/`LPQ`/`HPQ` + `ResponseCurve`), 5 ms lookahead `PeakLimiter`, `SpaceReverb` (8 damped combs + 4 allpasses), `SpatialStageProcessor` (Brown-Duda ITD/ILD + 6-wall reflections), `EightDProcessor`, `mono_downmix`, and `DolbyAtmosProcessor`, exported via C FFI & JNI (`19` Rust unit tests passing).
+  - Attached `SoftifyDspAudioProcessor` to Android Media3 `DefaultAudioSink` and live `mpv` `--af=lavfi` updates on Desktop.
+- **Crossmix Dual-Deck Engine (`CrossmixEngine.kt`)**:
+  - Added `CrossmixStyle` presets, `CamelotKey` harmonic distance, `CrossmixPlanner` (`0.3%` tempo deadzone), and `CrossmixDirector` dual-deck state machine.
+- **Stream Resolvers, Dynamic Module Store & Enrichment (`shared/.../network/`)**:
+  - Added `InnerTubePlayerResolver`, `MonochromeLosslessResolver`, `AppleMusicPreviewResolver`, `SourceModuleRouter`, and `ModuleStoreClient`.
+  - Added `ShazamRecognitionClient`, `LastFmScrobblerClient`, `ListenBrainzClient`, `CanvasArtworkClient`, `YouLyPlus`/`NetEase`/`QQMusic` lyrics fetchers, `LyricsAutoSyncAligner`, `AccountSyncClient` (`SAPISIDHASH` + `SyncUndoSnapshot`), and `OfflineCacheManager`.
+- **Unlimited Playlist Importers & Stable-Only Updater (`PlatformClients.kt`, `AppUpdater.kt`)**:
+  - Upgraded `SpotifyImporter` (paginated Web API `/v1/playlists/{id}/tracks` with `/embed/` fallback) and `InnerTubeBrowseClient.browsePlaylist` (`nextContinuationData` pagination) to remove the 100-song cap, plus added `AppleMusicPlaylistImporter` and `YouTubePlaylistImporter`.
+  - Updated `GithubUpdateChecker` (strictly filtering out `prerelease` and `draft` releases) and added `AppUpdater` (`tar -xzf` Linux self-update & Android `.apk` installer intent).
+- **SQLDelight Intelligence & Caching (`SoftifyDatabase.sq`, `SoftifyLibraryRepository.kt`)**:
+  - Added persistence for `taste_profile`, `cooccurrence`, `bandit_states`, `artist_snoozes`, `auth_tokens`, and `cached_tracks`, wired into `SoftifyAppController`.
+
 ## [4.0.4] - 2026-12-02
 
 ### Full Architecture Migration: Rust Native Core + Kotlin Multiplatform + React Web
