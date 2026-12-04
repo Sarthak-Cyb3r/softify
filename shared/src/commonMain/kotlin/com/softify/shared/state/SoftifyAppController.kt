@@ -989,10 +989,12 @@ class SoftifyAppController(
     }
 
     private fun syncRustEq(enabled: Boolean, gains: List<Double>) {
-        val handle = dspHandle
-        if (handle == 0L) return
         val gainsArr = DoubleArray(10) { idx -> gains.getOrElse(idx) { 0.0 } }
-        runCatching { SoftifyRustBridge.dspSetEq10Band(handle, enabled, gainsArr, 0.0) }
+        audioEngine?.setEq10Band(enabled, gainsArr, 0.0)
+        val handle = dspHandle
+        if (handle != 0L) {
+            runCatching { SoftifyRustBridge.dspSetEq10Band(handle, enabled, gainsArr, 0.0) }
+        }
     }
 
     fun selectEqualizerPreset(presetName: String) {
@@ -1365,24 +1367,54 @@ class SoftifyAppController(
         _state.update { it.copy(gaplessEnabled = enabled) }
     }
 
+    private fun syncAudioModes(
+        eightDEnabled: Boolean = _state.value.eightDEnabled,
+        eightDRateHz: Float = _state.value.eightDRateHz,
+        monoEnabled: Boolean = _state.value.monoEnabled,
+        dolbyAtmosEnabled: Boolean = _state.value.dolbyAtmosEnabled,
+    ) {
+        audioEngine?.setAudioModes(
+            eightDEnabled = eightDEnabled,
+            eightDRateHz = eightDRateHz,
+            monoEnabled = monoEnabled,
+            atmosEnabled = dolbyAtmosEnabled,
+        )
+        val handle = dspHandle
+        if (handle != 0L) {
+            runCatching {
+                SoftifyRustBridge.dspSetAudioModes(
+                    handle = handle,
+                    eightDEnabled = eightDEnabled,
+                    eightDRateHz = eightDRateHz,
+                    monoEnabled = monoEnabled,
+                    atmosEnabled = dolbyAtmosEnabled,
+                )
+            }
+        }
+    }
+
     fun setEightDEnabled(enabled: Boolean) {
         repository?.setSetting("eight_d_enabled", enabled.toString())
+        syncAudioModes(eightDEnabled = enabled)
         _state.update { it.copy(eightDEnabled = enabled) }
     }
 
     fun setEightDRate(rateHz: Float) {
         val clamped = rateHz.coerceIn(0.05f, 2.0f)
         repository?.setSetting("eight_d_rate_hz", clamped.toString())
+        syncAudioModes(eightDRateHz = clamped)
         _state.update { it.copy(eightDRateHz = clamped) }
     }
 
     fun setMonoEnabled(enabled: Boolean) {
         repository?.setSetting("mono_enabled", enabled.toString())
+        syncAudioModes(monoEnabled = enabled)
         _state.update { it.copy(monoEnabled = enabled) }
     }
 
     fun setDolbyAtmosEnabled(enabled: Boolean) {
         repository?.setSetting("dolby_atmos_enabled", enabled.toString())
+        syncAudioModes(dolbyAtmosEnabled = enabled)
         _state.update { it.copy(dolbyAtmosEnabled = enabled) }
     }
 
@@ -1396,7 +1428,14 @@ class SoftifyAppController(
     ) {
         val clampedSize = roomSize.coerceIn(0f, 1f)
         val clampedWalls = walls.coerceAtLeast(0)
+        val nodesArray = nodesFlat.toFloatArray()
         repository?.setSetting("spatial_3d_enabled", enabled.toString())
+        audioEngine?.setSpatialStage(
+            enabled = enabled,
+            roomSize = clampedSize,
+            walls = clampedWalls,
+            nodesFlat = nodesArray,
+        )
         val handle = dspHandle
         if (handle != 0L) {
             runCatching {
@@ -1405,7 +1444,7 @@ class SoftifyAppController(
                     enabled = enabled,
                     roomSize = clampedSize,
                     walls = clampedWalls,
-                    nodesFlat = nodesFlat.toFloatArray(),
+                    nodesFlat = nodesArray,
                 )
             }
         }
@@ -1443,6 +1482,16 @@ class SoftifyAppController(
         val clampedPreDelay = preDelayMs.coerceIn(0f, 250f)
         repository?.setSetting("reverb_enabled", enabled.toString())
         repository?.setSetting("reverb_preset", presetName)
+        audioEngine?.setReverb(
+            enabled = enabled,
+            mix = clampedMix / 100f,
+            roomSize = clampedRoom / 100f,
+            damping = clampedDamping / 100f,
+            wet = clampedWet / 100f,
+            dry = clampedDry / 100f,
+            width = clampedWidth / 100f,
+            preDelayMs = clampedPreDelay,
+        )
         val handle = dspHandle
         if (handle != 0L) {
             runCatching {

@@ -214,22 +214,22 @@ class DesktopAudioPlayerEngine : AudioPlayerEngine {
         scope.launch { sendMpvCommand("""{"command":["set_property","speed",$clamped]}""") }
     }
 
-    fun setEq10Band(enabled: Boolean, gainsDb: DoubleArray, preampDb: Double = 0.0) {
+    override fun setEq10Band(enabled: Boolean, gainsDb: DoubleArray, preampDb: Double) {
         eqEnabled = enabled
         eqGains = gainsDb.copyOf()
         eqPreampDb = preampDb
         pushLiveAudioFilters()
     }
 
-    fun setReverb(
+    override fun setReverb(
         enabled: Boolean,
-        mix: Float = 0.5f,
-        roomSize: Float = 0.55f,
-        damping: Float = 0.45f,
-        wet: Float = 0.6f,
-        dry: Float = 1.0f,
-        width: Float = 1.0f,
-        preDelayMs: Float = 12.0f,
+        mix: Float,
+        roomSize: Float,
+        damping: Float,
+        wet: Float,
+        dry: Float,
+        width: Float,
+        preDelayMs: Float,
     ) {
         reverbEnabled = enabled
         reverbWet = wet.coerceIn(0.05f, 0.95f)

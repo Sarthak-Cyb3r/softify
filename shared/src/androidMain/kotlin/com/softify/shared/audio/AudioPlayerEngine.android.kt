@@ -63,6 +63,11 @@ class SoftifyDspAudioProcessor : BaseAudioProcessor() {
     private var spatialWalls = 1
     private var spatialNodesFlat = FloatArray(36)
 
+    private var eightDEnabled = false
+    private var eightDRateHz = 0.15f
+    private var monoEnabled = false
+    private var atmosEnabled = false
+
     private var limiterEnabled = true
 
     fun setEq10Band(enabled: Boolean, gainsDb: DoubleArray, preampDb: Double = 0.0) {
@@ -143,6 +148,29 @@ class SoftifyDspAudioProcessor : BaseAudioProcessor() {
         }
     }
 
+    fun setAudioModes(
+        eightDEnabled: Boolean,
+        eightDRateHz: Float,
+        monoEnabled: Boolean,
+        atmosEnabled: Boolean,
+    ) {
+        synchronized(lock) {
+            this.eightDEnabled = eightDEnabled
+            this.eightDRateHz = eightDRateHz
+            this.monoEnabled = monoEnabled
+            this.atmosEnabled = atmosEnabled
+            if (dspHandle != 0L) {
+                SoftifyRustBridge.dspSetAudioModes(
+                    dspHandle,
+                    eightDEnabled,
+                    eightDRateHz,
+                    monoEnabled,
+                    atmosEnabled,
+                )
+            }
+        }
+    }
+
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT &&
             inputAudioFormat.encoding != C.ENCODING_PCM_FLOAT
@@ -181,6 +209,13 @@ class SoftifyDspAudioProcessor : BaseAudioProcessor() {
                     spatialWalls,
                     spatialNodesFlat,
                 )
+                SoftifyRustBridge.dspSetAudioModes(
+                    handle,
+                    eightDEnabled,
+                    eightDRateHz,
+                    monoEnabled,
+                    atmosEnabled,
+                )
                 SoftifyRustBridge.dspSetLimiterEnabled(handle, limiterEnabled)
             }
         }
@@ -196,7 +231,16 @@ class SoftifyDspAudioProcessor : BaseAudioProcessor() {
 
         synchronized(lock) {
             val handle = dspHandle
-            if (handle == 0L || (!eqEnabled && !reverbEnabled && !spatialEnabled && !limiterEnabled)) {
+            if (handle == 0L || (
+                    !eqEnabled &&
+                        !reverbEnabled &&
+                        !spatialEnabled &&
+                        !eightDEnabled &&
+                        !monoEnabled &&
+                        !atmosEnabled &&
+                        !limiterEnabled
+                    )
+            ) {
                 out.put(inputBuffer)
                 out.flip()
                 return
@@ -302,6 +346,59 @@ object AndroidSharedPlayerHolder {
  * Android playback engine backed by AndroidX Media3 [ExoPlayer] with live position updates.
  */
 class AndroidAudioPlayerEngine : AudioPlayerEngine {
+    override fun setEq10Band(enabled: Boolean, gainsDb: DoubleArray, preampDb: Double) {
+        AndroidSharedPlayerHolder.dspProcessor.setEq10Band(enabled, gainsDb, preampDb)
+    }
+
+    override fun setReverb(
+        enabled: Boolean,
+        mix: Float,
+        roomSize: Float,
+        damping: Float,
+        wet: Float,
+        dry: Float,
+        width: Float,
+        preDelayMs: Float,
+    ) {
+        AndroidSharedPlayerHolder.dspProcessor.setReverb(
+            enabled = enabled,
+            mix = mix,
+            roomSize = roomSize,
+            damping = damping,
+            wet = wet,
+            dry = dry,
+            width = width,
+            preDelayMs = preDelayMs,
+        )
+    }
+
+    override fun setSpatialStage(
+        enabled: Boolean,
+        roomSize: Float,
+        walls: Int,
+        nodesFlat: FloatArray,
+    ) {
+        AndroidSharedPlayerHolder.dspProcessor.setSpatialStage(
+            enabled = enabled,
+            roomSize = roomSize,
+            walls = walls,
+            nodesFlat = nodesFlat,
+        )
+    }
+
+    override fun setAudioModes(
+        eightDEnabled: Boolean,
+        eightDRateHz: Float,
+        monoEnabled: Boolean,
+        atmosEnabled: Boolean,
+    ) {
+        AndroidSharedPlayerHolder.dspProcessor.setAudioModes(
+            eightDEnabled = eightDEnabled,
+            eightDRateHz = eightDRateHz,
+            monoEnabled = monoEnabled,
+            atmosEnabled = atmosEnabled,
+        )
+    }
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(AudioEngineState())

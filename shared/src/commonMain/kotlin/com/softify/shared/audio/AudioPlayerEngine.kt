@@ -34,6 +34,29 @@ interface AudioPlayerEngine {
     fun crossfadeGain(gain: Float) {
         setVolume(gain.coerceIn(0f, 1f))
     }
+    fun setEq10Band(enabled: Boolean, gainsDb: DoubleArray, preampDb: Double = 0.0) {}
+    fun setReverb(
+        enabled: Boolean,
+        mix: Float = 0.5f,
+        roomSize: Float = 0.55f,
+        damping: Float = 0.45f,
+        wet: Float = 0.6f,
+        dry: Float = 1.0f,
+        width: Float = 1.0f,
+        preDelayMs: Float = 12.0f,
+    ) {}
+    fun setSpatialStage(
+        enabled: Boolean,
+        roomSize: Float,
+        walls: Int,
+        nodesFlat: FloatArray,
+    ) {}
+    fun setAudioModes(
+        eightDEnabled: Boolean,
+        eightDRateHz: Float,
+        monoEnabled: Boolean,
+        atmosEnabled: Boolean,
+    ) {}
     fun release()
 }
 
