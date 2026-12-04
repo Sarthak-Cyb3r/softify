@@ -3,7 +3,6 @@ package com.softify.shared.network
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.core.content.FileProvider
 import com.softify.shared.db.AndroidDatabaseContext
 import com.softify.shared.domain.ReleaseInfo
 import io.ktor.client.HttpClient
@@ -100,14 +99,21 @@ private class AndroidAppUpdater(
         val base = candidate
             .takeIf { "/releases/download/" in it }
             ?.substringBeforeLast('/')
-            ?: "https://github.com/SarthakKumar08/softify/releases/download/${release.tag}"
+            ?: "https://github.com/Sarthak-Cyb3r/softify/releases/download/${release.tag}"
         val version = release.tag.removePrefix("v")
         return "$base/softify-$version.apk"
     }
 
     private fun launchPackageInstaller(context: Context, apkFile: File) {
-        val apkUri = runCatching {
-            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
+        val apkUri: Uri = runCatching {
+            val clazz = Class.forName("androidx.core.content.FileProvider")
+            val method = clazz.getMethod(
+                "getUriForFile",
+                Context::class.java,
+                String::class.java,
+                File::class.java,
+            )
+            method.invoke(null, context, "${context.packageName}.fileprovider", apkFile) as Uri
         }.getOrElse {
             Uri.fromFile(apkFile)
         }

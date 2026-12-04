@@ -893,9 +893,7 @@ impl PeakLimiter {
         for _ in 0..frames {
             for c in 0..self.channels {
                 let d = self.delay_pos + c;
-                let late = self.delay[d];
-                self.delay[d] = buffer[i];
-                buffer[i] = late;
+                std::mem::swap(&mut self.delay[d], &mut buffer[i]);
                 i += 1;
             }
             self.delay_pos += self.channels;
@@ -1225,7 +1223,8 @@ impl SpaceReverb {
             * self.sample_rate)
             .round() as usize)
             .min(self.pre_delay.len().saturating_sub(1));
-        let low_cut = (-2.0 * PI * self.params.low_cut_hz.clamp(10.0, 2000.0) / self.sample_rate).exp();
+        let low_cut =
+            (-2.0 * PI * self.params.low_cut_hz.clamp(10.0, 2000.0) / self.sample_rate).exp();
 
         let width = self.params.width.clamp(0.0, 1.0);
         let wet_level = self.params.wet.clamp(0.0, 1.0) * Self::SCALE_WET;
@@ -1631,13 +1630,26 @@ impl SpatialStageProcessor {
     const SUB_REF_DISTANCE: f32 = 3.0;
     const HEAD_RADIUS_SECONDS: f32 = 0.00066;
     const ECHO_LEVEL: f32 = 0.7;
-    const ONE_SIDE_TRIM: f32 = 0.7071;
+    const ONE_SIDE_TRIM: f32 = std::f32::consts::FRAC_1_SQRT_2;
 
     pub fn new(sample_rate: f32, state: SpatialStageState) -> Self {
         let sr = sample_rate.clamp(8000.0, 192_000.0);
-        let sub_lpf = BiquadFilter::new(BiquadFilterType::LowPass, 120.0, 0.0, 0.707, f64::from(sr), 1);
-        let vocal_hpf =
-            BiquadFilter::new(BiquadFilterType::HighPass, 220.0, 0.0, 0.707, f64::from(sr), 1);
+        let sub_lpf = BiquadFilter::new(
+            BiquadFilterType::LowPass,
+            120.0,
+            0.0,
+            0.707,
+            f64::from(sr),
+            1,
+        );
+        let vocal_hpf = BiquadFilter::new(
+            BiquadFilterType::HighPass,
+            220.0,
+            0.0,
+            0.707,
+            f64::from(sr),
+            1,
+        );
         let mut proc = Self {
             sample_rate: sr,
             state,
@@ -1720,7 +1732,8 @@ impl SpatialStageProcessor {
                 let far_ear = if head[0] >= 0.0 { 0 } else { 1 };
                 rt.direct_gain = [eff_gain * near, eff_gain * near];
                 rt.direct_gain[far_ear] *= 1.0 - 0.25 * side;
-                rt.ears[far_ear].delay_samples = Self::HEAD_RADIUS_SECONDS * self.sample_rate * side;
+                rt.ears[far_ear].delay_samples =
+                    Self::HEAD_RADIUS_SECONDS * self.sample_rate * side;
                 rt.ears[1 - far_ear].delay_samples = 0.0;
                 rt.ears[0].b0 = 1.0;
                 rt.ears[0].b1 = 0.0;
@@ -1748,7 +1761,7 @@ impl SpatialStageProcessor {
             rt.air_coef = Self::one_pole(self.sample_rate, air_cut);
 
             let max_delay = (rt.delay_line.len().saturating_sub(8)) as f32;
-            for wall in 0..6 {
+            for (wall, echo) in rt.echoes.iter_mut().enumerate() {
                 let mut image = pos;
                 match wall {
                     0 => image[0] = w - image[0],
@@ -1759,8 +1772,8 @@ impl SpatialStageProcessor {
                     _ => image[2] = -d - image[2],
                 }
                 let (dir, far) = Self::to_head(image, listener_m, yaw);
-                let base_delay = ((far - dist) / Self::SPEED_OF_SOUND * self.sample_rate)
-                    .clamp(0.0, max_delay);
+                let base_delay =
+                    ((far - dist) / Self::SPEED_OF_SOUND * self.sample_rate).clamp(0.0, max_delay);
                 let echo_gain = reflect
                     * (Self::REF_DISTANCE / far).min(1.5)
                     * eff_gain
@@ -1772,14 +1785,15 @@ impl SpatialStageProcessor {
                 let mut delays = [base_delay, base_delay];
                 let mut gains = [echo_gain, echo_gain];
                 let mut cuts = [wall_cut, wall_cut];
-                delays[far_ear] =
-                    (base_delay + Self::HEAD_RADIUS_SECONDS * self.sample_rate * side).min(max_delay);
+                delays[far_ear] = (base_delay
+                    + Self::HEAD_RADIUS_SECONDS * self.sample_rate * side)
+                    .min(max_delay);
                 gains[far_ear] *= 1.0 - 0.45 * side;
                 cuts[far_ear] *= 1.0 - 0.60 * side;
 
-                rt.echoes[wall].delay = delays;
-                rt.echoes[wall].gain = gains;
-                rt.echoes[wall].coef = [
+                echo.delay = delays;
+                echo.gain = gains;
+                echo.coef = [
                     Self::one_pole(self.sample_rate, cuts[0]),
                     Self::one_pole(self.sample_rate, cuts[1]),
                 ];
@@ -1861,7 +1875,8 @@ pub fn mono_downmix(l: f32, r: f32) -> f32 {
 
 /// Applies in-place mono downmix to an interleaved stereo `f32` buffer.
 pub fn mono_downmix_interleaved_stereo(buffer: &mut [f32]) {
-    for frame in buffer.chunks_exact_mut(2) {
+    let (frames, _) = buffer.as_chunks_mut::<2>();
+    for frame in frames {
         let m = mono_downmix(frame[0], frame[1]);
         frame[0] = m;
         frame[1] = m;
@@ -1914,7 +1929,8 @@ impl EightDProcessor {
         }
         let phase_inc = 2.0 * PI * self.rate_hz / self.sample_rate;
         let side_scale = 1.0 - 0.5 * self.depth;
-        for frame in buffer.chunks_exact_mut(2) {
+        let (frames, _) = buffer.as_chunks_mut::<2>();
+        for frame in frames {
             let l = frame[0];
             let r = frame[1];
             let pan = self.phase.sin() * self.depth; // [-1, 1]
@@ -1994,7 +2010,8 @@ impl DolbyAtmosProcessor {
             return;
         }
         let cap = Self::DELAY_CAPACITY;
-        for frame in buffer.chunks_exact_mut(2) {
+        let (frames, _) = buffer.as_chunks_mut::<2>();
+        for frame in frames {
             let l_sub = self.sub_shelf.process_sample(f64::from(frame[0]), 0);
             let r_sub = self.sub_shelf.process_sample(f64::from(frame[1]), 1);
             let l_eq = self.height_shelf.process_sample(l_sub, 0) as f32;
@@ -2097,8 +2114,14 @@ mod tests {
         limiter.process_f64(&mut buf, 1500);
 
         let max_out = buf.iter().fold(0.0_f64, |acc, &x| acc.max(x.abs()));
-        assert!(max_out <= 1.0 + 1e-6, "Peak limiter exceeded ceiling: {max_out}");
-        assert!(max_out > 0.5, "Peak limiter over-attenuated signal: {max_out}");
+        assert!(
+            max_out <= 1.0 + 1e-6,
+            "Peak limiter exceeded ceiling: {max_out}"
+        );
+        assert!(
+            max_out > 0.5,
+            "Peak limiter over-attenuated signal: {max_out}"
+        );
 
         assert!((soft_knee_saturate(0.5, SOFT_KNEE_REVERB) - 0.5).abs() < 1e-9);
         assert!(soft_knee_saturate(5.0, SOFT_KNEE_REVERB) <= 1.0);

@@ -568,7 +568,12 @@ pub unsafe extern "C" fn softify_dsp_set_audio_modes(
         return;
     }
     let pipeline = &mut *(handle as *mut jni_bridge::DspPipeline);
-    pipeline.set_audio_modes(eight_d_enabled, eight_d_rate_hz, mono_enabled, atmos_enabled);
+    pipeline.set_audio_modes(
+        eight_d_enabled,
+        eight_d_rate_hz,
+        mono_enabled,
+        atmos_enabled,
+    );
 }
 
 // ---------------------------------------------------------------------------

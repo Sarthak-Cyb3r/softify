@@ -279,7 +279,8 @@ impl DspPipeline {
         mono_enabled: bool,
         atmos_enabled: bool,
     ) {
-        self.eight_d.set_params(eight_d_enabled, eight_d_rate_hz, 1.0);
+        self.eight_d
+            .set_params(eight_d_enabled, eight_d_rate_hz, 1.0);
         self.mono_enabled = mono_enabled;
         self.atmos.set_enabled(atmos_enabled);
     }
