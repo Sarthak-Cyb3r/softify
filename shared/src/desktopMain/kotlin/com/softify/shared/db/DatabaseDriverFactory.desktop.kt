@@ -14,5 +14,6 @@ actual fun createDatabaseDriver(inMemory: Boolean): SqlDriver {
     }
     val driver = JdbcSqliteDriver(url)
     runCatching { SoftifyDatabase.Schema.create(driver) }
+    ensureUpgradeTables(driver)
     return driver
 }

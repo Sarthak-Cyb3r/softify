@@ -428,17 +428,17 @@ class SoftifyLibraryRepository(
 
     fun wipeAllUserData() {
         queries.transaction {
-            queries.clearPlaylistEntries()
-            queries.clearListeningHistory()
-            queries.clearTracks()
-            queries.clearPlaylists()
-            queries.clearTasteProfile()
-            queries.clearCooccurrence()
-            queries.clearBanditStates()
-            queries.clearArtistSnoozes()
-            queries.clearAuthTokens()
-            queries.clearCachedTracks()
-            queries.clearAppSettings()
+            runCatching { queries.clearPlaylistEntries() }
+            runCatching { queries.clearListeningHistory() }
+            runCatching { queries.clearTracks() }
+            runCatching { queries.clearPlaylists() }
+            runCatching { queries.clearTasteProfile() }
+            runCatching { queries.clearCooccurrence() }
+            runCatching { queries.clearBanditStates() }
+            runCatching { queries.clearArtistSnoozes() }
+            runCatching { queries.clearAuthTokens() }
+            runCatching { queries.clearCachedTracks() }
+            runCatching { queries.clearAppSettings() }
         }
     }
 }
