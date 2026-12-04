@@ -15,6 +15,7 @@ import com.softify.shared.domain.AudioQualityPreset
 import com.softify.shared.domain.EqualizerPreset
 import com.softify.shared.domain.EqualizerState
 import com.softify.shared.domain.GenreDetailResult
+import com.softify.shared.domain.GenreDetailSection
 import com.softify.shared.domain.ImportedPlaylistData
 import com.softify.shared.domain.LoudnessProfile
 import com.softify.shared.domain.MoodGenreSection
@@ -55,13 +56,20 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 
 data class Spatial3DState(
@@ -309,11 +317,16 @@ class SoftifyAppController(
             }
         }
         if (enableRemoteCalls) {
-            if (streamResolver != null) {
+            if (streamResolver != null || effectiveBrowseClient != null) {
                 scope.launch {
-                    val seed = _state.value.libraryTracks.firstOrNull { it.isLiked } ?: _state.value.libraryTracks.firstOrNull()
+                    val s = _state.value
+                    val seed = s.libraryTracks.firstOrNull { it.isLiked }
+                        ?: s.libraryTracks.firstOrNull()
+                        ?: runCatching { repository?.getRecentHistory(1)?.firstOrNull() }.getOrNull()
                     if (seed != null) {
                         refreshOnlineRecommendations(seed = seed, updateUpcomingQueue = false)
+                    } else {
+                        refreshEmptyLibraryRecommendations()
                     }
                 }
             }
@@ -470,6 +483,13 @@ class SoftifyAppController(
     private fun normalizeArtistKey(artist: String): String =
         artist.lowercase().substringBefore(',').substringBefore('&').substringBefore("feat").trim()
 
+    private fun normalizedTrackKey(track: Track): String {
+        val normTitle = TrackMatcher.normalizeTitle(track.title)
+        val primaryArtist = TrackMatcher.splitArtists(track.artist).firstOrNull().orEmpty()
+        val normArtist = TrackMatcher.normalizeText(primaryArtist)
+        return if (normTitle.isBlank() && normArtist.isBlank()) track.id else "$normTitle|$normArtist"
+    }
+
     private fun computeRecommendations(
         seed: Track?,
         pool: List<Track>,
@@ -577,8 +597,10 @@ class SoftifyAppController(
         _state.update { s ->
             val updatedQueue = if (updateUpcomingQueue && s.queue.currentTrack?.id == seed.id) {
                 val head = s.queue.tracks.take((s.queue.currentIndex + 1).coerceAtLeast(1))
-                val headIds = head.map { it.id }.toSet()
-                val tail = nextRecs.filter { it.id !in headIds }
+                    .distinctBy(::normalizedTrackKey)
+                val headKeys = head.map(::normalizedTrackKey).toSet()
+                val tail = nextRecs.filter { normalizedTrackKey(it) !in headKeys }
+                    .distinctBy(::normalizedTrackKey)
                 s.queue.copy(tracks = head + tail)
             } else {
                 s.queue
@@ -591,10 +613,55 @@ class SoftifyAppController(
         }
     }
 
+    private suspend fun refreshEmptyLibraryRecommendations() {
+        _state.update { it.copy(isRefreshingRecommendations = true) }
+        val moodSections = runCatching { effectiveBrowseClient?.fetchMoodsAndGenres().orEmpty() }
+            .getOrDefault(emptyList())
+        val browseTracks = runCatching {
+            val firstItem = moodSections.flatMap { it.items }.firstOrNull()
+            if (firstItem != null) {
+                effectiveBrowseClient?.browse(firstItem.browseId, firstItem.params)
+                    ?.sections?.flatMap { it.tracks }.orEmpty()
+            } else {
+                emptyList()
+            }
+        }.getOrDefault(emptyList())
+        val resolver = streamResolver
+        val searchTracks = if (browseTracks.size < 12 && resolver != null) {
+            runCatching { resolver.searchTracks("top hits", limit = 20) }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+        val combined = (browseTracks + searchTracks)
+            .filter { !it.isUnavailable }
+            .distinctBy(::normalizedTrackKey)
+            .take(20)
+        _state.update { s ->
+            s.copy(
+                recommendations = if (combined.isNotEmpty()) combined else s.recommendations,
+                moodGenreSections = if (s.moodGenreSections.isEmpty() && moodSections.isNotEmpty()) {
+                    moodSections
+                } else {
+                    s.moodGenreSections
+                },
+                isRefreshingRecommendations = false,
+            )
+        }
+    }
+
     fun refreshRecommendationsNow() {
         val s = _state.value
-        val seed = s.queue.currentTrack ?: s.libraryTracks.firstOrNull { it.isLiked } ?: s.libraryTracks.firstOrNull()
-            ?: return
+        val seed = s.queue.currentTrack
+            ?: s.libraryTracks.firstOrNull { it.isLiked }
+            ?: s.libraryTracks.firstOrNull()
+            ?: runCatching { repository?.getRecentHistory(1)?.firstOrNull() }.getOrNull()
+        if (seed == null) {
+            if (enableRemoteCalls) {
+                radioJob?.cancel()
+                radioJob = scope.launch { refreshEmptyLibraryRecommendations() }
+            }
+            return
+        }
         val localRecs = computeRecommendations(
             seed = seed,
             pool = s.libraryTracks + s.recommendations,
@@ -611,17 +678,44 @@ class SoftifyAppController(
     }
 
     fun setQueue(tracks: List<Track>, startIndex: Int = 0) {
-        val clamped = if (tracks.isEmpty()) 0 else startIndex.coerceIn(0, tracks.lastIndex)
-        val current = tracks.getOrNull(clamped)
+        val target = tracks.getOrNull(if (tracks.isEmpty()) 0 else startIndex.coerceIn(0, tracks.lastIndex))
+        val deduped = tracks.distinctBy(::normalizedTrackKey)
+        val clamped = if (target == null || deduped.isEmpty()) {
+            0
+        } else {
+            deduped.indexOfFirst { it.id == target.id }
+                .takeIf { it >= 0 }
+                ?: deduped.indexOfFirst { normalizedTrackKey(it) == normalizedTrackKey(target) }.coerceAtLeast(0)
+        }
+        val current = deduped.getOrNull(clamped)
         _state.update { s ->
             s.copy(
-                queue = QueueState(tracks = tracks, currentIndex = clamped, positionMs = 0L),
-                isPlaying = tracks.isNotEmpty(),
+                queue = QueueState(tracks = deduped, currentIndex = clamped, positionMs = 0L),
+                isPlaying = deduped.isNotEmpty(),
                 statusMessage = null,
             )
         }
         if (current != null) {
             resolveAndStartTrack(current)
+        }
+    }
+
+    fun enqueueTrack(track: Track) {
+        val s = _state.value
+        if (s.queue.tracks.isEmpty()) {
+            playTrack(track)
+            return
+        }
+        val key = normalizedTrackKey(track)
+        if (s.queue.tracks.any { normalizedTrackKey(it) == key }) {
+            _state.update { it.copy(statusMessage = "'${track.title}' is already in the queue") }
+            return
+        }
+        _state.update { cur ->
+            cur.copy(
+                queue = cur.queue.copy(tracks = cur.queue.tracks + track),
+                statusMessage = "Added '${track.title}' to queue",
+            )
         }
     }
 
@@ -646,7 +740,9 @@ class SoftifyAppController(
             liked = updatedLib.filter { it.isLiked },
             limit = 18,
         )
-        val dynamicQueue = listOf(track) + recommendedTail
+        val trackKey = normalizedTrackKey(track)
+        val dynamicQueue = (listOf(track) + recommendedTail.filter { normalizedTrackKey(it) != trackKey })
+            .distinctBy(::normalizedTrackKey)
         _state.update {
             it.copy(
                 libraryTracks = updatedLib,
@@ -1102,28 +1198,37 @@ class SoftifyAppController(
     fun matchTrack(target: Track, candidates: List<Track>): Track? =
         trackMatcher.pickBest(target, candidates)
 
-    private suspend fun matchImportedTracks(tracks: List<Track>): List<Track> {
+    private suspend fun matchImportedTracks(tracks: List<Track>): List<Track> = coroutineScope {
         val localPool = _state.value.libraryTracks
         val resolver = streamResolver
-        return tracks.map { track ->
-            val localBest = trackMatcher.pickBest(track, localPool)
-            if (localBest != null) {
-                val confidence = trackMatcher.score(track, localBest)
-                localBest.copy(matchConfidence = confidence)
-            } else if (enableRemoteCalls && resolver != null) {
-                val query = "${track.title} ${track.artist}".trim()
-                val remoteCandidates = runCatching { resolver.searchTracks(query, limit = 8) }.getOrDefault(emptyList())
-                val remoteBest = trackMatcher.pickBest(track, remoteCandidates)
-                if (remoteBest != null) {
-                    val confidence = trackMatcher.score(track, remoteBest)
-                    remoteBest.copy(matchConfidence = confidence)
+        val semaphore = Semaphore(4)
+        tracks.map { track ->
+            async {
+                val localBest = trackMatcher.pickBest(track, localPool)
+                if (localBest != null) {
+                    val confidence = trackMatcher.score(track, localBest)
+                    localBest.copy(matchConfidence = confidence)
+                } else if (enableRemoteCalls && resolver != null) {
+                    semaphore.withPermit {
+                        val query = "${track.title} ${track.artist}".trim()
+                        val remoteCandidates = runCatching {
+                            withTimeoutOrNull(8_000L) {
+                                resolver.searchTracks(query, limit = 8)
+                            }.orEmpty()
+                        }.getOrDefault(emptyList())
+                        val remoteBest = trackMatcher.pickBest(track, remoteCandidates)
+                        if (remoteBest != null) {
+                            val confidence = trackMatcher.score(track, remoteBest)
+                            remoteBest.copy(matchConfidence = confidence)
+                        } else {
+                            track
+                        }
+                    }
                 } else {
                     track
                 }
-            } else {
-                track
             }
-        }
+        }.awaitAll()
     }
 
     fun importCsvPlaylist(name: String, csvContent: String) {
@@ -1176,24 +1281,34 @@ class SoftifyAppController(
     }
 
     fun importSpotifyPlaylist(playlistUrl: String) {
-        val importer = effectiveSpotifyImporter ?: return
+        val importer = effectiveSpotifyImporter ?: run {
+            _state.update { it.copy(statusMessage = "Spotify importer is unavailable offline") }
+            return
+        }
         importExternalPlaylist("Spotify", "sp") { importer.importPlaylist(playlistUrl) }
     }
 
     fun importAppleMusicPlaylist(playlistUrl: String) {
-        val importer = effectiveAppleMusicImporter ?: return
+        val importer = effectiveAppleMusicImporter ?: run {
+            _state.update { it.copy(statusMessage = "Apple Music importer is unavailable offline") }
+            return
+        }
         importExternalPlaylist("Apple Music", "am") { importer.importPlaylist(playlistUrl) }
     }
 
     fun importYouTubePlaylist(playlistUrl: String) {
-        val importer = effectiveYoutubePlaylistImporter ?: return
+        val importer = effectiveYoutubePlaylistImporter ?: run {
+            _state.update { it.copy(statusMessage = "YouTube Music importer is unavailable offline") }
+            return
+        }
         importExternalPlaylist("YouTube Music", "yt") { importer.importPlaylist(playlistUrl) }
     }
 
     fun importPlaylistFromUrl(playlistUrl: String) {
         val url = playlistUrl.trim()
         when {
-            url.contains("spotify.com", ignoreCase = true) -> importSpotifyPlaylist(url)
+            url.contains("spotify.com", ignoreCase = true) ||
+                url.contains("spotify.link", ignoreCase = true) -> importSpotifyPlaylist(url)
             url.contains("music.apple.com", ignoreCase = true) -> importAppleMusicPlaylist(url)
             url.contains("youtube.com", ignoreCase = true) ||
                 url.contains("youtu.be", ignoreCase = true) -> importYouTubePlaylist(url)
@@ -1210,16 +1325,22 @@ class SoftifyAppController(
     ) {
         scope.launch {
             _state.update { it.copy(statusMessage = "Importing $sourceLabel playlist...") }
-            runCatching { fetch() }
+            runCatching { withTimeout(30_000L) { fetch() } }
                 .onSuccess { imported ->
+                    if (imported.tracks.isEmpty()) {
+                        _state.update { it.copy(statusMessage = "No tracks found in $sourceLabel playlist") }
+                        return@onSuccess
+                    }
                     val matchedTracks = matchImportedTracks(imported.tracks)
+                        .distinctBy { it.id }
+                    val now = currentTimeMs()
                     val pl = Playlist(
-                        id = "${idPrefix}_${currentTimeMs()}",
+                        id = "${idPrefix}_$now",
                         name = imported.title,
                         description = imported.description,
                         isImported = true,
                         sourceUrl = imported.sourceUrl,
-                        createdAtMs = currentTimeMs(),
+                        createdAtMs = now,
                         trackCount = matchedTracks.size,
                     )
                     repository?.savePlaylist(pl, matchedTracks)
@@ -1325,7 +1446,46 @@ class SoftifyAppController(
         browseJob?.cancel()
         browseJob = scope.launch {
             _state.update { it.copy(isLoadingGenreDetail = true) }
-            val detail = runCatching { client.browse(browseId, params) }.getOrNull()
+            val rawDetail = runCatching { client.browse(browseId, params) }.getOrNull()
+            val detail = if (rawDetail != null) {
+                val hasTracks = rawDetail.sections.any { it.tracks.isNotEmpty() }
+                val resolver = streamResolver
+                val fetchedTracks = if (!hasTracks && resolver != null && enableRemoteCalls) {
+                    runCatching {
+                        resolver.searchTracks("${rawDetail.title ?: browseId} songs", limit = 16)
+                    }.getOrDefault(emptyList())
+                } else {
+                    emptyList()
+                }
+                val radioSourceTracks = (rawDetail.sections.flatMap { it.tracks } + fetchedTracks)
+                    .distinctBy { normalizedTrackKey(it) }
+                    .take(8)
+                val radioPlaylists = radioSourceTracks.map { t ->
+                    val vid = t.sourceId.removePrefix("yt_")
+                    Playlist(
+                        id = "RDAMVM$vid",
+                        name = "${t.title} Radio",
+                        description = "${t.artist} • Song Radio",
+                        coverUrl = t.coverUrl,
+                        sourceUrl = "https://music.youtube.com/playlist?list=RDAMVM$vid",
+                    )
+                }
+                val extraSections = buildList {
+                    if (fetchedTracks.isNotEmpty()) {
+                        add(GenreDetailSection(title = "Songs", tracks = fetchedTracks))
+                    }
+                    if (radioPlaylists.isNotEmpty()) {
+                        add(GenreDetailSection(title = "Song Radios", playlists = radioPlaylists))
+                    }
+                }
+                if (extraSections.isNotEmpty()) {
+                    rawDetail.copy(sections = rawDetail.sections + extraSections)
+                } else {
+                    rawDetail
+                }
+            } else {
+                null
+            }
             _state.update {
                 it.copy(
                     activeGenreDetail = detail,

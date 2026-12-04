@@ -40,9 +40,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -52,7 +49,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -74,6 +70,7 @@ import com.softify.shared.domain.AudioQualityPreset
 import com.softify.shared.domain.LyricLine
 import com.softify.shared.domain.RepeatMode
 import com.softify.shared.state.SoftifyUiState
+import kotlin.math.abs
 
 @Composable
 fun MiniPlayerBar(
@@ -173,7 +170,6 @@ fun FullScreenPlayerScreen(
     modifier: Modifier = Modifier,
 ) {
     val track = state.queue.currentTrack
-    var panelTab by remember { mutableIntStateOf(0) } // 0 = Lyrics, 1 = Up Next Queue
     var showFullLyrics by remember { mutableStateOf(false) }
 
     AnimatedContent(
@@ -194,10 +190,7 @@ fun FullScreenPlayerScreen(
                 onCycleRepeat = onCycleRepeat,
                 onToggleLike = onToggleLike,
                 onOpenSettings = onOpenSettings,
-                onOpenQueue = {
-                    panelTab = 1
-                    showFullLyrics = false
-                },
+                onOpenQueue = { showFullLyrics = false },
             )
             return@AnimatedContent
         }
@@ -324,9 +317,6 @@ fun FullScreenPlayerScreen(
                                 ) {
                                     PlayerSecondaryPanel(
                                         state = state,
-                                        selectedTab = panelTab,
-                                        onSelectTab = { panelTab = it },
-                                        onSeek = onSeek,
                                         onPlayQueueIndex = onPlayQueueIndex,
                                         modifier = Modifier.padding(MdSpacing.md),
                                     )
@@ -358,9 +348,6 @@ fun FullScreenPlayerScreen(
                                 ) {
                                     PlayerSecondaryPanel(
                                         state = state,
-                                        selectedTab = panelTab,
-                                        onSelectTab = { panelTab = it },
-                                        onSeek = onSeek,
                                         onPlayQueueIndex = onPlayQueueIndex,
                                         modifier = Modifier.padding(MdSpacing.sm),
                                     )
@@ -525,128 +512,67 @@ private fun PlayerControlsColumn(
 @Composable
 private fun PlayerSecondaryPanel(
     state: SoftifyUiState,
-    selectedTab: Int,
-    onSelectTab: (Int) -> Unit,
-    onSeek: (Long) -> Unit,
     onPlayQueueIndex: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val tabs = listOf("Lyrics", "Up Next (${state.queue.tracks.size})")
-
     Column(
         modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(MdSpacing.sm),
     ) {
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            tabs.forEachIndexed { idx, label ->
-                SegmentedButton(
-                    selected = selectedTab == idx,
-                    onClick = { onSelectTab(idx) },
-                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = tabs.size),
-                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        Text(
+            text = "Up Next Queue (${state.queue.tracks.size})",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        LazyColumn(
+            contentPadding = PaddingValues(bottom = MdSpacing.md),
+            modifier = Modifier.weight(1f),
+        ) {
+            itemsIndexed(state.queue.tracks, key = { idx, t -> "${t.id}_$idx" }) { idx, item ->
+                val isCurrent = idx == state.queue.currentIndex
+                ListItem(
+                    headlineContent = {
+                        Text(
+                            text = item.title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (isCurrent) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                        )
+                    },
+                    supportingContent = {
+                        Text(
+                            text = item.artist,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    leadingContent = {
+                        TrackArtwork(
+                            coverUrl = item.coverUrl,
+                            title = item.title,
+                            size = 40.dp,
+                            shape = MaterialTheme.shapes.small,
+                        )
+                    },
+                    trailingContent = {
+                        Text(
+                            text = if (isCurrent) "Playing" else formatDurationMs(item.durationMs),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isCurrent) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    },
+                    modifier = Modifier.clickable { onPlayQueueIndex(idx) },
                 )
-            }
-        }
-
-        if (selectedTab == 0) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MdSpacing.xs),
-            ) {
-                FlaticonIcon(
-                    icon = SoftifyIcon.Lyrics,
-                    contentDescription = "Lyrics",
-                    size = 18.dp,
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    text = "Synced Lyrics (${state.activeLyrics?.providerName ?: "Ready"})",
-                    style = MaterialTheme.typography.titleSmall,
-                )
-            }
-            val lines = state.activeLyrics?.lines.orEmpty()
-            val activeIdx = remember(lines, state.queue.positionMs) {
-                activeLyricIndex(lines, state.queue.positionMs)
-            }
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(MdSpacing.xs),
-                contentPadding = PaddingValues(bottom = MdSpacing.md),
-                modifier = Modifier.weight(1f),
-            ) {
-                itemsIndexed(lines) { idx, line ->
-                    val isActive = idx == activeIdx
-                    Text(
-                        text = line.text,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
-                        color = when {
-                            isActive -> MaterialTheme.colorScheme.primary
-                            activeIdx >= 0 && idx < activeIdx -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSeek(line.timestampMs) }
-                            .padding(vertical = 2.dp),
-                    )
-                }
-            }
-        } else {
-            Text(
-                text = "Recommended Radio Queue",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            LazyColumn(
-                contentPadding = PaddingValues(bottom = MdSpacing.md),
-                modifier = Modifier.weight(1f),
-            ) {
-                itemsIndexed(state.queue.tracks, key = { idx, t -> "${t.id}_$idx" }) { idx, item ->
-                    val isCurrent = idx == state.queue.currentIndex
-                    ListItem(
-                        headlineContent = {
-                            Text(
-                                text = item.title,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (isCurrent) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                            )
-                        },
-                        supportingContent = {
-                            Text(
-                                text = item.artist,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        leadingContent = {
-                            TrackArtwork(
-                                coverUrl = item.coverUrl,
-                                title = item.title,
-                                size = 40.dp,
-                                shape = MaterialTheme.shapes.small,
-                            )
-                        },
-                        trailingContent = {
-                            Text(
-                                text = if (isCurrent) "Playing" else formatDurationMs(item.durationMs),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isCurrent) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                        },
-                        modifier = Modifier.clickable { onPlayQueueIndex(idx) },
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
     }
@@ -667,7 +593,6 @@ fun NowPlayingPane(
     modifier: Modifier = Modifier,
 ) {
     val track = state.queue.currentTrack
-    var panelTab by remember { mutableIntStateOf(0) }
 
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -840,9 +765,6 @@ fun NowPlayingPane(
 
             PlayerSecondaryPanel(
                 state = state,
-                selectedTab = panelTab,
-                onSelectTab = { panelTab = it },
-                onSeek = onSeek,
                 onPlayQueueIndex = onPlayQueueIndex,
                 modifier = Modifier.weight(1f),
             )
@@ -877,7 +799,7 @@ private fun audioQualityLabel(preset: AudioQualityPreset): String = when (preset
     AudioQualityPreset.LOW -> "128 kbps · 44.1 kHz"
     AudioQualityPreset.STANDARD -> "256 kbps · 44.1 kHz"
     AudioQualityPreset.HIGH -> "320 kbps · 48 kHz"
-    AudioQualityPreset.LOSSLESS -> "FLAC · 96 kHz"
+    AudioQualityPreset.LOSSLESS -> "Lossless"
 }
 
 @Composable
@@ -1103,7 +1025,7 @@ private fun AppleMusicLyricsScreen(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     ) {
                         Text(
-                            text = statusBanner ?: "Sync: ${state.activeLyrics?.providerName ?: "Ready"} · Sleep timer: Off",
+                            text = statusBanner ?: "Sleep timer: Off",
                             style = MaterialTheme.typography.labelMedium,
                             color = Color.White.copy(alpha = 0.92f),
                             modifier = Modifier.weight(1f),
@@ -1145,10 +1067,16 @@ private fun AppleMusicLyricsScreen(
                             itemsIndexed(syncedLines) { idx, line ->
                                 val isActive = idx == activeIdx
                                 val isPast = activeIdx >= 0 && idx < activeIdx
+                                val blurRadius = when (abs(idx - activeIdx)) {
+                                    0 -> 0.dp
+                                    1 -> 1.8.dp
+                                    else -> 3.2.dp
+                                }
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable { onSeek(line.timestampMs) }
+                                        .then(if (blurRadius > 0.dp) Modifier.blur(blurRadius) else Modifier)
                                         .padding(vertical = 2.dp),
                                 ) {
                                     Text(
@@ -1205,7 +1133,11 @@ private fun AppleMusicLyricsScreen(
                                 .padding(end = 48.dp),
                         ) {
                             Text(
-                                text = "No synced lyrics available for this track",
+                                text = if (state.activeLyrics == null) {
+                                    "Loading Lyrics"
+                                } else {
+                                    "Lyrics unavailable"
+                                },
                                 style = MaterialTheme.typography.titleMedium,
                                 color = Color.White.copy(alpha = 0.65f),
                                 textAlign = TextAlign.Center,
@@ -1376,9 +1308,9 @@ private fun AppleMusicLyricsScreen(
 
             // Bottom floating pill dock (Lyrics, Audio, Repeat, Queue)
             Surface(
-                color = Color.White.copy(alpha = 0.12f),
+                color = Color.Transparent,
                 shape = CircleShape,
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                border = BorderStroke(1.dp, LiquidGlassBorderBrush),
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
                     .widthIn(max = 420.dp)
@@ -1387,7 +1319,9 @@ private fun AppleMusicLyricsScreen(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceEvenly,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .background(liquidGlassFill(), CircleShape)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
                 ) {
                     LyricsDockItem(
                         label = "Lyrics",
@@ -1419,6 +1353,34 @@ private fun AppleMusicLyricsScreen(
     }
 }
 
+private val LiquidGlassBorderBrush = Brush.verticalGradient(
+    colors = listOf(
+        Color.White.copy(alpha = 0.28f),
+        Color.White.copy(alpha = 0.06f),
+    ),
+)
+
+private val LiquidGlassActiveBorderBrush = Brush.verticalGradient(
+    colors = listOf(
+        Color.White.copy(alpha = 0.55f),
+        Color.White.copy(alpha = 0.18f),
+    ),
+)
+
+private fun liquidGlassFill(active: Boolean = false): Brush = Brush.verticalGradient(
+    colors = if (active) {
+        listOf(
+            Color.White.copy(alpha = 0.32f),
+            Color.White.copy(alpha = 0.18f),
+        )
+    } else {
+        listOf(
+            Color.White.copy(alpha = 0.18f),
+            Color.White.copy(alpha = 0.07f),
+        )
+    },
+)
+
 @Composable
 private fun LyricsActionPill(
     label: String,
@@ -1429,14 +1391,19 @@ private fun LyricsActionPill(
     Surface(
         onClick = onClick,
         shape = CircleShape,
-        color = if (active) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.13f),
+        color = Color.Transparent,
         border = BorderStroke(
             1.dp,
-            if (active) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.2f),
+            if (active) LiquidGlassActiveBorderBrush else LiquidGlassBorderBrush,
         ),
         modifier = Modifier.size(40.dp),
     ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .background(liquidGlassFill(active), CircleShape),
+        ) {
             Text(
                 text = label,
                 fontSize = if (isCompactText) 10.sp else 12.sp,

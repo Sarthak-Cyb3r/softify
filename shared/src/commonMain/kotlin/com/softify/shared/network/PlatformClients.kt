@@ -35,11 +35,12 @@ class SpotifyImporter(
     private val client: HttpClient = createSoftifyHttpClient(),
 ) {
     suspend fun importPlaylist(playlistUrl: String): ImportedPlaylistData {
-        val playlistId = Regex("playlist/([a-zA-Z0-9]+)").find(playlistUrl)?.groupValues?.get(1)
+        val resolvedUrl = resolveSpotifyUrl(playlistUrl)
+        val playlistId = Regex("playlist/([a-zA-Z0-9]+)").find(resolvedUrl)?.groupValues?.get(1)
             ?: error("Invalid Spotify playlist URL")
 
         // Prefer paginated Web API (no 100-song embed cap) when anonymous web token is available.
-        val paginated = runCatching { fetchPaginatedPlaylist(playlistId, playlistUrl) }.getOrNull()
+        val paginated = runCatching { fetchPaginatedPlaylist(playlistId, resolvedUrl) }.getOrNull()
         if (paginated != null && paginated.tracks.isNotEmpty()) {
             return paginated
         }
@@ -74,7 +75,22 @@ class SpotifyImporter(
                 durationMs = obj["duration"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 0L,
             )
         }
-        return ImportedPlaylistData(title = title, tracks = trackList, sourceUrl = playlistUrl)
+        return ImportedPlaylistData(title = title, tracks = trackList, sourceUrl = resolvedUrl)
+    }
+
+    private suspend fun resolveSpotifyUrl(url: String): String {
+        val trimmed = url.trim()
+        if (Regex("playlist/([a-zA-Z0-9]+)").containsMatchIn(trimmed)) return trimmed
+        if (!trimmed.contains("spotify.link", ignoreCase = true)) return trimmed
+        val response = client.get(trimmed) {
+            header("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
+        }
+        val finalUrl = response.call.request.url.toString()
+        if (Regex("playlist/([a-zA-Z0-9]+)").containsMatchIn(finalUrl)) return finalUrl
+        val body = response.bodyAsText()
+        val match = Regex("https?://open\\.spotify\\.com/(?:[^\"'\\s]*/)?playlist/[a-zA-Z0-9]+")
+            .find(body)?.value
+        return match ?: finalUrl
     }
 
     private suspend fun fetchPaginatedPlaylist(playlistId: String, playlistUrl: String): ImportedPlaylistData? {
@@ -708,6 +724,8 @@ class InnerTubeBrowseClient(
 
         val nav = renderer["navigationEndpoint"]?.jsonObject
         val videoId = nav?.get("watchEndpoint")?.jsonObject?.get("videoId")?.jsonPrimitive?.contentOrNull
+        val watchPlaylistId = nav?.get("watchEndpoint")?.jsonObject?.get("playlistId")?.jsonPrimitive?.contentOrNull
+            ?: nav?.get("watchPlaylistEndpoint")?.jsonObject?.get("playlistId")?.jsonPrimitive?.contentOrNull
         val browseId = nav?.get("browseEndpoint")?.jsonObject?.get("browseId")?.jsonPrimitive?.contentOrNull
         val subtitle = renderer["subtitle"]?.jsonObject
             ?.get("runs")?.jsonArray
@@ -725,12 +743,31 @@ class InnerTubeBrowseClient(
                 artist = subtitle ?: "Unknown Artist",
                 coverUrl = thumbnail,
             )
+            // Also expose Song Radio playlist when watchEndpoint carries a radio playlistId (e.g. RDAMVM...)
+            if (!watchPlaylistId.isNullOrBlank()) {
+                playlists += Playlist(
+                    id = watchPlaylistId,
+                    name = "$title Radio",
+                    description = subtitle ?: "Song Radio",
+                    coverUrl = thumbnail,
+                    sourceUrl = "https://music.youtube.com/playlist?list=$watchPlaylistId",
+                )
+            }
+        } else if (!watchPlaylistId.isNullOrBlank()) {
+            playlists += Playlist(
+                id = watchPlaylistId,
+                name = title,
+                description = subtitle ?: "Song Radio",
+                coverUrl = thumbnail,
+                sourceUrl = "https://music.youtube.com/playlist?list=$watchPlaylistId",
+            )
         } else if (!browseId.isNullOrBlank()) {
             val cleanListId = browseId.removePrefix("VL")
             playlists += Playlist(
                 id = browseId,
                 name = title,
                 description = subtitle,
+                coverUrl = thumbnail,
                 sourceUrl = "https://music.youtube.com/playlist?list=$cleanListId",
             )
         }

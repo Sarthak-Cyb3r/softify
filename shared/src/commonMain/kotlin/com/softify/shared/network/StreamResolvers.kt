@@ -15,6 +15,8 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -128,8 +130,7 @@ class SaavnStreamResolver(
 
         val bitrateKbps = when (quality) {
             AudioQualityPreset.LOW -> 96
-            AudioQualityPreset.STANDARD -> 160
-            AudioQualityPreset.HIGH, AudioQualityPreset.LOSSLESS -> 320
+            AudioQualityPreset.STANDARD, AudioQualityPreset.HIGH, AudioQualityPreset.LOSSLESS -> 320
         }
         val decryptedUrl = core.decryptSaavnStreamUrl(encryptedUrl, bitrateKbps)
         require(decryptedUrl.startsWith("http")) { "Failed to decrypt JioSaavn media URL" }
@@ -265,11 +266,18 @@ class PipedStreamResolver(
 class HybridStreamResolver(
     private val saavn: SaavnStreamResolver,
     private val piped: PipedStreamResolver = PipedStreamResolver(),
+    private val innerTube: InnerTubePlayerResolver = InnerTubePlayerResolver(),
 ) : StreamResolver {
-    override suspend fun searchTracks(query: String, limit: Int): List<Track> {
-        val saavnResults = runCatching { saavn.searchTracks(query, limit) }.getOrDefault(emptyList())
-        if (saavnResults.isNotEmpty()) return saavnResults
-        return runCatching { piped.searchTracks(query, limit) }.getOrDefault(emptyList())
+    override suspend fun searchTracks(query: String, limit: Int): List<Track> = coroutineScope {
+        val saavnDeferred = async { runCatching { saavn.searchTracks(query, limit) }.getOrDefault(emptyList()) }
+        val ytDeferred = async { runCatching { innerTube.searchTracks(query, limit) }.getOrDefault(emptyList()) }
+        val combined = saavnDeferred.await() + ytDeferred.await()
+        val deduped = combined.distinctBy(::normalizedTrackKey)
+        if (deduped.isNotEmpty()) {
+            deduped.take(limit)
+        } else {
+            runCatching { piped.searchTracks(query, limit) }.getOrDefault(emptyList()).take(limit)
+        }
     }
 
     override suspend fun resolve(
@@ -277,13 +285,18 @@ class HybridStreamResolver(
         quality: AudioQualityPreset,
         forceFresh: Boolean,
     ): StreamInfo {
-        return if (track.sourceId.startsWith("yt_")) {
-            runCatching { piped.resolve(track, quality, forceFresh) }
-                .getOrElse { saavn.resolve(track, quality, forceFresh) }
-        } else {
-            runCatching { saavn.resolve(track, quality, forceFresh) }
-                .getOrElse { piped.resolve(track, quality, forceFresh) }
-        }
+        return runCatching { saavn.resolve(track, quality, forceFresh) }
+            .getOrElse {
+                runCatching { innerTube.resolve(track, quality, forceFresh) }
+                    .getOrElse { piped.resolve(track, quality, forceFresh) }
+            }
+    }
+
+    private fun normalizedTrackKey(track: Track): String {
+        val normTitle = TrackMatcher.normalizeTitle(track.title)
+        val primaryArtist = TrackMatcher.splitArtists(track.artist).firstOrNull().orEmpty()
+        val normArtist = TrackMatcher.normalizeText(primaryArtist)
+        return if (normTitle.isBlank() && normArtist.isBlank()) track.sourceId else "$normTitle|$normArtist"
     }
 }
 

@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,10 +52,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,6 +75,9 @@ import com.softify.shared.domain.MoodGenreItem
 import com.softify.shared.domain.MoodGenreSection
 import com.softify.shared.domain.Track
 import com.softify.shared.state.SoftifyUiState
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 private enum class CategoryKind(val label: String) {
     MOOD("Moods & moments"),
@@ -960,35 +971,54 @@ private fun CategoryTileCard(
                 .align(Alignment.CenterEnd)
                 .padding(end = 6.dp),
         ) {
-            TrackArtwork(
-                coverUrl = secondTrack?.coverUrl,
-                title = secondTrack?.title ?: category.title,
-                size = 46.dp,
-                shape = RoundedCornerShape(8.dp),
-                containerColor = category.accentColor.copy(alpha = 0.35f),
-                iconTint = Color.White.copy(alpha = 0.85f),
-                fallbackIconSize = 18.dp,
-                modifier = Modifier
-                    .offset(x = (-16).dp, y = 10.dp)
-                    .rotate(-12f),
-            )
-            TrackArtwork(
-                coverUrl = firstTrack?.coverUrl,
-                title = firstTrack?.title ?: category.title,
-                size = 50.dp,
-                shape = RoundedCornerShape(8.dp),
-                containerColor = category.accentColor.copy(alpha = 0.55f),
-                iconTint = Color.White,
-                fallbackIconSize = 20.dp,
-                modifier = Modifier
-                    .offset(x = 4.dp, y = 4.dp)
-                    .rotate(10f)
-                    .border(
-                        width = 1.dp,
-                        color = Color.White.copy(alpha = 0.16f),
-                        shape = RoundedCornerShape(8.dp),
-                    ),
-            )
+            val backModifier = Modifier
+                .offset(x = (-16).dp, y = 10.dp)
+                .rotate(-12f)
+            if (!secondTrack?.coverUrl.isNullOrBlank()) {
+                TrackArtwork(
+                    coverUrl = secondTrack?.coverUrl,
+                    title = secondTrack?.title ?: category.title,
+                    size = 46.dp,
+                    shape = RoundedCornerShape(8.dp),
+                    containerColor = category.accentColor.copy(alpha = 0.35f),
+                    iconTint = Color.White.copy(alpha = 0.85f),
+                    fallbackIconSize = 18.dp,
+                    modifier = backModifier,
+                )
+            } else {
+                CategoryIconTile(
+                    category = category,
+                    isSecondary = true,
+                    modifier = backModifier.size(46.dp),
+                )
+            }
+
+            val frontModifier = Modifier
+                .offset(x = 4.dp, y = 4.dp)
+                .rotate(10f)
+                .border(
+                    width = 1.dp,
+                    color = Color.White.copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(8.dp),
+                )
+            if (!firstTrack?.coverUrl.isNullOrBlank()) {
+                TrackArtwork(
+                    coverUrl = firstTrack?.coverUrl,
+                    title = firstTrack?.title ?: category.title,
+                    size = 50.dp,
+                    shape = RoundedCornerShape(8.dp),
+                    containerColor = category.accentColor.copy(alpha = 0.55f),
+                    iconTint = Color.White,
+                    fallbackIconSize = 20.dp,
+                    modifier = frontModifier,
+                )
+            } else {
+                CategoryIconTile(
+                    category = category,
+                    isSecondary = false,
+                    modifier = frontModifier.size(50.dp),
+                )
+            }
         }
 
         // Left accent bar + title
@@ -1013,6 +1043,527 @@ private fun CategoryTileCard(
                 .padding(start = 12.dp, top = 12.dp, end = 66.dp),
         )
     }
+}
+
+private enum class CategoryIconKind {
+    CHILL,
+    COMMUTE,
+    ENERGIZE,
+    FEEL_GOOD,
+    FOCUS,
+    GAMING,
+    PARTY,
+    ROMANCE,
+    SAD,
+    WORKOUT,
+    AFRICAN,
+    ARABIC,
+    DESI_HIP_HOP,
+    DANCE_ELECTRONIC,
+    HINDI,
+    HIP_HOP,
+    INDIE,
+    JAZZ,
+    KPOP,
+    POP,
+    ROCK,
+    RNB_SOUL,
+    GENERIC_MUSIC,
+}
+
+private fun resolveCategoryIconKind(category: ExploreCategory): CategoryIconKind {
+    val id = category.id.lowercase()
+    val t = category.title.lowercase().trim()
+    return when {
+        id == "mood_chill" || "chill" in t || "sleep" in t || "lo-fi" in t -> CategoryIconKind.CHILL
+        id == "mood_commute" || "commute" in t || "travel" in t || "drive" in t -> CategoryIconKind.COMMUTE
+        id == "mood_energize" || "energize" in t || "energy" in t -> CategoryIconKind.ENERGIZE
+        id == "mood_feel_good" || "feel good" in t || "happy" in t || "good" in t -> CategoryIconKind.FEEL_GOOD
+        id == "mood_focus" || "focus" in t || "study" in t || "concentration" in t -> CategoryIconKind.FOCUS
+        id == "mood_gaming" || "gaming" in t || "game" in t -> CategoryIconKind.GAMING
+        id == "mood_party" || "party" in t || "club" in t -> CategoryIconKind.PARTY
+        id == "mood_romance" || "romance" in t || "love" in t -> CategoryIconKind.ROMANCE
+        id == "mood_sad" || "sad" in t || "melancholy" in t || "heartbreak" in t -> CategoryIconKind.SAD
+        id == "mood_workout" || "workout" in t || "fitness" in t || "gym" in t -> CategoryIconKind.WORKOUT
+        id == "genre_african" || "african" in t || "afro" in t -> CategoryIconKind.AFRICAN
+        id == "genre_arabic" || "arabic" in t -> CategoryIconKind.ARABIC
+        id == "genre_desi_hip_hop" || ("desi" in t && "hip" in t) -> CategoryIconKind.DESI_HIP_HOP
+        id == "genre_dance_electronic" || "dance" in t || "electronic" in t || "edm" in t -> CategoryIconKind.DANCE_ELECTRONIC
+        id == "genre_hindi" || "hindi" in t || "bollywood" in t || "desi" in t -> CategoryIconKind.HINDI
+        id == "genre_hip_hop" || "hip-hop" in t || "hip hop" in t || "rap" in t -> CategoryIconKind.HIP_HOP
+        id == "genre_indie" || "indie" in t || "alternative" in t -> CategoryIconKind.INDIE
+        id == "genre_jazz" || "jazz" in t || "blues" in t -> CategoryIconKind.JAZZ
+        id == "genre_kpop" || "k-pop" in t || "kpop" in t -> CategoryIconKind.KPOP
+        id == "genre_pop" || t == "pop" || "pop" in t -> CategoryIconKind.POP
+        id == "genre_rock" || "rock" in t || "metal" in t || "punk" in t -> CategoryIconKind.ROCK
+        id == "genre_rnb" || "r&b" in t || "soul" in t -> CategoryIconKind.RNB_SOUL
+        else -> CategoryIconKind.GENERIC_MUSIC
+    }
+}
+
+@Composable
+private fun CategoryIconTile(
+    category: ExploreCategory,
+    isSecondary: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val iconKind = remember(category.id, category.title) { resolveCategoryIconKind(category) }
+    val bgBrush = remember(category.accentColor, category.cardTint, isSecondary) {
+        val top = category.accentColor.copy(alpha = if (isSecondary) 0.42f else 0.72f)
+        val bottom = lerp(category.accentColor, category.cardTint, 0.45f)
+            .copy(alpha = if (isSecondary) 0.52f else 0.88f)
+        Brush.linearGradient(colors = listOf(top, bottom))
+    }
+    val tint = if (isSecondary) Color.White.copy(alpha = 0.78f) else Color.White
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(bgBrush),
+    ) {
+        if (iconKind == CategoryIconKind.ROMANCE && !isSecondary) {
+            FlaticonIcon(
+                icon = SoftifyIcon.Heart,
+                contentDescription = category.title,
+                size = 22.dp,
+                tint = tint,
+            )
+        } else if (iconKind == CategoryIconKind.DANCE_ELECTRONIC && !isSecondary) {
+            FlaticonIcon(
+                icon = SoftifyIcon.Equalizer,
+                contentDescription = category.title,
+                size = 22.dp,
+                tint = tint,
+            )
+        } else {
+            Canvas(modifier = Modifier.fillMaxSize().padding(if (isSecondary) 10.dp else 10.dp)) {
+                if (isSecondary) {
+                    drawSecondaryMotif(tint = tint)
+                } else {
+                    drawCategoryIcon(kind = iconKind, tint = tint)
+                }
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawSecondaryMotif(tint: Color) {
+    val w = size.width
+    val h = size.height
+    val stroke = Stroke(width = w * 0.08f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    // Subtle vinyl arcs + eighth note for the back tilted card
+    drawCircle(
+        color = tint.copy(alpha = 0.28f),
+        radius = w * 0.42f,
+        center = Offset(w * 0.5f, h * 0.5f),
+        style = Stroke(width = w * 0.06f),
+    )
+    drawCircle(
+        color = tint.copy(alpha = 0.85f),
+        radius = w * 0.11f,
+        center = Offset(w * 0.38f, h * 0.66f),
+    )
+    val stemPath = Path().apply {
+        moveTo(w * 0.47f, h * 0.65f)
+        lineTo(w * 0.47f, h * 0.26f)
+        lineTo(w * 0.68f, h * 0.34f)
+    }
+    drawPath(stemPath, color = tint.copy(alpha = 0.85f), style = stroke)
+}
+
+private fun DrawScope.drawCategoryIcon(kind: CategoryIconKind, tint: Color) {
+    val w = size.width
+    val h = size.height
+    val sw = w * 0.085f
+    val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+    when (kind) {
+        CategoryIconKind.CHILL -> {
+            // Steaming coffee mug
+            val cup = Path().apply {
+                moveTo(w * 0.22f, h * 0.42f)
+                lineTo(w * 0.68f, h * 0.42f)
+                lineTo(w * 0.64f, h * 0.78f)
+                quadraticTo(w * 0.62f, h * 0.86f, w * 0.52f, h * 0.86f)
+                lineTo(w * 0.38f, h * 0.86f)
+                quadraticTo(w * 0.28f, h * 0.86f, w * 0.26f, h * 0.78f)
+                close()
+            }
+            drawPath(cup, color = tint, style = stroke)
+            drawArc(
+                color = tint,
+                startAngle = -90f,
+                sweepAngle = 180f,
+                useCenter = false,
+                topLeft = Offset(w * 0.62f, h * 0.47f),
+                size = Size(w * 0.20f, h * 0.24f),
+                style = stroke,
+            )
+            // Steam wisps
+            for (xFrac in listOf(0.36f, 0.54f)) {
+                val steam = Path().apply {
+                    moveTo(w * xFrac, h * 0.32f)
+                    quadraticTo(w * (xFrac - 0.06f), h * 0.23f, w * xFrac, h * 0.14f)
+                }
+                drawPath(steam, color = tint, style = Stroke(width = sw * 0.8f, cap = StrokeCap.Round))
+            }
+        }
+
+        CategoryIconKind.COMMUTE -> {
+            // Sleek metro / transit front
+            drawRoundRect(
+                color = tint,
+                topLeft = Offset(w * 0.22f, h * 0.16f),
+                size = Size(w * 0.56f, h * 0.62f),
+                cornerRadius = CornerRadius(w * 0.14f, w * 0.14f),
+                style = stroke,
+            )
+            drawRoundRect(
+                color = tint.copy(alpha = 0.28f),
+                topLeft = Offset(w * 0.30f, h * 0.25f),
+                size = Size(w * 0.40f, h * 0.24f),
+                cornerRadius = CornerRadius(w * 0.06f, w * 0.06f),
+            )
+            drawCircle(color = tint, radius = w * 0.055f, center = Offset(w * 0.35f, h * 0.64f))
+            drawCircle(color = tint, radius = w * 0.055f, center = Offset(w * 0.65f, h * 0.64f))
+            drawLine(tint, Offset(w * 0.32f, h * 0.78f), Offset(w * 0.24f, h * 0.90f), strokeWidth = sw, cap = StrokeCap.Round)
+            drawLine(tint, Offset(w * 0.68f, h * 0.78f), Offset(w * 0.76f, h * 0.90f), strokeWidth = sw, cap = StrokeCap.Round)
+        }
+
+        CategoryIconKind.ENERGIZE -> {
+            // Crisp lightning bolt
+            val bolt = Path().apply {
+                moveTo(w * 0.56f, h * 0.12f)
+                lineTo(w * 0.26f, h * 0.54f)
+                lineTo(w * 0.48f, h * 0.54f)
+                lineTo(w * 0.42f, h * 0.88f)
+                lineTo(w * 0.74f, h * 0.46f)
+                lineTo(w * 0.52f, h * 0.46f)
+                close()
+            }
+            drawPath(bolt, color = tint)
+        }
+
+        CategoryIconKind.FEEL_GOOD -> {
+            // Radiant sun with 8 rays
+            val c = Offset(w * 0.5f, h * 0.5f)
+            drawCircle(color = tint, radius = w * 0.20f, center = c)
+            for (i in 0 until 8) {
+                val angle = i * (PI / 4.0)
+                val r1 = w * 0.29f
+                val r2 = w * 0.41f
+                drawLine(
+                    color = tint,
+                    start = Offset(c.x + (cos(angle) * r1).toFloat(), c.y + (sin(angle) * r1).toFloat()),
+                    end = Offset(c.x + (cos(angle) * r2).toFloat(), c.y + (sin(angle) * r2).toFloat()),
+                    strokeWidth = sw,
+                    cap = StrokeCap.Round,
+                )
+            }
+        }
+
+        CategoryIconKind.FOCUS -> {
+            // Concentric target rings + center dot
+            val c = Offset(w * 0.5f, h * 0.5f)
+            drawCircle(color = tint, radius = w * 0.38f, center = c, style = stroke)
+            drawCircle(color = tint, radius = w * 0.22f, center = c, style = stroke)
+            drawCircle(color = tint, radius = w * 0.08f, center = c)
+        }
+
+        CategoryIconKind.GAMING -> {
+            // Classic game controller
+            drawRoundRect(
+                color = tint,
+                topLeft = Offset(w * 0.12f, h * 0.28f),
+                size = Size(w * 0.76f, h * 0.44f),
+                cornerRadius = CornerRadius(w * 0.20f, w * 0.20f),
+                style = stroke,
+            )
+            // D-pad
+            drawLine(tint, Offset(w * 0.28f, h * 0.50f), Offset(w * 0.40f, h * 0.50f), strokeWidth = sw * 0.85f, cap = StrokeCap.Round)
+            drawLine(tint, Offset(w * 0.34f, h * 0.43f), Offset(w * 0.34f, h * 0.57f), strokeWidth = sw * 0.85f, cap = StrokeCap.Round)
+            // Action buttons
+            drawCircle(color = tint, radius = w * 0.048f, center = Offset(w * 0.64f, h * 0.44f))
+            drawCircle(color = tint, radius = w * 0.048f, center = Offset(w * 0.72f, h * 0.54f))
+        }
+
+        CategoryIconKind.PARTY -> {
+            // Disco ball + sparkles
+            val c = Offset(w * 0.5f, h * 0.56f)
+            drawLine(tint, Offset(w * 0.5f, h * 0.10f), Offset(w * 0.5f, h * 0.28f), strokeWidth = sw * 0.75f, cap = StrokeCap.Round)
+            drawCircle(color = tint, radius = w * 0.27f, center = c, style = stroke)
+            drawLine(tint, Offset(w * 0.24f, h * 0.56f), Offset(w * 0.76f, h * 0.56f), strokeWidth = sw * 0.6f)
+            drawLine(tint, Offset(w * 0.50f, h * 0.29f), Offset(w * 0.50f, h * 0.83f), strokeWidth = sw * 0.6f)
+            // Corner sparkles
+            drawSparkle(center = Offset(w * 0.20f, h * 0.26f), r = w * 0.08f, color = tint)
+            drawSparkle(center = Offset(w * 0.82f, h * 0.30f), r = w * 0.07f, color = tint)
+        }
+
+        CategoryIconKind.ROMANCE -> {
+            val heart = Path().apply {
+                moveTo(w * 0.50f, h * 0.82f)
+                cubicTo(w * 0.14f, h * 0.58f, w * 0.14f, h * 0.24f, w * 0.34f, h * 0.24f)
+                cubicTo(w * 0.44f, h * 0.24f, w * 0.50f, h * 0.34f, w * 0.50f, h * 0.34f)
+                cubicTo(w * 0.50f, h * 0.34f, w * 0.56f, h * 0.24f, w * 0.66f, h * 0.24f)
+                cubicTo(w * 0.86f, h * 0.24f, w * 0.86f, h * 0.58f, w * 0.50f, h * 0.82f)
+                close()
+            }
+            drawPath(heart, color = tint)
+        }
+
+        CategoryIconKind.SAD -> {
+            // Cloud + falling raindrops
+            val cloud = Path().apply {
+                moveTo(w * 0.28f, h * 0.58f)
+                lineTo(w * 0.72f, h * 0.58f)
+                cubicTo(w * 0.86f, h * 0.58f, w * 0.86f, h * 0.38f, w * 0.72f, h * 0.38f)
+                cubicTo(w * 0.70f, h * 0.20f, w * 0.46f, h * 0.18f, w * 0.40f, h * 0.34f)
+                cubicTo(w * 0.24f, h * 0.30f, w * 0.14f, h * 0.58f, w * 0.28f, h * 0.58f)
+                close()
+            }
+            drawPath(cloud, color = tint, style = stroke)
+            drawLine(tint, Offset(w * 0.34f, h * 0.70f), Offset(w * 0.30f, h * 0.82f), strokeWidth = sw, cap = StrokeCap.Round)
+            drawLine(tint, Offset(w * 0.52f, h * 0.70f), Offset(w * 0.48f, h * 0.84f), strokeWidth = sw, cap = StrokeCap.Round)
+            drawLine(tint, Offset(w * 0.70f, h * 0.70f), Offset(w * 0.66f, h * 0.82f), strokeWidth = sw, cap = StrokeCap.Round)
+        }
+
+        CategoryIconKind.WORKOUT -> {
+            // Dumbbell
+            drawLine(tint, Offset(w * 0.24f, h * 0.50f), Offset(w * 0.76f, h * 0.50f), strokeWidth = sw, cap = StrokeCap.Round)
+            drawRoundRect(tint, Offset(w * 0.18f, h * 0.30f), Size(w * 0.12f, h * 0.40f), CornerRadius(w * 0.04f))
+            drawRoundRect(tint, Offset(w * 0.70f, h * 0.30f), Size(w * 0.12f, h * 0.40f), CornerRadius(w * 0.04f))
+            drawRoundRect(tint, Offset(w * 0.10f, h * 0.37f), Size(w * 0.07f, h * 0.26f), CornerRadius(w * 0.03f))
+            drawRoundRect(tint, Offset(w * 0.83f, h * 0.37f), Size(w * 0.07f, h * 0.26f), CornerRadius(w * 0.03f))
+        }
+
+        CategoryIconKind.AFRICAN -> {
+            // Djembe drum silhouette
+            val drum = Path().apply {
+                moveTo(w * 0.24f, h * 0.22f)
+                lineTo(w * 0.76f, h * 0.22f)
+                lineTo(w * 0.60f, h * 0.54f)
+                lineTo(w * 0.64f, h * 0.84f)
+                lineTo(w * 0.36f, h * 0.84f)
+                lineTo(w * 0.40f, h * 0.54f)
+                close()
+            }
+            drawPath(drum, color = tint, style = stroke)
+            drawLine(tint, Offset(w * 0.32f, h * 0.32f), Offset(w * 0.68f, h * 0.32f), strokeWidth = sw * 0.75f)
+            drawLine(tint, Offset(w * 0.36f, h * 0.32f), Offset(w * 0.50f, h * 0.52f), strokeWidth = sw * 0.6f)
+            drawLine(tint, Offset(w * 0.64f, h * 0.32f), Offset(w * 0.50f, h * 0.52f), strokeWidth = sw * 0.6f)
+        }
+
+        CategoryIconKind.ARABIC -> {
+            // Crescent moon + star
+            val moon = Path().apply {
+                moveTo(w * 0.58f, h * 0.18f)
+                cubicTo(w * 0.26f, h * 0.20f, w * 0.20f, h * 0.76f, w * 0.60f, h * 0.82f)
+                cubicTo(w * 0.38f, h * 0.72f, w * 0.38f, h * 0.28f, w * 0.58f, h * 0.18f)
+                close()
+            }
+            drawPath(moon, color = tint)
+            drawSparkle(center = Offset(w * 0.70f, h * 0.40f), r = w * 0.11f, color = tint)
+        }
+
+        CategoryIconKind.DESI_HIP_HOP -> {
+            // Crown + mic head
+            val crown = Path().apply {
+                moveTo(w * 0.22f, h * 0.44f)
+                lineTo(w * 0.26f, h * 0.20f)
+                lineTo(w * 0.40f, h * 0.34f)
+                lineTo(w * 0.50f, h * 0.16f)
+                lineTo(w * 0.60f, h * 0.34f)
+                lineTo(w * 0.74f, h * 0.20f)
+                lineTo(w * 0.78f, h * 0.44f)
+                close()
+            }
+            drawPath(crown, color = tint)
+            drawRoundRect(
+                color = tint,
+                topLeft = Offset(w * 0.38f, h * 0.52f),
+                size = Size(w * 0.24f, h * 0.30f),
+                cornerRadius = CornerRadius(w * 0.12f, w * 0.12f),
+                style = stroke,
+            )
+            drawLine(tint, Offset(w * 0.50f, h * 0.82f), Offset(w * 0.50f, h * 0.90f), strokeWidth = sw, cap = StrokeCap.Round)
+        }
+
+        CategoryIconKind.DANCE_ELECTRONIC -> {
+            // 5-bar synth EQ
+            val heights = listOf(0.32f, 0.64f, 0.44f, 0.76f, 0.38f)
+            heights.forEachIndexed { idx, frac ->
+                val x = w * (0.20f + idx * 0.15f)
+                val barH = h * frac
+                drawLine(
+                    color = tint,
+                    start = Offset(x, h * 0.82f),
+                    end = Offset(x, h * 0.82f - barH),
+                    strokeWidth = sw * 0.95f,
+                    cap = StrokeCap.Round,
+                )
+            }
+        }
+
+        CategoryIconKind.HINDI -> {
+            // 3-petal lotus
+            val centerPetal = Path().apply {
+                moveTo(w * 0.50f, h * 0.20f)
+                cubicTo(w * 0.66f, h * 0.40f, w * 0.64f, h * 0.72f, w * 0.50f, h * 0.78f)
+                cubicTo(w * 0.36f, h * 0.72f, w * 0.34f, h * 0.40f, w * 0.50f, h * 0.20f)
+                close()
+            }
+            drawPath(centerPetal, color = tint, style = stroke)
+            val leftPetal = Path().apply {
+                moveTo(w * 0.46f, h * 0.76f)
+                cubicTo(w * 0.22f, h * 0.74f, w * 0.16f, h * 0.46f, w * 0.24f, h * 0.34f)
+                cubicTo(w * 0.36f, h * 0.42f, w * 0.42f, h * 0.58f, w * 0.46f, h * 0.76f)
+            }
+            drawPath(leftPetal, color = tint, style = stroke)
+            val rightPetal = Path().apply {
+                moveTo(w * 0.54f, h * 0.76f)
+                cubicTo(w * 0.78f, h * 0.74f, w * 0.84f, h * 0.46f, w * 0.76f, h * 0.34f)
+                cubicTo(w * 0.64f, h * 0.42f, w * 0.58f, h * 0.58f, w * 0.54f, h * 0.76f)
+            }
+            drawPath(rightPetal, color = tint, style = stroke)
+        }
+
+        CategoryIconKind.HIP_HOP -> {
+            // Boombox
+            drawRoundRect(
+                color = tint,
+                topLeft = Offset(w * 0.14f, h * 0.36f),
+                size = Size(w * 0.72f, h * 0.44f),
+                cornerRadius = CornerRadius(w * 0.08f, w * 0.08f),
+                style = stroke,
+            )
+            // Handle
+            val handle = Path().apply {
+                moveTo(w * 0.32f, h * 0.36f)
+                lineTo(w * 0.36f, h * 0.22f)
+                lineTo(w * 0.64f, h * 0.22f)
+                lineTo(w * 0.68f, h * 0.36f)
+            }
+            drawPath(handle, color = tint, style = stroke)
+            drawCircle(color = tint, radius = w * 0.11f, center = Offset(w * 0.32f, h * 0.58f), style = stroke)
+            drawCircle(color = tint, radius = w * 0.11f, center = Offset(w * 0.68f, h * 0.58f), style = stroke)
+            drawLine(tint, Offset(w * 0.46f, h * 0.52f), Offset(w * 0.54f, h * 0.52f), strokeWidth = sw * 0.75f, cap = StrokeCap.Round)
+        }
+
+        CategoryIconKind.INDIE -> {
+            // Cassette tape
+            drawRoundRect(
+                color = tint,
+                topLeft = Offset(w * 0.14f, h * 0.26f),
+                size = Size(w * 0.72f, h * 0.48f),
+                cornerRadius = CornerRadius(w * 0.08f, w * 0.08f),
+                style = stroke,
+            )
+            drawCircle(color = tint, radius = w * 0.09f, center = Offset(w * 0.34f, h * 0.46f), style = stroke)
+            drawCircle(color = tint, radius = w * 0.09f, center = Offset(w * 0.66f, h * 0.46f), style = stroke)
+            drawLine(tint, Offset(w * 0.34f, h * 0.55f), Offset(w * 0.66f, h * 0.55f), strokeWidth = sw * 0.7f)
+            drawLine(tint, Offset(w * 0.28f, h * 0.74f), Offset(w * 0.34f, h * 0.63f), strokeWidth = sw * 0.7f, cap = StrokeCap.Round)
+            drawLine(tint, Offset(w * 0.72f, h * 0.74f), Offset(w * 0.66f, h * 0.63f), strokeWidth = sw * 0.7f, cap = StrokeCap.Round)
+        }
+
+        CategoryIconKind.JAZZ -> {
+            // Saxophone
+            val sax = Path().apply {
+                moveTo(w * 0.32f, h * 0.16f)
+                lineTo(w * 0.44f, h * 0.16f)
+                lineTo(w * 0.48f, h * 0.66f)
+                cubicTo(w * 0.48f, h * 0.84f, w * 0.72f, h * 0.84f, w * 0.72f, h * 0.62f)
+                lineTo(w * 0.64f, h * 0.54f)
+                lineTo(w * 0.80f, h * 0.54f)
+            }
+            drawPath(sax, color = tint, style = stroke)
+            drawCircle(color = tint, radius = w * 0.045f, center = Offset(w * 0.46f, h * 0.36f))
+            drawCircle(color = tint, radius = w * 0.045f, center = Offset(w * 0.47f, h * 0.50f))
+        }
+
+        CategoryIconKind.KPOP -> {
+            // Star lightstick + sparkle
+            drawCircle(color = tint, radius = w * 0.24f, center = Offset(w * 0.50f, h * 0.38f), style = stroke)
+            drawSparkle(center = Offset(w * 0.50f, h * 0.38f), r = w * 0.13f, color = tint)
+            drawLine(tint, Offset(w * 0.50f, h * 0.62f), Offset(w * 0.50f, h * 0.88f), strokeWidth = sw * 1.1f, cap = StrokeCap.Round)
+        }
+
+        CategoryIconKind.POP -> {
+            // Studio microphone
+            drawRoundRect(
+                color = tint,
+                topLeft = Offset(w * 0.36f, h * 0.14f),
+                size = Size(w * 0.28f, h * 0.42f),
+                cornerRadius = CornerRadius(w * 0.14f, w * 0.14f),
+                style = stroke,
+            )
+            drawArc(
+                color = tint,
+                startAngle = 0f,
+                sweepAngle = 180f,
+                useCenter = false,
+                topLeft = Offset(w * 0.26f, h * 0.34f),
+                size = Size(w * 0.48f, h * 0.34f),
+                style = stroke,
+            )
+            drawLine(tint, Offset(w * 0.50f, h * 0.68f), Offset(w * 0.50f, h * 0.86f), strokeWidth = sw, cap = StrokeCap.Round)
+            drawLine(tint, Offset(w * 0.36f, h * 0.86f), Offset(w * 0.64f, h * 0.86f), strokeWidth = sw, cap = StrokeCap.Round)
+        }
+
+        CategoryIconKind.ROCK -> {
+            // Guitar pick with lightning slash
+            val pick = Path().apply {
+                moveTo(w * 0.50f, h * 0.86f)
+                cubicTo(w * 0.18f, h * 0.60f, w * 0.16f, h * 0.20f, w * 0.50f, h * 0.16f)
+                cubicTo(w * 0.84f, h * 0.20f, w * 0.82f, h * 0.60f, w * 0.50f, h * 0.86f)
+                close()
+            }
+            drawPath(pick, color = tint, style = stroke)
+            val bolt = Path().apply {
+                moveTo(w * 0.53f, h * 0.30f)
+                lineTo(w * 0.38f, h * 0.52f)
+                lineTo(w * 0.50f, h * 0.52f)
+                lineTo(w * 0.46f, h * 0.70f)
+                lineTo(w * 0.62f, h * 0.46f)
+                lineTo(w * 0.50f, h * 0.46f)
+                close()
+            }
+            drawPath(bolt, color = tint)
+        }
+
+        CategoryIconKind.RNB_SOUL -> {
+            // Vinyl record
+            val c = Offset(w * 0.50f, h * 0.50f)
+            drawCircle(color = tint, radius = w * 0.38f, center = c, style = stroke)
+            drawCircle(color = tint.copy(alpha = 0.55f), radius = w * 0.24f, center = c, style = Stroke(width = sw * 0.6f))
+            drawCircle(color = tint, radius = w * 0.10f, center = c)
+        }
+
+        CategoryIconKind.GENERIC_MUSIC -> {
+            // Double eighth note
+            drawCircle(color = tint, radius = w * 0.10f, center = Offset(w * 0.30f, h * 0.72f))
+            drawCircle(color = tint, radius = w * 0.10f, center = Offset(w * 0.66f, h * 0.64f))
+            val notes = Path().apply {
+                moveTo(w * 0.38f, h * 0.70f)
+                lineTo(w * 0.38f, h * 0.26f)
+                lineTo(w * 0.74f, h * 0.18f)
+                lineTo(w * 0.74f, h * 0.62f)
+            }
+            drawPath(notes, color = tint, style = stroke)
+        }
+    }
+}
+
+private fun DrawScope.drawSparkle(center: Offset, r: Float, color: Color) {
+    val sparkle = Path().apply {
+        moveTo(center.x, center.y - r)
+        quadraticTo(center.x, center.y, center.x + r, center.y)
+        quadraticTo(center.x, center.y, center.x, center.y + r)
+        quadraticTo(center.x, center.y, center.x - r, center.y)
+        quadraticTo(center.x, center.y, center.x, center.y - r)
+        close()
+    }
+    drawPath(sparkle, color = color)
 }
 
 @Composable
@@ -1155,7 +1706,7 @@ private fun CategoryDetailView(
                                     BlendShelfCard(
                                         title = playlist.name,
                                         subtitle = playlist.description ?: "${playlist.trackCount} tracks",
-                                        coverUrl = null,
+                                        coverUrl = playlist.coverUrl,
                                         accentColor = category.accentColor,
                                         onClick = { onSearchPlaylist(playlist.name) },
                                     )

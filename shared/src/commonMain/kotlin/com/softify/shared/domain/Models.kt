@@ -47,6 +47,7 @@ data class Playlist(
     val id: String,
     val name: String,
     val description: String? = null,
+    @SerialName("cover_url") val coverUrl: String? = null,
     @SerialName("is_imported") val isImported: Boolean = false,
     @SerialName("source_url") val sourceUrl: String? = null,
     @SerialName("created_at_ms") val createdAtMs: Long = 0L,
