@@ -414,6 +414,7 @@ private fun SoftifyDestinationContent(
             onEightDRateChange = controller::setEightDRate,
             onToggleMono = controller::setMonoEnabled,
             onToggleDolbyAtmos = controller::setDolbyAtmosEnabled,
+            controller = controller,
             modifier = modifier,
         )
     }

@@ -7,6 +7,20 @@ import com.softify.shared.audio.CrossmixDirector
 import com.softify.shared.audio.CrossmixStyle
 import com.softify.shared.audio.OfflineCacheManager
 import com.softify.shared.audio.PlaybackStatus
+import com.softify.shared.audio.audiolab.AudioLabDspMapper
+import com.softify.shared.audio.audiolab.AudioLabState
+import com.softify.shared.audio.audiolab.AutoEqCorrection
+import com.softify.shared.audio.audiolab.EightDSettings
+import com.softify.shared.audio.audiolab.EqPreset
+import com.softify.shared.audio.audiolab.EqPresets
+import com.softify.shared.audio.audiolab.EqSettings
+import com.softify.shared.audio.audiolab.FxPreset
+import com.softify.shared.audio.audiolab.LoudnessSettings
+import com.softify.shared.audio.audiolab.PlaybackSettings
+import com.softify.shared.audio.audiolab.ReverbSettings
+import com.softify.shared.audio.audiolab.SpatialSettings
+import com.softify.shared.audio.audiolab.StageSettings
+import com.softify.shared.audio.audiolab.VolumeSettings
 import com.softify.shared.audio.createAudioPlayerEngine
 import com.softify.shared.audio.createOfflineCacheManager
 import com.softify.shared.db.SoftifyLibraryRepository
@@ -159,6 +173,7 @@ data class SoftifyUiState(
     val updateProgress: Float? = null,
     val artistAlbums: List<Track> = emptyList(),
     val selectedArtistName: String? = null,
+    val audioLab: AudioLabState = AudioLabState(),
 )
 
 private fun defaultCatalogTracks(): List<Track> = listOf(
@@ -1575,7 +1590,255 @@ class SoftifyAppController(
     fun setDolbyAtmosEnabled(enabled: Boolean) {
         repository?.setSetting("dolby_atmos_enabled", enabled.toString())
         syncAudioModes(dolbyAtmosEnabled = enabled)
-        _state.update { it.copy(dolbyAtmosEnabled = enabled) }
+        _state.update {
+            it.copy(
+                dolbyAtmosEnabled = enabled,
+                audioLab = it.audioLab.copy(spatial = it.audioLab.spatial.copy(surround = enabled)),
+            )
+        }
+    }
+
+    fun updateAudioLabEq(transform: (EqSettings) -> EqSettings) {
+        _state.update { s ->
+            val nextEq = transform(s.audioLab.eq)
+            val (gains, preamp) = AudioLabDspMapper.toEngine10Band(nextEq)
+            val gainsList = gains.toList()
+            syncRustEq(nextEq.enabled, gainsList)
+            audioEngine?.setEq10Band(nextEq.enabled, gains, preamp)
+            s.copy(
+                audioLab = s.audioLab.copy(eq = nextEq),
+                equalizer = s.equalizer.copy(
+                    enabled = nextEq.enabled,
+                    currentPreset = nextEq.presetId ?: "Custom",
+                    bandGains = gainsList,
+                ),
+            )
+        }
+    }
+
+    fun selectAudioLabEqPreset(preset: EqPreset) {
+        updateAudioLabEq { eq ->
+            eq.copy(
+                enabled = true,
+                nodes = preset.nodes,
+                preamp = preset.preamp,
+                presetId = preset.id,
+            )
+        }
+    }
+
+    fun saveAudioLabEqPreset(name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        _state.update { s ->
+            val id = "user_${clean.lowercase().replace(Regex("[^a-z0-9]+"), "_")}_${s.audioLab.userPresets.size}"
+            val preset = EqPreset(
+                id = id,
+                name = clean,
+                nodes = s.audioLab.eq.nodes,
+                preamp = s.audioLab.eq.preamp,
+            )
+            s.copy(
+                audioLab = s.audioLab.copy(
+                    userPresets = s.audioLab.userPresets + preset,
+                    eq = s.audioLab.eq.copy(presetId = id),
+                ),
+                statusMessage = "Saved EQ preset: $clean",
+            )
+        }
+    }
+
+    fun deleteAudioLabEqPreset(id: String) {
+        _state.update { s ->
+            s.copy(
+                audioLab = s.audioLab.copy(
+                    userPresets = s.audioLab.userPresets.filterNot { it.id == id },
+                    eq = if (s.audioLab.eq.presetId == id) s.audioLab.eq.copy(presetId = null) else s.audioLab.eq,
+                ),
+            )
+        }
+    }
+
+    fun applyAudioLabAutoEq(correction: AutoEqCorrection?) {
+        updateAudioLabEq { eq ->
+            eq.copy(
+                enabled = if (correction != null) true else eq.enabled,
+                correction = correction,
+                correctionEnabled = correction != null,
+            )
+        }
+    }
+
+    fun updateAudioLabReverb(transform: (ReverbSettings) -> ReverbSettings) {
+        _state.update { s ->
+            val next = transform(s.audioLab.reverb)
+            audioEngine?.setReverb(
+                enabled = next.enabled,
+                mix = next.mix.coerceIn(0f, 1f),
+                roomSize = next.roomSize.coerceIn(0f, 1f),
+                damping = next.damping.coerceIn(0f, 1f),
+                wet = next.wet.coerceIn(0f, 1f),
+                dry = next.dry.coerceIn(0f, 1f),
+                width = next.width.coerceIn(0f, 1f),
+                preDelayMs = next.preDelayMs.coerceIn(0f, 250f),
+            )
+            val handle = dspHandle
+            if (handle != 0L) {
+                runCatching {
+                    SoftifyRustBridge.dspSetReverb(
+                        handle = handle,
+                        enabled = next.enabled,
+                        mix = next.mix,
+                        roomSize = next.roomSize,
+                        damping = next.damping,
+                        wet = next.wet,
+                        dry = next.dry,
+                        width = next.width,
+                        preDelayMs = next.preDelayMs,
+                    )
+                }
+            }
+            s.copy(
+                audioLab = s.audioLab.copy(reverb = next),
+                reverb = ReverbState(
+                    enabled = next.enabled,
+                    presetName = next.presetId ?: "Custom",
+                    mix = next.mix * 100f,
+                    roomSize = next.roomSize * 100f,
+                    damping = next.damping * 100f,
+                    wet = next.wet * 100f,
+                    dry = next.dry * 100f,
+                    width = next.width * 100f,
+                    preDelayMs = next.preDelayMs,
+                ),
+            )
+        }
+    }
+
+    fun updateAudioLabEightD(transform: (EightDSettings) -> EightDSettings) {
+        _state.update { s ->
+            val next = transform(s.audioLab.eightD)
+            syncAudioModes(
+                eightDEnabled = next.enabled,
+                eightDRateHz = next.rotationSpeedHz,
+                monoEnabled = s.audioLab.spatial.mono,
+                dolbyAtmosEnabled = s.audioLab.spatial.surround,
+            )
+            s.copy(
+                audioLab = s.audioLab.copy(eightD = next),
+                eightDEnabled = next.enabled,
+                eightDRateHz = next.rotationSpeedHz,
+            )
+        }
+    }
+
+    fun updateAudioLabSpatial(transform: (SpatialSettings) -> SpatialSettings) {
+        _state.update { s ->
+            val next = transform(s.audioLab.spatial)
+            syncAudioModes(
+                eightDEnabled = s.audioLab.eightD.enabled,
+                eightDRateHz = s.audioLab.eightD.rotationSpeedHz,
+                monoEnabled = next.mono,
+                dolbyAtmosEnabled = next.surround || next.enabled,
+            )
+            s.copy(
+                audioLab = s.audioLab.copy(spatial = next),
+                monoEnabled = next.mono,
+                dolbyAtmosEnabled = next.surround,
+            )
+        }
+    }
+
+    fun updateAudioLabLoudness(transform: (LoudnessSettings) -> LoudnessSettings) {
+        _state.update { s ->
+            val next = transform(s.audioLab.loudness)
+            val multiplier = if (next.enabled) {
+                (1.0 + (next.boostDb / 18.0)).coerceIn(0.5, 1.35)
+            } else {
+                1.0
+            }
+            audioEngine?.setVolume((multiplier * s.audioLab.volume.limit).toFloat().coerceIn(0.05f, 1.0f))
+            s.copy(
+                audioLab = s.audioLab.copy(loudness = next),
+                computedGainMultiplier = multiplier,
+            )
+        }
+    }
+
+    fun updateAudioLabPlayback(transform: (PlaybackSettings) -> PlaybackSettings) {
+        _state.update { s ->
+            val next = transform(s.audioLab.playback)
+            audioEngine?.setPlaybackSpeed(next.speed.coerceIn(0.25f, 3.0f))
+            s.copy(audioLab = s.audioLab.copy(playback = next))
+        }
+    }
+
+    fun updateAudioLabVolume(transform: (VolumeSettings) -> VolumeSettings) {
+        _state.update { s ->
+            val next = transform(s.audioLab.volume)
+            val baseVol = if (s.audioLab.loudness.enabled) 1.0f else 0.95f
+            val effective = if (next.enabled) (baseVol * next.limit).coerceIn(0.05f, 1.0f) else baseVol
+            audioEngine?.setVolume(effective)
+            s.copy(audioLab = s.audioLab.copy(volume = next))
+        }
+    }
+
+    fun updateAudioLabStage(transform: (StageSettings) -> StageSettings) {
+        _state.update { s ->
+            val next = transform(s.audioLab.stage)
+            val nodesFlat = next.toNodesFlat()
+            audioEngine?.setSpatialStage(
+                enabled = next.enabled,
+                roomSize = next.roomSize.coerceIn(0f, 1f),
+                walls = next.walls.ordinal,
+                nodesFlat = nodesFlat,
+            )
+            val handle = dspHandle
+            if (handle != 0L) {
+                runCatching {
+                    SoftifyRustBridge.dspSetSpatialStage(
+                        handle = handle,
+                        enabled = next.enabled,
+                        roomSize = next.roomSize,
+                        walls = next.walls.ordinal,
+                        nodesFlat = nodesFlat,
+                    )
+                }
+            }
+            s.copy(
+                audioLab = s.audioLab.copy(stage = next),
+                spatial3D = Spatial3DState(
+                    enabled = next.enabled,
+                    roomPreset = next.presetId ?: "Custom",
+                    roomMaterial = next.walls.label,
+                    roomSize = next.roomSize,
+                    walls = next.walls.ordinal,
+                    nodesFlat = nodesFlat.toList(),
+                ),
+            )
+        }
+    }
+
+    fun applyAudioLabFxPreset(preset: FxPreset) {
+        updateAudioLabReverb { preset.reverb }
+        updateAudioLabSpatial { preset.spatial }
+        updateAudioLabEightD { preset.eightD }
+        updateAudioLabLoudness { preset.loudness }
+        updateAudioLabStage { preset.stage }
+        updateAudioLabPlayback { preset.playback }
+        _state.update { it.copy(statusMessage = "Applied FX preset: ${preset.name}") }
+    }
+
+    fun resetAudioLabAll() {
+        updateAudioLabEq { EqSettings(enabled = false) }
+        updateAudioLabReverb { ReverbSettings() }
+        updateAudioLabSpatial { SpatialSettings() }
+        updateAudioLabEightD { EightDSettings() }
+        updateAudioLabLoudness { LoudnessSettings() }
+        updateAudioLabPlayback { PlaybackSettings() }
+        updateAudioLabVolume { VolumeSettings() }
+        updateAudioLabStage { StageSettings() }
+        _state.update { it.copy(statusMessage = "Audio Lab reset to flat") }
     }
 
     fun setSpatial3DState(

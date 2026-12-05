@@ -56,7 +56,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.softify.app.theme.MdSpacing
+import com.softify.app.ui.screens.audiolab.AudioLabHost
 import com.softify.shared.audio.CrossmixStyle
+import com.softify.shared.state.SoftifyAppController
 import com.softify.shared.domain.AudioQualityPreset
 import com.softify.shared.domain.LoudnessProfile
 import com.softify.shared.network.AuthService
@@ -121,6 +123,7 @@ fun SettingsScreen(
     onEightDRateChange: (Float) -> Unit = {},
     onToggleMono: (Boolean) -> Unit = {},
     onToggleDolbyAtmos: (Boolean) -> Unit = {},
+    controller: SoftifyAppController? = null,
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var activeCategory by rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
@@ -135,28 +138,22 @@ fun SettingsScreen(
     // If inside a category sub-page, render its dedicated view with a back header
     val currentCategory = activeCategory
     if (currentCategory != null) {
+        if (currentCategory == SettingsCategory.AudioLab && controller != null) {
+            Box(modifier = modifier.fillMaxSize()) {
+                AudioLabHost(
+                    state = state,
+                    controller = controller,
+                    onBack = { activeCategory = null },
+                )
+            }
+            return
+        }
         Column(modifier = modifier.fillMaxSize()) {
             SettingsSubPageHeader(
                 title = currentCategory.title,
                 onBack = { activeCategory = null },
             )
-            if (currentCategory == SettingsCategory.AudioLab) {
-                EqualizerScreen(
-                    state = state,
-                    onToggleEnabled = onToggleEqEnabled,
-                    onSelectPreset = onSelectEqPreset,
-                    onBandGainChange = onBandGainChange,
-                    onSelectLoudnessProfile = onSelectLoudnessProfile,
-                    onSpatial3DChange = onSpatial3DChange,
-                    onReverbChange = onReverbChange,
-                    onApplyAutoEq = onApplyAutoEq,
-                    onToggleEightD = onToggleEightD,
-                    onEightDRateChange = onEightDRateChange,
-                    onToggleMono = onToggleMono,
-                    onToggleDolbyAtmos = onToggleDolbyAtmos,
-                    modifier = Modifier.weight(1f),
-                )
-            } else {
+            run {
                 val subScroll = rememberScrollState()
                 Column(
                     modifier = Modifier
