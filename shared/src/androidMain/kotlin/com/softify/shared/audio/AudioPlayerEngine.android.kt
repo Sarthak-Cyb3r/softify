@@ -488,29 +488,6 @@ class AndroidAudioPlayerEngine : AudioPlayerEngine {
         }
     }
 
-    fun setEq10Band(enabled: Boolean, gainsDb: DoubleArray, preampDb: Double = 0.0) {
-        AndroidSharedPlayerHolder.dspProcessor.setEq10Band(enabled, gainsDb, preampDb)
-    }
-
-    fun setReverb(
-        enabled: Boolean,
-        mix: Float,
-        roomSize: Float,
-        damping: Float,
-        wet: Float,
-        dry: Float,
-        width: Float,
-        preDelayMs: Float,
-    ) {
-        AndroidSharedPlayerHolder.dspProcessor.setReverb(
-            enabled, mix, roomSize, damping, wet, dry, width, preDelayMs,
-        )
-    }
-
-    fun setSpatialStage(enabled: Boolean, roomSize: Float, walls: Int, nodesFlat: FloatArray) {
-        AndroidSharedPlayerHolder.dspProcessor.setSpatialStage(enabled, roomSize, walls, nodesFlat)
-    }
-
     fun setLimiterEnabled(enabled: Boolean) {
         AndroidSharedPlayerHolder.dspProcessor.setLimiterEnabled(enabled)
     }
