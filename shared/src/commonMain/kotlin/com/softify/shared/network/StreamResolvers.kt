@@ -42,6 +42,7 @@ interface StreamResolver {
 class SaavnStreamResolver(
     private val core: SoftifyCoreService,
     private val client: HttpClient = createSoftifyHttpClient(),
+    private val trackMatcher: TrackMatcher = TrackMatcher(),
 ) : StreamResolver {
     private val cache = mutableMapOf<String, StreamInfo>()
 
@@ -148,26 +149,41 @@ class SaavnStreamResolver(
     }
 
     private suspend fun findBestMatchingPid(track: Track): String? {
-        val query = "${track.title} ${track.artist}".trim()
-        val raw = client.get("https://www.jiosaavn.com/api.php") {
-            parameter("__call", "search.getResults")
-            parameter("_format", "json")
-            parameter("_marker", "0")
-            parameter("n", "5")
-            parameter("q", query)
-            header("User-Agent", DESKTOP_UA)
-        }.bodyAsText()
-        val results = SoftifyJson.parseToJsonElement(raw).jsonObject["results"]?.jsonArray ?: return null
-        val normTitle = core.normalizeText(track.title)
-        for (item in results) {
-            val obj = item.jsonObject
-            val candidateTitle = core.normalizeText(obj["song"]?.jsonPrimitive?.contentOrNull.orEmpty())
-            val id = obj["id"]?.jsonPrimitive?.contentOrNull
-            if (id != null && (candidateTitle == normTitle || results.firstOrNull() == item)) {
-                return id
+        val primaryArtist = TrackMatcher.splitArtists(track.artist).firstOrNull().orEmpty()
+        val cleanTitle = TrackMatcher.normalizeTitle(track.title).ifBlank { track.title }
+        val queries = listOf(
+            "${track.title} $primaryArtist".trim(),
+            "$cleanTitle $primaryArtist".trim(),
+        ).distinct().filter { it.isNotBlank() }
+
+        val targetLower = track.title.lowercase()
+        val bannedVariants = listOf(
+            "instrumental",
+            "karaoke",
+            "ringtone",
+            "bgm",
+            "cover",
+            "lofi",
+            "lo-fi",
+            "slowed",
+            "8d",
+            "remix",
+            "unplugged",
+        ).filterNot { targetLower.contains(it) }
+
+        for (q in queries) {
+            val candidates = runCatching { searchTracks(q, limit = 15) }
+                .getOrDefault(emptyList())
+                .filter { cand ->
+                    val candLower = cand.title.lowercase()
+                    bannedVariants.none { candLower.contains(it) }
+                }
+            val best = trackMatcher.pickBest(track, candidates)
+            if (best != null) {
+                return best.sourceId.removePrefix("saavn_").trim()
             }
         }
-        return results.firstOrNull()?.jsonObject?.get("id")?.jsonPrimitive?.contentOrNull
+        return null
     }
 
     private fun decodeHtmlEntities(input: String): String =
