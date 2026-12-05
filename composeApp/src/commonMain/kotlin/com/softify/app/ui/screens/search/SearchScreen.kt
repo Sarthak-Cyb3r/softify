@@ -9,6 +9,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -47,6 +49,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1583,6 +1586,15 @@ private fun CategoryDetailView(
     }
     val remoteSections = genreDetail?.sections.orEmpty()
     val hasRemoteContent = remoteSections.any { it.tracks.isNotEmpty() || it.playlists.isNotEmpty() }
+    var detailFilter by rememberSaveable(category.id) { mutableStateOf("All") }
+    val filteredSections = remember(remoteSections, detailFilter) {
+        when (detailFilter) {
+            "Songs" -> remoteSections.filter { it.tracks.isNotEmpty() }.map { it.copy(playlists = emptyList()) }
+            "Playlists" -> remoteSections.filter { it.playlists.isNotEmpty() && it.title != "Song Radios" }.map { it.copy(tracks = emptyList()) }
+            "Radios" -> remoteSections.filter { it.title == "Song Radios" }
+            else -> remoteSections
+        }
+    }
     val heroTitle = genreDetail?.title?.takeIf { it.isNotBlank() } ?: category.title
     val heroDescription = genreDetail?.description?.takeIf { it.isNotBlank() } ?: category.description
     val surfaceBg = MaterialTheme.colorScheme.background
@@ -1678,12 +1690,29 @@ private fun CategoryDetailView(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Spacer(modifier = Modifier.height(MdSpacing.md))
+                    Spacer(modifier = Modifier.height(MdSpacing.sm))
+                    if (hasRemoteContent) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                        ) {
+                            listOf("All", "Playlists", "Radios", "Songs").forEach { chip ->
+                                FilterChip(
+                                    selected = detailFilter == chip,
+                                    onClick = { detailFilter = chip },
+                                    label = { Text(chip) },
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(MdSpacing.sm))
                 }
             }
 
             if (hasRemoteContent) {
-                remoteSections.forEachIndexed { secIdx, section ->
+                filteredSections.forEachIndexed { secIdx, section ->
                     if (!section.title.isNullOrBlank()) {
                         item(key = "remote_sec_hdr_$secIdx") {
                             Text(
@@ -1976,7 +2005,17 @@ private fun LiveSearchResultsView(
     onPlayTrack: (Track) -> Unit,
     onToggleLike: (String) -> Unit,
 ) {
-    val results = state.searchResults.map { it.track }
+    val allResults = state.searchResults.map { it.track }
+    var activeFilter by rememberSaveable { mutableStateOf("All") }
+    val queryLower = state.searchQuery.trim().lowercase()
+    val results = remember(allResults, activeFilter, queryLower) {
+        when (activeFilter) {
+            "Songs" -> allResults.filter { !it.sourceId.startsWith("pl_") }
+            "Artists" -> allResults.filter { it.artist.lowercase().contains(queryLower) }.ifEmpty { allResults }
+            "Albums" -> allResults.filter { !it.album.isNullOrBlank() && it.album!!.lowercase().contains(queryLower) }.ifEmpty { allResults }
+            else -> allResults
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -1985,15 +2024,18 @@ private fun LiveSearchResultsView(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MdSpacing.xs),
-            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
         ) {
-            AssistChip(
-                onClick = {},
-                label = {
-                    Text("Intent: ${state.searchIntent.name.lowercase().replaceFirstChar { it.uppercase() }}")
-                },
-            )
+            listOf("All", "Songs", "Artists", "Albums").forEach { chip ->
+                FilterChip(
+                    selected = activeFilter == chip,
+                    onClick = { activeFilter = chip },
+                    label = { Text(chip) },
+                )
+            }
             FilterChip(
                 selected = !state.showSearchVariants,
                 onClick = { onToggleShowVariants(!state.showSearchVariants) },
@@ -2001,11 +2043,11 @@ private fun LiveSearchResultsView(
                     Text(if (state.showSearchVariants) "All Versions" else "Originals Only")
                 },
             )
-            Spacer(modifier = Modifier.weight(1f))
             Text(
-                text = "${results.size} tracks",
+                text = "${results.size}",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp),
             )
         }
 

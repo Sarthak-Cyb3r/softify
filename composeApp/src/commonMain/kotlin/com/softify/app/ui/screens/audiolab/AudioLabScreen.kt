@@ -168,7 +168,7 @@ fun AudioLabScreen(
             }
             SmallHubCard(
                 title = "Transitions",
-                status = if (state.autoCrossfadeEnabled) state.crossmixStyle.name else "Off",
+                status = if (state.autoCrossfadeEnabled && state.crossmixMode != com.softify.shared.audio.CrossmixMode.OFF) state.crossmixStyle.displayName else "Off",
                 onClick = { onNavigate(AudioLabRoute.Transitions) },
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             ) {

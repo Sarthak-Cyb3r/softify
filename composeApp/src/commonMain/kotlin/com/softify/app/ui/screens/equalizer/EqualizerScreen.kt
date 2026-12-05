@@ -360,6 +360,20 @@ private fun EqGraphEditor(
                 }
             }
         }
+        Spacer(Modifier.height(6.dp))
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+        ) {
+            listOf("31", "125", "500", "2k", "8k", "16k").forEach { hz ->
+                Text(
+                    text = hz,
+                    color = LabColors.TextDim,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+        }
     }
 }
 

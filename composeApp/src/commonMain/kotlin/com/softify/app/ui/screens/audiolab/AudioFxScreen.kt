@@ -60,6 +60,26 @@ fun AudioFxScreen(
         title = LabTitle("Audio", "FX", firstSize = 36.sp, secondSize = 68.sp, firstDim = true),
         onBack = onBack,
         subtitle = if (active.isEmpty()) "All effects bypassed" else "${active.size} active · ${active.joinToString(" · ")}",
+        art = { _ ->
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val activeCount = active.size.coerceIn(0, 4)
+                val w = size.width * 0.44f
+                val h = size.height * 0.65f
+                val cx = size.width * 0.52f
+                val cy = size.height * 0.52f
+                for (i in 0..2) {
+                    val offset = (i - 1) * 14f
+                    val col = if (i < activeCount) Color.White else LabColors.Sketch.copy(alpha = 0.45f)
+                    drawRoundRect(
+                        color = col.copy(alpha = if (i == 2) 0.9f else 0.3f),
+                        topLeft = Offset(cx - w / 2f + offset, cy - h / 2f - offset * 0.4f),
+                        size = androidx.compose.ui.geometry.Size(w, h),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(14f, 14f),
+                        style = Stroke(2.5f),
+                    )
+                }
+            }
+        },
     ) {
         LabSectionLabel("Scene Presets")
         LabChips {
@@ -177,14 +197,19 @@ fun AudioFxScreen(
         // 8D Audio Card
         LabCard {
             val ed = lab.eightD
+            val monoOn = lab.spatial.mono
             LabToggleRow(
                 title = "8D Audio",
-                subtitle = if (ed.enabled) "Orbiting ${(ed.rotationSpeedHz * 100).roundToInt() / 100.0} Hz" else "Off",
-                checked = ed.enabled,
+                subtitle = when {
+                    monoOn -> "Disabled while Mono Audio is enabled"
+                    ed.enabled -> "Orbiting ${(ed.rotationSpeedHz * 100).roundToInt() / 100.0} Hz"
+                    else -> "Off"
+                },
+                checked = ed.enabled && !monoOn,
                 onCheckedChange = { on -> controller.updateAudioLabEightD { it.copy(enabled = on) } },
                 leadingDot = true,
             )
-            AnimatedVisibility(visible = ed.enabled) {
+            AnimatedVisibility(visible = ed.enabled && !monoOn) {
                 Column(modifier = Modifier.padding(top = 8.dp)) {
                     OrbitVisualizer(speedHz = ed.rotationSpeedHz)
                     Spacer(Modifier.height(8.dp))
@@ -281,7 +306,7 @@ fun AudioFxScreen(
         LabCard {
             LabToggleRow(
                 title = "Mono Audio",
-                subtitle = "Sum left & right channels evenly",
+                subtitle = "Sum left & right channels evenly (disables 8D Audio)",
                 checked = lab.spatial.mono,
                 onCheckedChange = { on -> controller.updateAudioLabSpatial { it.copy(mono = on) } },
                 leadingDot = true,

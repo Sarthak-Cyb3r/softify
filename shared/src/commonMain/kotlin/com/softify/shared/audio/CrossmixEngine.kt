@@ -12,6 +12,25 @@ import kotlin.math.pow
 import kotlin.math.roundToLong
 import kotlin.math.sin
 
+enum class CrossmixMode(val label: String) {
+    OFF("Off"),
+    AUTO_CROSSFADE("Auto"),
+    MANUAL_CROSSFADE("Manual"),
+    CROSSMIX("Crossmix"),
+}
+
+enum class CrossmixLength(val label: String, val seconds: Float) {
+    SHORT("Short", 4f),
+    MEDIUM("Medium", 8f),
+    LONG("Long", 12f),
+}
+
+enum class CrossmixTempoMatch(val label: String) {
+    OFF("Off"),
+    GENTLE("Gentle"),
+    FULL("Full"),
+}
+
 enum class CrossmixStyle(
     val displayName: String,
     val defaultBars: Int,

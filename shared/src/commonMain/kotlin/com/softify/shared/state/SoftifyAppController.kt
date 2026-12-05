@@ -4,7 +4,10 @@ import com.softify.shared.audio.AudioEngineState
 import com.softify.shared.audio.AudioPlayerEngine
 import com.softify.shared.audio.CacheState
 import com.softify.shared.audio.CrossmixDirector
+import com.softify.shared.audio.CrossmixLength
+import com.softify.shared.audio.CrossmixMode
 import com.softify.shared.audio.CrossmixStyle
+import com.softify.shared.audio.CrossmixTempoMatch
 import com.softify.shared.audio.OfflineCacheManager
 import com.softify.shared.audio.PlaybackStatus
 import com.softify.shared.audio.audiolab.AudioLabDspMapper
@@ -174,6 +177,13 @@ data class SoftifyUiState(
     val artistAlbums: List<Track> = emptyList(),
     val selectedArtistName: String? = null,
     val audioLab: AudioLabState = AudioLabState(),
+    val crossmixMode: CrossmixMode = CrossmixMode.CROSSMIX,
+    val crossfadeDurationSec: Float = 5f,
+    val crossmixLength: CrossmixLength = CrossmixLength.MEDIUM,
+    val crossmixTempoMatch: CrossmixTempoMatch = CrossmixTempoMatch.FULL,
+    val crossmixGapless: Boolean = true,
+    val crossmixAlwaysMix: Boolean = true,
+    val crossmixStunts: Boolean = true,
 )
 
 private fun defaultCatalogTracks(): List<Track> = listOf(
@@ -311,6 +321,9 @@ class SoftifyAppController(
     private var browseJob: Job? = null
     private var updateJob: Job? = null
     private var artistJob: Job? = null
+    private var crossmixFadeInJob: Job? = null
+    @Volatile
+    private var crossmixHandoverTrackId: String? = null
     private val genreDetailCache = mutableMapOf<String, GenreDetailResult>()
     private var lastObservedStatus: PlaybackStatus = PlaybackStatus.IDLE
     private var lastPlayedTrackId: String? = null
@@ -373,7 +386,10 @@ class SoftifyAppController(
                         )
                     }
                     if (eng.status == PlaybackStatus.ENDED && lastObservedStatus != PlaybackStatus.ENDED) {
+                        crossmixHandoverTrackId = null
                         handleTrackEnded()
+                    } else if (eng.isPlaying && eng.status == PlaybackStatus.READY && eng.durationMs > 12_000L) {
+                        handleCrossmixTick(eng.positionMs, eng.durationMs)
                     }
                     lastObservedStatus = eng.status
                 }
@@ -776,6 +792,11 @@ class SoftifyAppController(
 
     private fun resolveAndStartTrack(track: Track) {
         playJob?.cancel()
+        crossmixFadeInJob?.cancel()
+        val isCrossmixStart = crossmixHandoverTrackId == track.id
+        if (!isCrossmixStart) {
+            audioEngine?.stop()
+        }
         playJob = scope.launch {
             runCatching {
                 repository?.recordPlay(track)
@@ -856,8 +877,26 @@ class SoftifyAppController(
                 streamResolver.resolve(resolveTarget, _state.value.qualityPreset)
             }.onSuccess { stream ->
                 if (_state.value.queue.currentTrack?.id == track.id) {
-                    audioEngine?.setVolume(_state.value.computedGainMultiplier.toFloat().coerceIn(0.05f, 1.0f))
-                    audioEngine?.playUri(stream.url, stream.headers)
+                    val targetGain = _state.value.computedGainMultiplier.toFloat().coerceIn(0.05f, 1.0f)
+                    if (crossmixHandoverTrackId == track.id) {
+                        crossmixHandoverTrackId = null
+                        audioEngine?.crossfadeGain(0.15f)
+                        audioEngine?.playUri(stream.url, stream.headers)
+                        val fadeInMs = ((_state.value.crossfadeDurationSec.coerceIn(1f, 20f) * 500f).toLong()).coerceIn(600L, 6000L)
+                        crossmixFadeInJob = scope.launch {
+                            val steps = 16
+                            val stepMs = fadeInMs / steps
+                            for (i in 1..steps) {
+                                kotlinx.coroutines.delay(stepMs)
+                                val frac = i / steps.toFloat()
+                                val gain = (0.15f + (targetGain - 0.15f) * frac).coerceIn(0.05f, 1.0f)
+                                audioEngine?.crossfadeGain(gain)
+                            }
+                        }
+                    } else {
+                        audioEngine?.setVolume(targetGain)
+                        audioEngine?.playUri(stream.url, stream.headers)
+                    }
                     _state.update {
                         it.copy(
                             isResolvingStream = false,
@@ -1476,7 +1515,13 @@ class SoftifyAppController(
         val client = effectiveBrowseClient ?: return
         browseJob?.cancel()
         browseJob = scope.launch {
-            _state.update { it.copy(isLoadingGenreDetail = true) }
+            _state.update {
+                it.copy(
+                    activeGenreDetail = null,
+                    selectedGenreDetail = null,
+                    isLoadingGenreDetail = true,
+                )
+            }
             val rawDetail = runCatching {
                 withTimeoutOrNull(6_000L) { client.browse(browseId, params) }
             }.getOrNull()
@@ -1747,16 +1792,22 @@ class SoftifyAppController(
     fun updateAudioLabEightD(transform: (EightDSettings) -> EightDSettings) {
         _state.update { s ->
             val next = transform(s.audioLab.eightD)
+            val nextSpatial = if (next.enabled && s.audioLab.spatial.mono) {
+                s.audioLab.spatial.copy(mono = false)
+            } else {
+                s.audioLab.spatial
+            }
             syncAudioModes(
-                eightDEnabled = next.enabled,
+                eightDEnabled = next.enabled && !nextSpatial.mono,
                 eightDRateHz = next.rotationSpeedHz,
-                monoEnabled = s.audioLab.spatial.mono,
-                dolbyAtmosEnabled = s.audioLab.spatial.surround,
+                monoEnabled = nextSpatial.mono,
+                dolbyAtmosEnabled = nextSpatial.surround,
             )
             s.copy(
-                audioLab = s.audioLab.copy(eightD = next),
-                eightDEnabled = next.enabled,
+                audioLab = s.audioLab.copy(eightD = next, spatial = nextSpatial),
+                eightDEnabled = next.enabled && !nextSpatial.mono,
                 eightDRateHz = next.rotationSpeedHz,
+                monoEnabled = nextSpatial.mono,
             )
         }
     }
@@ -1764,14 +1815,20 @@ class SoftifyAppController(
     fun updateAudioLabSpatial(transform: (SpatialSettings) -> SpatialSettings) {
         _state.update { s ->
             val next = transform(s.audioLab.spatial)
+            val nextEightD = if (next.mono && s.audioLab.eightD.enabled) {
+                s.audioLab.eightD.copy(enabled = false)
+            } else {
+                s.audioLab.eightD
+            }
             syncAudioModes(
-                eightDEnabled = s.audioLab.eightD.enabled,
-                eightDRateHz = s.audioLab.eightD.rotationSpeedHz,
+                eightDEnabled = nextEightD.enabled && !next.mono,
+                eightDRateHz = nextEightD.rotationSpeedHz,
                 monoEnabled = next.mono,
                 dolbyAtmosEnabled = next.surround || next.enabled,
             )
             s.copy(
-                audioLab = s.audioLab.copy(spatial = next),
+                audioLab = s.audioLab.copy(spatial = next, eightD = nextEightD),
+                eightDEnabled = nextEightD.enabled && !next.mono,
                 monoEnabled = next.mono,
                 dolbyAtmosEnabled = next.surround,
             )
@@ -2178,6 +2235,71 @@ class SoftifyAppController(
     fun setCrossmixStyle(style: CrossmixStyle) {
         repository?.setSetting("crossmix_style", style.name)
         _state.update { it.copy(crossmixStyle = style) }
+    }
+
+    fun setCrossmixMode(mode: CrossmixMode) {
+        val enabled = mode != CrossmixMode.OFF
+        repository?.setSetting("auto_crossfade", enabled.toString())
+        _state.update {
+            it.copy(
+                crossmixMode = mode,
+                autoCrossfadeEnabled = enabled,
+                crossfadeDurationSec = if (mode == CrossmixMode.AUTO_CROSSFADE) 5f else it.crossfadeDurationSec,
+            )
+        }
+    }
+
+    fun setCrossfadeDurationSec(seconds: Float) {
+        _state.update { it.copy(crossfadeDurationSec = seconds.coerceIn(1f, 20f)) }
+    }
+
+    fun setCrossmixLength(length: CrossmixLength) {
+        _state.update { it.copy(crossmixLength = length) }
+    }
+
+    fun setCrossmixTempoMatch(tempoMatch: CrossmixTempoMatch) {
+        _state.update { it.copy(crossmixTempoMatch = tempoMatch) }
+    }
+
+    fun setCrossmixGapless(enabled: Boolean) {
+        _state.update { it.copy(crossmixGapless = enabled) }
+    }
+
+    fun setCrossmixAlwaysMix(enabled: Boolean) {
+        _state.update { it.copy(crossmixAlwaysMix = enabled) }
+    }
+
+    fun setCrossmixStunts(enabled: Boolean) {
+        _state.update { it.copy(crossmixStunts = enabled) }
+    }
+
+    private fun handleCrossmixTick(positionMs: Long, durationMs: Long) {
+        val s = _state.value
+        if (!s.autoCrossfadeEnabled || s.crossmixMode == CrossmixMode.OFF) return
+        val cur = s.queue.currentTrack ?: return
+        val nextIdx = s.queue.currentIndex + 1
+        val nextTrack = s.queue.tracks.getOrNull(nextIdx) ?: return
+        if (crossmixHandoverTrackId == nextTrack.id) return
+
+        val fadeMs = when (s.crossmixMode) {
+            CrossmixMode.OFF -> return
+            CrossmixMode.AUTO_CROSSFADE -> 5_000L
+            CrossmixMode.MANUAL_CROSSFADE -> (s.crossfadeDurationSec.coerceIn(1f, 20f) * 1000f).toLong()
+            CrossmixMode.CROSSMIX -> (s.crossmixLength.seconds * 1000f).toLong()
+        }
+        val remainingMs = durationMs - positionMs
+        if (remainingMs in 1L..fadeMs) {
+            val progress = 1f - (remainingMs.toFloat() / fadeMs.toFloat()).coerceIn(0f, 1f)
+            val targetGain = s.computedGainMultiplier.toFloat().coerceIn(0.05f, 1.0f)
+            val outGain = (targetGain * kotlin.math.cos(progress * kotlin.math.PI / 2.0).toFloat()).coerceIn(0.05f, 1.0f)
+            audioEngine?.crossfadeGain(outGain)
+            if (remainingMs <= 750L) {
+                crossmixHandoverTrackId = nextTrack.id
+                skipNext()
+            }
+        } else if (cur.id != crossmixHandoverTrackId) {
+            crossmixDirector.reset()
+        }
     }
 
     fun syncWithFleetServer(deviceId: String, platform: String, model: String) {
