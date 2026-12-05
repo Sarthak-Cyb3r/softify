@@ -2050,7 +2050,7 @@ private fun LiveSearchResultsView(
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
         ) {
-            listOf("All", "Songs", "Artists", "Albums").forEach { chip ->
+            listOf("All", "Songs", "Artists", "Albums", "Playlists").forEach { chip ->
                 FilterChip(
                     selected = activeFilter == chip,
                     onClick = { activeFilter = chip },
@@ -2077,6 +2077,23 @@ private fun LiveSearchResultsView(
         if (state.isSearchingOnline) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             Spacer(modifier = Modifier.height(MdSpacing.xs))
+        }
+
+        if (state.searchSuggestions.isNotEmpty()) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(bottom = 8.dp),
+            ) {
+                state.searchSuggestions.forEach { suggestion ->
+                    AssistChip(
+                        onClick = { onQueryChange(suggestion) },
+                        label = { Text("↗ $suggestion", maxLines = 1) },
+                    )
+                }
+            }
         }
 
         if (results.isEmpty() && !state.isSearchingOnline) {
@@ -2189,7 +2206,34 @@ private fun LiveSearchResultsView(
                         }
                     }
                 }
-                if (activeFilter != "Albums" && activeFilter != "Artists") {
+                if ((activeFilter == "All" || activeFilter == "Playlists") && state.searchPlaylists.isNotEmpty()) {
+                    item(key = "search_playlists_header") {
+                        Text(
+                            text = "Playlists",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(vertical = 8.dp),
+                        )
+                    }
+                    item(key = "search_playlists_row") {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                        ) {
+                            items(state.searchPlaylists, key = { "pl_${it.id}" }) { pl ->
+                                BlendShelfCard(
+                                    title = pl.name,
+                                    subtitle = pl.description ?: "Playlist",
+                                    coverUrl = pl.coverUrl,
+                                    accentColor = MaterialTheme.colorScheme.secondary,
+                                    onClick = { onOpenAlbum(pl) },
+                                )
+                            }
+                        }
+                    }
+                }
+                if (activeFilter != "Albums" && activeFilter != "Artists" && activeFilter != "Playlists") {
                     items(results, key = { it.id }) { track ->
                         val isCurrent = state.queue.currentTrack?.id == track.id
                         TrackResultRow(

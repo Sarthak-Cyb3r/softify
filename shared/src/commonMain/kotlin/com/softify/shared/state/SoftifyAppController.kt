@@ -124,7 +124,7 @@ data class SoftifyUiState(
     val repeatMode: RepeatMode = RepeatMode.OFF,
     val shuffleEnabled: Boolean = false,
     val showSearchVariants: Boolean = false,
-    val qualityPreset: AudioQualityPreset = AudioQualityPreset.STANDARD,
+    val qualityPreset: AudioQualityPreset = AudioQualityPreset.HIGH,
     val loudnessProfile: LoudnessProfile = LoudnessProfile.NORMAL,
     val computedGainMultiplier: Double = 1.0,
     val equalizer: EqualizerState = EqualizerState(),
@@ -136,10 +136,19 @@ data class SoftifyUiState(
     val searchIntent: SearchIntent = SearchIntent.SONG,
     val searchResults: List<SearchCandidate> = emptyList(),
     val searchAlbums: List<Playlist> = emptyList(),
+    val searchPlaylists: List<Playlist> = emptyList(),
     val searchArtists: List<ArtistSummary> = emptyList(),
+    val searchHistory: List<String> = emptyList(),
+    val searchSuggestions: List<String> = emptyList(),
     val activeArtistPage: ArtistPageData? = null,
     val isLoadingArtistPage: Boolean = false,
     val activeLyrics: SyncedLyrics? = null,
+    val lyricsOffsetMs: Long = 0L,
+    val activeLyricsProvider: String = "Auto",
+    val activeStreamCodecLabel: String? = null,
+    val activeStreamProvider: String? = null,
+    val sleepTimerRemainingSec: Long? = null,
+    val sleepTimerAfterTrack: Boolean = false,
     val darkThemeOverride: Boolean? = null,
     val dynamicColorEnabled: Boolean = false,
     val serverUrl: String = "http://localhost:3000",
@@ -327,6 +336,7 @@ class SoftifyAppController(
     private var browseJob: Job? = null
     private var updateJob: Job? = null
     private var artistJob: Job? = null
+    private var sleepTimerJob: Job? = null
     private var crossmixFadeInJob: Job? = null
     @Volatile
     private var crossmixHandoverTrackId: String? = null
@@ -780,6 +790,82 @@ class SoftifyAppController(
         }
     }
 
+    fun setLyricsOffsetMs(offsetMs: Long) {
+        _state.update { it.copy(lyricsOffsetMs = offsetMs.coerceIn(-3000L, 3000L)) }
+    }
+
+    fun startSleepTimer(minutes: Int) {
+        sleepTimerJob?.cancel()
+        if (minutes <= 0) {
+            _state.update { it.copy(sleepTimerRemainingSec = null, sleepTimerAfterTrack = false) }
+            return
+        }
+        val totalSec = minutes * 60L
+        _state.update {
+            it.copy(
+                sleepTimerRemainingSec = totalSec,
+                sleepTimerAfterTrack = false,
+                statusMessage = "Sleep timer set for $minutes min",
+            )
+        }
+        sleepTimerJob = scope.launch {
+            var remaining = totalSec
+            while (remaining > 0) {
+                delay(1000L)
+                remaining--
+                _state.update { it.copy(sleepTimerRemainingSec = remaining) }
+            }
+            audioEngine?.pause()
+            _state.update {
+                it.copy(
+                    isPlaying = false,
+                    sleepTimerRemainingSec = null,
+                    statusMessage = "Sleep timer ended",
+                )
+            }
+        }
+    }
+
+    fun setSleepTimerAfterTrack() {
+        sleepTimerJob?.cancel()
+        _state.update {
+            it.copy(
+                sleepTimerRemainingSec = null,
+                sleepTimerAfterTrack = true,
+                statusMessage = "Playback will pause after this track",
+            )
+        }
+    }
+
+    fun cancelSleepTimer() {
+        sleepTimerJob?.cancel()
+        _state.update { it.copy(sleepTimerRemainingSec = null, sleepTimerAfterTrack = false) }
+    }
+
+    fun startRadioFromTrack(track: Track) {
+        _state.update { it.copy(statusMessage = "Starting radio from ${track.title}...") }
+        playTrack(track)
+    }
+
+    fun recordSearchHistory(query: String) {
+        val clean = query.trim()
+        if (clean.length < 2) return
+        _state.update { s ->
+            val updated = (listOf(clean) + s.searchHistory.filterNot { it.equals(clean, ignoreCase = true) }).take(15)
+            s.copy(searchHistory = updated)
+        }
+    }
+
+    fun removeSearchHistoryItem(query: String) {
+        _state.update { s ->
+            s.copy(searchHistory = s.searchHistory.filterNot { it == query })
+        }
+    }
+
+    fun clearSearchHistory() {
+        _state.update { it.copy(searchHistory = emptyList()) }
+    }
+
     fun closeArtistPage() {
         _state.update { it.copy(activeArtistPage = null, isLoadingArtistPage = false) }
     }
@@ -945,9 +1031,18 @@ class SoftifyAppController(
                         audioEngine?.playUri(stream.url, stream.headers)
                     }
                     _state.update {
+                        val kbps = (stream.bitrate / 1000).coerceAtLeast(96)
+                        val codecTag = when {
+                            stream.codec.contains("opus", ignoreCase = true) -> "OPUS"
+                            stream.providerName.contains("saavn", ignoreCase = true) -> "${kbps}K AAC"
+                            else -> "${kbps}K"
+                        }
+                        val provTag = if (stream.providerName.contains("saavn", ignoreCase = true)) "JioSaavn" else "YT Music"
                         it.copy(
                             isResolvingStream = false,
-                            statusMessage = "Streaming via ${stream.providerName} (${stream.bitrate / 1000} kbps)",
+                            activeStreamCodecLabel = codecTag,
+                            activeStreamProvider = provTag,
+                            statusMessage = "Streaming via $provTag (${kbps} kbps)",
                         )
                     }
                 }
@@ -974,9 +1069,17 @@ class SoftifyAppController(
         }
         when (s.repeatMode) {
             RepeatMode.ONE -> s.queue.currentTrack?.let(::resolveAndStartTrack)
-            RepeatMode.ALL -> skipNext()
+            RepeatMode.ALL -> {
+                if (s.sleepTimerAfterTrack) {
+                    _state.update { it.copy(isPlaying = false, sleepTimerAfterTrack = false, statusMessage = "Sleep timer paused playback") }
+                } else {
+                    skipNext()
+                }
+            }
             RepeatMode.OFF -> {
-                if (s.queue.currentIndex + 1 < s.queue.tracks.size) {
+                if (s.sleepTimerAfterTrack) {
+                    _state.update { it.copy(isPlaying = false, sleepTimerAfterTrack = false, statusMessage = "Sleep timer paused playback") }
+                } else if (s.queue.currentIndex + 1 < s.queue.tracks.size) {
                     skipNext()
                 } else {
                     _state.update { it.copy(isPlaying = false) }
@@ -1171,14 +1274,24 @@ class SoftifyAppController(
                 runCatching { effectiveBrowseClient?.searchAlbums(trimmed, limit = 12).orEmpty() }
                     .getOrDefault(emptyList())
             }
+            val playlistsDeferred = async {
+                runCatching { effectiveBrowseClient?.searchPlaylists(trimmed, limit = 10).orEmpty() }
+                    .getOrDefault(emptyList())
+            }
             val artistsDeferred = async {
                 runCatching { effectiveBrowseClient?.searchArtists(trimmed, limit = 6).orEmpty() }
+                    .getOrDefault(emptyList())
+            }
+            val suggestionsDeferred = async {
+                runCatching { effectiveBrowseClient?.fetchSearchSuggestions(trimmed).orEmpty() }
                     .getOrDefault(emptyList())
             }
             val remoteTracks = runCatching { streamResolver.searchTracks(trimmed, limit = 25) }
                 .getOrDefault(emptyList())
             val albums = albumsDeferred.await()
+            val playlists = playlistsDeferred.await()
             val artists = artistsDeferred.await()
+            val suggestions = suggestionsDeferred.await()
             val merged = (remoteTracks + _state.value.libraryTracks)
                 .distinctBy(::normalizedTrackKey)
                 .map { SearchCandidate(track = it) }
@@ -1190,7 +1303,9 @@ class SoftifyAppController(
                     it.copy(
                         searchResults = promotedRemote,
                         searchAlbums = albums,
+                        searchPlaylists = playlists,
                         searchArtists = artists,
+                        searchSuggestions = suggestions,
                         topSearchResult = topRemote,
                         isSearchingOnline = false,
                     )

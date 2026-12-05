@@ -291,6 +291,7 @@ fun SoftifyApp(
                             showFullScreenPlayer = false
                             destination = SoftifyDestination.Settings
                         },
+                        controller = controller,
                     )
                 }
 

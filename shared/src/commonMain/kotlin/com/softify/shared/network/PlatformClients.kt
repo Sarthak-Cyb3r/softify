@@ -711,6 +711,86 @@ class InnerTubeBrowseClient(
         return out.distinctBy { it.id }.take(limit)
     }
 
+    suspend fun searchPlaylists(query: String, limit: Int = 10): List<Playlist> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val body = buildJsonObject {
+            putJsonObject("context") {
+                putJsonObject("client") {
+                    put("clientName", CLIENT_NAME)
+                    put("clientVersion", CLIENT_VERSION)
+                    put("hl", "en")
+                    put("gl", "IN")
+                }
+            }
+            put("query", trimmed)
+            put("params", "EgeKAQQoADgBagwQDhAKEAkQAxAEEAU%3D")
+        }
+        val raw = runCatching {
+            client.post("https://music.youtube.com/youtubei/v1/search?prettyPrint=false") {
+                contentType(ContentType.Application.Json)
+                header("User-Agent", DESKTOP_UA)
+                header("Origin", "https://music.youtube.com")
+                header("Referer", "https://music.youtube.com/")
+                setBody(body.toString())
+            }.bodyAsText()
+        }.getOrNull() ?: return emptyList()
+        val root = runCatching { SoftifyJson.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return emptyList()
+        val out = mutableListOf<Playlist>()
+        collectAlbumSearchItems(root, out, limit)
+        return out.distinctBy { it.id }.take(limit)
+    }
+
+    suspend fun fetchSearchSuggestions(query: String): List<String> {
+        val trimmed = query.trim()
+        if (trimmed.length < 2) return emptyList()
+        val body = buildJsonObject {
+            putJsonObject("context") {
+                putJsonObject("client") {
+                    put("clientName", CLIENT_NAME)
+                    put("clientVersion", CLIENT_VERSION)
+                    put("hl", "en")
+                    put("gl", "IN")
+                }
+            }
+            put("input", trimmed)
+        }
+        val raw = runCatching {
+            client.post("https://music.youtube.com/youtubei/v1/music/get_search_suggestions?prettyPrint=false") {
+                contentType(ContentType.Application.Json)
+                header("User-Agent", DESKTOP_UA)
+                header("Origin", "https://music.youtube.com")
+                header("Referer", "https://music.youtube.com/")
+                setBody(body.toString())
+            }.bodyAsText()
+        }.getOrNull() ?: return emptyList()
+        val root = runCatching { SoftifyJson.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return emptyList()
+        val out = mutableListOf<String>()
+        collectSuggestions(root, out)
+        return out.distinct().take(6)
+    }
+
+    private fun collectSuggestions(node: JsonElement, out: MutableList<String>) {
+        if (out.size >= 8) return
+        when (node) {
+            is JsonObject -> {
+                val sugg = node["searchSuggestionRenderer"]?.jsonObject
+                if (sugg != null) {
+                    val text = sugg["suggestion"]?.jsonObject?.get("runs")?.jsonArray
+                        ?.joinToString("") { it.jsonObject["text"]?.jsonPrimitive?.contentOrNull.orEmpty() }
+                        ?.trim()
+                    if (!text.isNullOrBlank()) out += text
+                    return
+                }
+                for (v in node.values) collectSuggestions(v, out)
+            }
+            is JsonArray -> {
+                for (el in node) collectSuggestions(el, out)
+            }
+            else -> Unit
+        }
+    }
+
     private fun collectAlbumSearchItems(node: JsonElement, out: MutableList<Playlist>, limit: Int) {
         if (out.size >= limit) return
         when (node) {

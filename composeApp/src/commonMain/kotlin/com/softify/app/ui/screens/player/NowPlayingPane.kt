@@ -69,6 +69,7 @@ import com.softify.app.theme.MdSpacing
 import com.softify.shared.domain.AudioQualityPreset
 import com.softify.shared.domain.LyricLine
 import com.softify.shared.domain.RepeatMode
+import com.softify.shared.state.SoftifyAppController
 import com.softify.shared.state.SoftifyUiState
 import kotlin.math.abs
 
@@ -167,10 +168,15 @@ fun FullScreenPlayerScreen(
     onToggleLike: (String) -> Unit,
     onPlayQueueIndex: (Int) -> Unit,
     onOpenSettings: () -> Unit,
+    controller: SoftifyAppController? = null,
     modifier: Modifier = Modifier,
 ) {
     val track = state.queue.currentTrack
     var showFullLyrics by remember { mutableStateOf(false) }
+    var showActionSheet by remember { mutableStateOf(false) }
+    var showSleepTimerSheet by remember { mutableStateOf(false) }
+    var showLyricsToolsSheet by remember { mutableStateOf(false) }
+    var showShareSheet by remember { mutableStateOf(false) }
 
     AnimatedContent(
         targetState = showFullLyrics && track != null,
@@ -257,18 +263,23 @@ fun FullScreenPlayerScreen(
                                 Spacer(modifier = Modifier.size(6.dp))
                                 Text("Lyrics", style = MaterialTheme.typography.labelLarge)
                             }
-                            val qualityLabel = state.qualityPreset.name.lowercase().replaceFirstChar { it.uppercase() }
-                            val dspLabel = if (state.autoCrossfadeEnabled) {
-                                "DSP • $qualityLabel • ${state.crossmixStyle.displayName}"
-                            } else {
-                                "DSP • $qualityLabel"
-                            }
+                            val codecBadge = state.activeStreamCodecLabel
+                                ?: if (state.qualityPreset == com.softify.shared.domain.AudioQualityPreset.LOW) "96K" else "320K AAC"
+                            val provBadge = state.activeStreamProvider ?: "JioSaavn"
                             AssistChip(
                                 onClick = onOpenSettings,
                                 label = {
-                                    Text(dspLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("$codecBadge · $provBadge", maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 },
                             )
+                            IconButton(onClick = { showActionSheet = true }) {
+                                Text(
+                                    text = "•••",
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                )
+                            }
                             IconButton(onClick = { onToggleLike(track.id) }) {
                                 FlaticonIcon(
                                     icon = SoftifyIcon.Heart,
@@ -358,6 +369,279 @@ fun FullScreenPlayerScreen(
                 }
             }
         }
+    }
+    if (showActionSheet && track != null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showActionSheet = false },
+            containerColor = Color(0xFF141416),
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    TrackArtwork(
+                        coverUrl = track.coverUrl,
+                        title = track.title,
+                        size = 44.dp,
+                        shape = RoundedCornerShape(10.dp),
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = track.title,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "by ${track.artist}",
+                            color = Color(0xFF98989F),
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        FilledTonalButton(
+                            onClick = {
+                                showActionSheet = false
+                                controller?.startRadioFromTrack(track)
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) { Text("Start radio", maxLines = 1) }
+                        FilledTonalButton(
+                            onClick = {
+                                showActionSheet = false
+                                controller?.downloadTrack(track)
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) { Text("Download", maxLines = 1) }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        FilledTonalButton(
+                            onClick = {
+                                showActionSheet = false
+                                showLyricsToolsSheet = true
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) { Text("Lyrics tools", maxLines = 1) }
+                        FilledTonalButton(
+                            onClick = {
+                                showActionSheet = false
+                                showShareSheet = true
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) { Text("Share card", maxLines = 1) }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        FilledTonalButton(
+                            onClick = {
+                                showActionSheet = false
+                                showSleepTimerSheet = true
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            val tLabel = when {
+                                state.sleepTimerAfterTrack -> "Timer: End"
+                                state.sleepTimerRemainingSec != null -> "Timer: ${(state.sleepTimerRemainingSec!! / 60) + 1}m"
+                                else -> "Sleep timer"
+                            }
+                            Text(tLabel, maxLines = 1)
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                showActionSheet = false
+                                onOpenSettings()
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) { Text("Audio Lab", maxLines = 1) }
+                    }
+                    FilledTonalButton(
+                        onClick = {
+                            onToggleLike(track.id)
+                            showActionSheet = false
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(if (track.isLiked) "Remove from liked" else "Add to liked")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showActionSheet = false }) { Text("Close") }
+            },
+        )
+    }
+
+    if (showSleepTimerSheet) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showSleepTimerSheet = false },
+            containerColor = Color(0xFF141416),
+            title = { Text("Sleep timer", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(15, 30, 45, 60).forEach { mins ->
+                        FilledTonalButton(
+                            onClick = {
+                                controller?.startSleepTimer(mins)
+                                showSleepTimerSheet = false
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("$mins minutes") }
+                    }
+                    FilledTonalButton(
+                        onClick = {
+                            controller?.setSleepTimerAfterTrack()
+                            showSleepTimerSheet = false
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("End of current track") }
+                    if (state.sleepTimerRemainingSec != null || state.sleepTimerAfterTrack) {
+                        TextButton(
+                            onClick = {
+                                controller?.cancelSleepTimer()
+                                showSleepTimerSheet = false
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Turn off timer", color = Color(0xFFFF6B6B)) }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSleepTimerSheet = false }) { Text("Close") }
+            },
+        )
+    }
+
+    if (showLyricsToolsSheet) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showLyricsToolsSheet = false },
+            containerColor = Color(0xFF141416),
+            title = { Text("Lyrics offset & providers", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Offset: ${state.lyricsOffsetMs} ms",
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Slider(
+                        value = state.lyricsOffsetMs.toFloat(),
+                        onValueChange = { controller?.setLyricsOffsetMs(it.toLong()) },
+                        valueRange = -2000f..2000f,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        FilledTonalButton(
+                            onClick = { controller?.setLyricsOffsetMs(state.lyricsOffsetMs - 250L) },
+                            modifier = Modifier.weight(1f),
+                        ) { Text("-250ms") }
+                        FilledTonalButton(
+                            onClick = { controller?.setLyricsOffsetMs(0L) },
+                            modifier = Modifier.weight(1f),
+                        ) { Text("Reset") }
+                        FilledTonalButton(
+                            onClick = { controller?.setLyricsOffsetMs(state.lyricsOffsetMs + 250L) },
+                            modifier = Modifier.weight(1f),
+                        ) { Text("+250ms") }
+                    }
+                    Text(
+                        text = "Active providers: LrcLib · YouTube Music · NetEase",
+                        color = Color(0xFF98989F),
+                        fontSize = 12.sp,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showLyricsToolsSheet = false }) { Text("Done") }
+            },
+        )
+    }
+
+    if (showShareSheet && track != null) {
+        val clipboard = LocalClipboardManager.current
+        var cardBg by remember { mutableStateOf(Color(0xFF1B4B91)) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showShareSheet = false },
+            containerColor = Color(0xFF141416),
+            title = { Text("Share music card", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Surface(
+                        color = cardBg,
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(18.dp),
+                        ) {
+                            TrackArtwork(
+                                coverUrl = track.coverUrl,
+                                title = track.title,
+                                size = 120.dp,
+                                shape = RoundedCornerShape(12.dp),
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = track.title,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp,
+                                textAlign = TextAlign.Center,
+                            )
+                            Text(
+                                text = track.artist,
+                                color = Color.White.copy(alpha = 0.8f),
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.Center,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "▶ Softify · ${state.activeStreamCodecLabel ?: "320K AAC"}",
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 11.sp,
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            Color(0xFF1B4B91),
+                            Color(0xFF6A1B4D),
+                            Color(0xFF1B5E3A),
+                            Color(0xFF232327),
+                        ).forEach { c ->
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .background(c, CircleShape)
+                                    .clickable { cardBg = c },
+                            )
+                        }
+                    }
+                    FilledTonalButton(
+                        onClick = {
+                            val ytId = track.sourceId.removePrefix("yt_")
+                            val link = if (track.sourceId.startsWith("yt_")) {
+                                "https://music.youtube.com/watch?v=$ytId"
+                            } else {
+                                "${track.title} - ${track.artist}"
+                            }
+                            clipboard.setText(AnnotatedString(link))
+                            showShareSheet = false
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Copy link & close") }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showShareSheet = false }) { Text("Close") }
+            },
+        )
     }
 }
 
