@@ -59,6 +59,24 @@ class DesktopAudioPlayerEngine : AudioPlayerEngine {
     @Volatile
     private var reverbPreDelayMs: Float = 12.0f
 
+    @Volatile
+    private var spatialStageEnabled: Boolean = false
+
+    @Volatile
+    private var spatialRoomSize: Float = 0.55f
+
+    @Volatile
+    private var eightDEnabled: Boolean = false
+
+    @Volatile
+    private var eightDRateHz: Float = 0.15f
+
+    @Volatile
+    private var monoEnabled: Boolean = false
+
+    @Volatile
+    private var atmosEnabled: Boolean = false
+
     private var pollJob: Job? = null
 
     private val shutdownHook = Thread {
@@ -238,10 +256,38 @@ class DesktopAudioPlayerEngine : AudioPlayerEngine {
         pushLiveAudioFilters()
     }
 
+    override fun setSpatialStage(
+        enabled: Boolean,
+        roomSize: Float,
+        walls: Int,
+        nodesFlat: FloatArray,
+    ) {
+        spatialStageEnabled = enabled
+        spatialRoomSize = roomSize.coerceIn(0f, 1f)
+        pushLiveAudioFilters()
+    }
+
+    override fun setAudioModes(
+        eightDEnabled: Boolean,
+        eightDRateHz: Float,
+        monoEnabled: Boolean,
+        atmosEnabled: Boolean,
+    ) {
+        this.eightDEnabled = eightDEnabled
+        this.eightDRateHz = eightDRateHz.coerceIn(0.05f, 2.0f)
+        this.monoEnabled = monoEnabled
+        this.atmosEnabled = atmosEnabled
+        pushLiveAudioFilters()
+    }
+
     private fun pushLiveAudioFilters() {
         val af = buildAudioFilterString()
         scope.launch {
-            sendMpvCommand("""{"command":["set_property","af","$af"]}""")
+            if (af.isEmpty()) {
+                sendMpvCommand("""{"command":["af","clr",""]}""")
+            } else {
+                sendMpvCommand("""{"command":["af","set","$af"]}""")
+            }
         }
     }
 
@@ -257,6 +303,17 @@ class DesktopAudioPlayerEngine : AudioPlayerEngine {
                 }
                 if (kotlin.math.abs(eqPreampDb) >= 0.05) {
                     add("volume=${eqPreampDb}dB")
+                }
+            }
+            if (monoEnabled) {
+                add("pan=mono|c0=0.5*c0+0.5*c1")
+            } else {
+                if (atmosEnabled || spatialStageEnabled) {
+                    val width = if (spatialStageEnabled) 1.25f + spatialRoomSize * 0.65f else 1.45f
+                    add("extrastereo=m=$width")
+                }
+                if (eightDEnabled) {
+                    add("apulsator=mode=sine:hz=$eightDRateHz:width=0.9:amount=0.85")
                 }
             }
             if (reverbEnabled) {

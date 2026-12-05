@@ -311,6 +311,7 @@ class SoftifyAppController(
     private var browseJob: Job? = null
     private var updateJob: Job? = null
     private var artistJob: Job? = null
+    private val genreDetailCache = mutableMapOf<String, GenreDetailResult>()
     private var lastObservedStatus: PlaybackStatus = PlaybackStatus.IDLE
     private var lastPlayedTrackId: String? = null
 
@@ -1441,11 +1442,14 @@ class SoftifyAppController(
     }
 
     fun loadMoodsAndGenres() {
+        if (_state.value.moodGenreSections.isNotEmpty()) return
         val client = effectiveBrowseClient ?: return
         browseJob?.cancel()
         browseJob = scope.launch {
             _state.update { it.copy(isLoadingMoodsAndGenres = true) }
-            val sections = runCatching { client.fetchMoodsAndGenres() }.getOrDefault(emptyList())
+            val sections = runCatching {
+                withTimeoutOrNull(6_000L) { client.fetchMoodsAndGenres() }.orEmpty()
+            }.getOrDefault(emptyList())
             _state.update {
                 it.copy(
                     moodGenreSections = sections,
@@ -1457,54 +1461,79 @@ class SoftifyAppController(
     }
 
     fun loadGenreDetail(browseId: String, params: String? = null) {
+        val cacheKey = "$browseId:${params.orEmpty()}"
+        val cached = genreDetailCache[cacheKey]
+        if (cached != null) {
+            _state.update {
+                it.copy(
+                    activeGenreDetail = cached,
+                    selectedGenreDetail = cached,
+                    isLoadingGenreDetail = false,
+                )
+            }
+            return
+        }
         val client = effectiveBrowseClient ?: return
         browseJob?.cancel()
         browseJob = scope.launch {
             _state.update { it.copy(isLoadingGenreDetail = true) }
-            val rawDetail = runCatching { client.browse(browseId, params) }.getOrNull()
-            val detail = if (rawDetail != null) {
-                val hasTracks = rawDetail.sections.any { it.tracks.isNotEmpty() }
-                val resolver = streamResolver
-                val fetchedTracks = if (!hasTracks && resolver != null && enableRemoteCalls) {
-                    runCatching {
-                        resolver.searchTracks("${rawDetail.title ?: browseId} songs", limit = 16)
-                    }.getOrDefault(emptyList())
-                } else {
-                    emptyList()
-                }
-                val radioSourceTracks = (rawDetail.sections.flatMap { it.tracks } + fetchedTracks)
-                    .distinctBy { normalizedTrackKey(it) }
-                    .take(8)
-                val radioPlaylists = radioSourceTracks.map { t ->
-                    val vid = t.sourceId.removePrefix("yt_")
-                    Playlist(
-                        id = "RDAMVM$vid",
-                        name = "${t.title} Radio",
-                        description = "${t.artist} • Song Radio",
-                        coverUrl = t.coverUrl,
-                        sourceUrl = "https://music.youtube.com/playlist?list=RDAMVM$vid",
-                    )
-                }
-                val extraSections = buildList {
-                    if (fetchedTracks.isNotEmpty()) {
-                        add(GenreDetailSection(title = "Songs", tracks = fetchedTracks))
-                    }
-                    if (radioPlaylists.isNotEmpty()) {
-                        add(GenreDetailSection(title = "Song Radios", playlists = radioPlaylists))
-                    }
-                }
-                if (extraSections.isNotEmpty()) {
-                    rawDetail.copy(sections = rawDetail.sections + extraSections)
-                } else {
-                    rawDetail
-                }
-            } else {
-                null
+            val rawDetail = runCatching {
+                withTimeoutOrNull(6_000L) { client.browse(browseId, params) }
+            }.getOrNull()
+            if (rawDetail == null) {
+                _state.update { it.copy(isLoadingGenreDetail = false) }
+                return@launch
             }
+            // Show playlists/sections immediately without blocking on secondary song search
             _state.update {
                 it.copy(
-                    activeGenreDetail = detail,
-                    selectedGenreDetail = detail,
+                    activeGenreDetail = rawDetail,
+                    selectedGenreDetail = rawDetail,
+                    isLoadingGenreDetail = false,
+                )
+            }
+            val hasTracks = rawDetail.sections.any { it.tracks.isNotEmpty() }
+            val resolver = streamResolver
+            val fetchedTracks = if (!hasTracks && resolver != null && enableRemoteCalls) {
+                runCatching {
+                    withTimeoutOrNull(4_000L) {
+                        resolver.searchTracks("${rawDetail.title ?: browseId} songs", limit = 16)
+                    }.orEmpty()
+                }.getOrDefault(emptyList())
+            } else {
+                emptyList()
+            }
+            val radioSourceTracks = (rawDetail.sections.flatMap { it.tracks } + fetchedTracks)
+                .distinctBy { normalizedTrackKey(it) }
+                .take(8)
+            val radioPlaylists = radioSourceTracks.map { t ->
+                val vid = t.sourceId.removePrefix("yt_")
+                Playlist(
+                    id = "RDAMVM$vid",
+                    name = "${t.title} Radio",
+                    description = "${t.artist} • Song Radio",
+                    coverUrl = t.coverUrl,
+                    sourceUrl = "https://music.youtube.com/playlist?list=RDAMVM$vid",
+                )
+            }
+            val extraSections = buildList {
+                if (fetchedTracks.isNotEmpty()) {
+                    add(GenreDetailSection(title = "Songs", tracks = fetchedTracks))
+                }
+                if (radioPlaylists.isNotEmpty()) {
+                    add(GenreDetailSection(title = "Song Radios", playlists = radioPlaylists))
+                }
+            }
+            val finalDetail = if (extraSections.isNotEmpty()) {
+                rawDetail.copy(sections = rawDetail.sections + extraSections)
+            } else {
+                rawDetail
+            }
+            genreDetailCache[cacheKey] = finalDetail
+            _state.update {
+                it.copy(
+                    activeGenreDetail = finalDetail,
+                    selectedGenreDetail = finalDetail,
                     isLoadingGenreDetail = false,
                 )
             }
