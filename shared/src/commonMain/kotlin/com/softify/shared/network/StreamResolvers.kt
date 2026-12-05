@@ -55,7 +55,10 @@ class SaavnStreamResolver(
             parameter("__call", "search.getResults")
             parameter("_format", "json")
             parameter("_marker", "0")
+            parameter("api_version", "4")
+            parameter("ctx", "web6dot0")
             parameter("n", fetchCount.toString())
+            parameter("p", "1")
             parameter("q", trimmed)
             header("User-Agent", DESKTOP_UA)
         }.bodyAsText()
@@ -68,17 +71,34 @@ class SaavnStreamResolver(
             val obj = elem as? JsonObject ?: return@mapNotNull null
             val id = obj["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
                 ?: return@mapNotNull null
-            val title = decodeHtmlEntities(obj["song"]?.jsonPrimitive?.contentOrNull.orEmpty())
-                .ifBlank { return@mapNotNull null }
+            val rawTitle = obj["title"]?.jsonPrimitive?.contentOrNull
+                ?: obj["song"]?.jsonPrimitive?.contentOrNull
+                ?: ""
+            val title = decodeHtmlEntities(rawTitle).ifBlank { return@mapNotNull null }
             val moreInfo = obj["more_info"] as? JsonObject
-            val primaryArtists = obj["primary_artists"]?.jsonPrimitive?.contentOrNull
-                ?: moreInfo?.get("singers")?.jsonPrimitive?.contentOrNull
-                ?: obj["singers"]?.jsonPrimitive?.contentOrNull
+            val artistMap = moreInfo?.get("artistMap") as? JsonObject
+            val mappedArtists = (artistMap?.get("primary_artists") as? JsonArray)
+                ?.mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.contentOrNull?.trim() }
+                ?.filter { it.isNotBlank() }
+                ?.takeIf { it.isNotEmpty() }
+                ?.joinToString(", ")
+                ?: (artistMap?.get("artists") as? JsonArray)
+                    ?.mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.contentOrNull?.trim() }
+                    ?.filter { it.isNotBlank() }
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.joinToString(", ")
+            val primaryArtists = mappedArtists
+                ?: obj["primary_artists"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                ?: moreInfo?.get("singers")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                ?: obj["singers"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
                 ?: "Unknown Artist"
-            val album = obj["album"]?.jsonPrimitive?.contentOrNull
+            val album = (moreInfo?.get("album")?.jsonPrimitive?.contentOrNull
+                ?: obj["album"]?.jsonPrimitive?.contentOrNull)
                 ?.let(::decodeHtmlEntities)
                 ?.takeIf { it.isNotBlank() }
-            val durationSec = obj["duration"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 0L
+            val durationSec = (moreInfo?.get("duration")?.jsonPrimitive?.contentOrNull
+                ?: obj["duration"]?.jsonPrimitive?.contentOrNull)
+                ?.toLongOrNull() ?: 0L
             val imageUrl = obj["image"]?.jsonPrimitive?.contentOrNull
                 ?.replace("150x150", "500x500")
                 ?.replace("http://", "https://")
@@ -169,16 +189,42 @@ class SaavnStreamResolver(
             "8d",
             "remix",
             "unplugged",
+            "jhankar",
+            "reverb",
+            "orchestral",
+            "acoustic",
         ).filterNot { targetLower.contains(it) }
+
+        val targetArtists = TrackMatcher.splitArtists(track.artist)
+            .map { TrackMatcher.normalizeText(it) }
+            .filter { it.isNotBlank() && it != "unknown artist" }
 
         for (q in queries) {
             val candidates = runCatching { searchTracks(q, limit = 15) }
                 .getOrDefault(emptyList())
                 .filter { cand ->
-                    val candLower = cand.title.lowercase()
-                    bannedVariants.none { candLower.contains(it) }
+                    val candText = "${cand.title} ${cand.album.orEmpty()}".lowercase()
+                    if (bannedVariants.any { candText.contains(it) }) return@filter false
+                    if (track.durationMs > 0L && cand.durationMs > 0L) {
+                        val diff = kotlin.math.abs(track.durationMs - cand.durationMs)
+                        if (diff > 15_000L) return@filter false
+                    }
+                    if (targetArtists.isNotEmpty()) {
+                        val candArtists = TrackMatcher.splitArtists(cand.artist)
+                            .map { TrackMatcher.normalizeText(it) }
+                            .filter { it.isNotBlank() && it != "unknown artist" }
+                        if (candArtists.isEmpty()) return@filter false
+                        val artistMatches = targetArtists.any { ta ->
+                            candArtists.any { ca ->
+                                ca == ta || ca.contains(ta) || ta.contains(ca) ||
+                                    TrackMatcher.similarity(ta, ca) >= 0.72
+                            }
+                        }
+                        if (!artistMatches) return@filter false
+                    }
+                    true
                 }
-            val best = trackMatcher.pickBest(track, candidates)
+            val best = trackMatcher.pickBest(track, candidates, minAccept = 0.72)
             if (best != null) {
                 return best.sourceId.removePrefix("saavn_").trim()
             }
