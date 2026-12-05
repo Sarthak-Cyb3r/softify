@@ -1,5 +1,7 @@
 package com.softify.shared.network
 
+import com.softify.shared.domain.ArtistPageData
+import com.softify.shared.domain.ArtistSummary
 import com.softify.shared.domain.DeviceSyncResult
 import com.softify.shared.domain.GenreDescriptions
 import com.softify.shared.domain.GenreDetailResult
@@ -521,6 +523,162 @@ class InnerTubeBrowseClient(
             }.awaitAll().flatten()
         }
         return (directTracks + albumTracks).distinctBy { it.id }
+    }
+
+    suspend fun searchArtists(query: String, limit: Int = 6): List<ArtistSummary> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val body = buildJsonObject {
+            putJsonObject("context") {
+                putJsonObject("client") {
+                    put("clientName", CLIENT_NAME)
+                    put("clientVersion", CLIENT_VERSION)
+                    put("hl", "en")
+                    put("gl", "IN")
+                }
+            }
+            put("query", trimmed)
+            put("params", "EgWKAQIgAWoKEAkQChADEAUQBA%3D%3D")
+        }
+        val raw = runCatching {
+            client.post("https://music.youtube.com/youtubei/v1/search?prettyPrint=false") {
+                contentType(ContentType.Application.Json)
+                header("User-Agent", DESKTOP_UA)
+                header("Origin", "https://music.youtube.com")
+                header("Referer", "https://music.youtube.com/")
+                setBody(body.toString())
+            }.bodyAsText()
+        }.getOrNull() ?: return emptyList()
+        val root = runCatching { SoftifyJson.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return emptyList()
+        val out = mutableListOf<ArtistSummary>()
+        collectArtistSearchItems(root, out, limit)
+        return out.distinctBy { it.browseId }.take(limit)
+    }
+
+    private fun collectArtistSearchItems(node: JsonElement, out: MutableList<ArtistSummary>, limit: Int) {
+        if (out.size >= limit) return
+        when (node) {
+            is JsonObject -> {
+                val renderer = node["musicResponsiveListItemRenderer"]?.jsonObject
+                if (renderer != null) {
+                    val browseId = renderer["navigationEndpoint"]?.jsonObject
+                        ?.get("browseEndpoint")?.jsonObject
+                        ?.get("browseId")?.jsonPrimitive?.contentOrNull
+                    val cols = renderer["flexColumns"]?.jsonArray.orEmpty()
+                    val name = cols.getOrNull(0)?.jsonObject
+                        ?.get("musicResponsiveListItemFlexColumnRenderer")?.jsonObject
+                        ?.get("text")?.jsonObject
+                        ?.get("runs")?.jsonArray
+                        ?.firstOrNull()?.jsonObject
+                        ?.get("text")?.jsonPrimitive?.contentOrNull
+                    val subtitle = cols.getOrNull(1)?.jsonObject
+                        ?.get("musicResponsiveListItemFlexColumnRenderer")?.jsonObject
+                        ?.get("text")?.jsonObject
+                        ?.get("runs")?.jsonArray
+                        ?.mapNotNull { it.jsonObject["text"]?.jsonPrimitive?.contentOrNull }
+                        ?.joinToString("")
+                        ?.trim()
+                    val avatar = renderer["thumbnail"]?.jsonObject
+                        ?.get("musicThumbnailRenderer")?.jsonObject
+                        ?.get("thumbnail")?.jsonObject
+                        ?.get("thumbnails")?.jsonArray
+                        ?.lastOrNull()?.jsonObject
+                        ?.get("url")?.jsonPrimitive?.contentOrNull
+                    if (!browseId.isNullOrBlank() && !name.isNullOrBlank()) {
+                        out += ArtistSummary(
+                            browseId = browseId,
+                            name = name,
+                            subtitle = subtitle,
+                            avatarUrl = avatar,
+                        )
+                    }
+                    return
+                }
+                for (v in node.values) {
+                    collectArtistSearchItems(v, out, limit)
+                    if (out.size >= limit) return
+                }
+            }
+            is JsonArray -> {
+                for (el in node) {
+                    collectArtistSearchItems(el, out, limit)
+                    if (out.size >= limit) return
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    suspend fun fetchArtistPage(browseId: String, fallbackName: String): ArtistPageData? {
+        val root = postBrowse(browseId, params = null) ?: return null
+        val detail = parseBrowseResult(root)
+        val header = root["header"]?.jsonObject?.get("musicImmersiveHeaderRenderer")?.jsonObject
+            ?: root["header"]?.jsonObject?.get("musicVisualHeaderRenderer")?.jsonObject
+        val name = header?.get("title")?.jsonObject?.get("runs")?.jsonArray
+            ?.firstOrNull()?.jsonObject?.get("text")?.jsonPrimitive?.contentOrNull
+            ?: detail.title
+            ?: fallbackName
+        val subs = header?.get("subscriptionButton")?.jsonObject
+            ?.get("subscribeButtonRenderer")?.jsonObject
+            ?.get("subscriberCountText")?.jsonObject
+            ?.get("runs")?.jsonArray
+            ?.joinToString("") { it.jsonObject["text"]?.jsonPrimitive?.contentOrNull.orEmpty() }
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+        val monthly = header?.get("monthlyListenerCount")?.jsonObject
+            ?.get("runs")?.jsonArray
+            ?.joinToString("") { it.jsonObject["text"]?.jsonPrimitive?.contentOrNull.orEmpty() }
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+        val subtitle = listOfNotNull(subs?.let { "$it subscribers" }, monthly).joinToString(" • ").ifBlank { null }
+        val avatar = header?.get("thumbnail")?.jsonObject
+            ?.get("musicThumbnailRenderer")?.jsonObject
+            ?.get("thumbnail")?.jsonObject
+            ?.get("thumbnails")?.jsonArray
+            ?.lastOrNull()?.jsonObject
+            ?.get("url")?.jsonPrimitive?.contentOrNull
+        val desc = header?.get("description")?.jsonObject?.get("runs")?.jsonArray
+            ?.joinToString("") { it.jsonObject["text"]?.jsonPrimitive?.contentOrNull.orEmpty() }
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+
+        val topSongs = detail.sections.flatMap { it.tracks }.map { t ->
+            if (t.artist.isBlank() || t.artist == "Unknown Artist") t.copy(artist = name) else t
+        }
+        val albums = detail.sections
+            .filter { it.title?.contains("Album", ignoreCase = true) == true }
+            .flatMap { it.playlists }
+            .distinctBy { it.id }
+        val singles = detail.sections
+            .filter { it.title?.contains("Single", ignoreCase = true) == true || it.title?.contains("EP", ignoreCase = true) == true }
+            .flatMap { it.playlists }
+            .distinctBy { it.id }
+        val playlists = detail.sections
+            .filter {
+                val t = it.title.orEmpty()
+                t.contains("Playlist", ignoreCase = true) || t.contains("Featured", ignoreCase = true)
+            }
+            .flatMap { it.playlists }
+            .distinctBy { it.id }
+        val similar = detail.sections
+            .filter { it.title?.contains("like", ignoreCase = true) == true }
+            .flatMap { it.playlists }
+            .filter { it.id.startsWith("UC") }
+            .map { ArtistSummary(browseId = it.id, name = it.name, subtitle = it.description, avatarUrl = it.coverUrl) }
+            .distinctBy { it.browseId }
+
+        return ArtistPageData(
+            browseId = browseId,
+            name = name,
+            subtitle = subtitle,
+            avatarUrl = avatar,
+            description = desc,
+            topSongs = topSongs,
+            albums = albums,
+            singles = singles,
+            playlists = playlists,
+            similarArtists = similar,
+        )
     }
 
     suspend fun searchAlbums(query: String, limit: Int = 12): List<Playlist> {

@@ -208,6 +208,28 @@ data class GenreDetailResult(
     val sections: List<GenreDetailSection> = emptyList(),
 )
 
+@Serializable
+data class ArtistSummary(
+    val browseId: String,
+    val name: String,
+    val subtitle: String? = null,
+    val avatarUrl: String? = null,
+)
+
+@Serializable
+data class ArtistPageData(
+    val browseId: String,
+    val name: String,
+    val subtitle: String? = null,
+    val avatarUrl: String? = null,
+    val description: String? = null,
+    val topSongs: List<Track> = emptyList(),
+    val albums: List<Playlist> = emptyList(),
+    val singles: List<Playlist> = emptyList(),
+    val playlists: List<Playlist> = emptyList(),
+    val similarArtists: List<ArtistSummary> = emptyList(),
+)
+
 object GenreDescriptions {
     val descriptions: Map<String, String> = mapOf(
         "chill" to "Low-tempo, low-pressure listening — downtempo electronica, soft indie, quiet " +

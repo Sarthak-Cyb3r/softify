@@ -469,6 +469,8 @@ fun SearchScreen(
     onLoadMoodsAndGenres: () -> Unit = {},
     onOpenGenreDetail: (String, String?) -> Unit = { _, _ -> },
     onOpenAlbum: (com.softify.shared.domain.Playlist) -> Unit = {},
+    onOpenArtist: (String, String) -> Unit = { _, _ -> },
+    onCloseArtist: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val allTracks = remember(state.recommendations, state.libraryTracks) {
@@ -488,6 +490,7 @@ fun SearchScreen(
     Box(modifier = modifier.fillMaxSize()) {
         AnimatedContent(
             targetState = when {
+                state.activeArtistPage != null -> "artist_${state.activeArtistPage!!.browseId}"
                 showingQueryResults -> "results"
                 selectedCategory != null -> "detail_${selectedCategory?.id}"
                 else -> "browse"
@@ -496,6 +499,19 @@ fun SearchScreen(
             label = "search_screen_mode",
         ) { mode ->
             when {
+                mode.startsWith("artist_") && state.activeArtistPage != null -> {
+                    MochyArtistDetailView(
+                        page = state.activeArtistPage!!,
+                        isLoading = state.isLoadingArtistPage,
+                        currentTrackId = state.queue.currentTrack?.id,
+                        onBack = onCloseArtist,
+                        onPlayTrack = onPlayTrack,
+                        onToggleLike = onToggleLike,
+                        onOpenAlbum = onOpenAlbum,
+                        onOpenArtist = onOpenArtist,
+                    )
+                }
+
                 mode == "results" -> {
                     Column(modifier = Modifier.fillMaxSize()) {
                         SearchPillHeader(
@@ -517,6 +533,7 @@ fun SearchScreen(
                             onPlayTrack = onPlayTrack,
                             onToggleLike = onToggleLike,
                             onOpenAlbum = onOpenAlbum,
+                            onOpenArtist = onOpenArtist,
                         )
                     }
                 }
@@ -2007,6 +2024,7 @@ private fun LiveSearchResultsView(
     onPlayTrack: (Track) -> Unit,
     onToggleLike: (String) -> Unit,
     onOpenAlbum: (com.softify.shared.domain.Playlist) -> Unit = {},
+    onOpenArtist: (String, String) -> Unit = { _, _ -> },
 ) {
     val allResults = state.searchResults.map { it.track }
     var activeFilter by rememberSaveable { mutableStateOf("All") }
@@ -2090,6 +2108,60 @@ private fun LiveSearchResultsView(
                 contentPadding = PaddingValues(bottom = MdSpacing.xl),
                 modifier = Modifier.fillMaxSize(),
             ) {
+                val topArtist = state.searchArtists.firstOrNull()
+                if ((activeFilter == "All" || activeFilter == "Artists") && topArtist != null) {
+                    item(key = "top_artist_header") {
+                        Text(
+                            text = if (activeFilter == "Artists") "Artists" else "Top Results",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(vertical = 8.dp),
+                        )
+                    }
+                    val artistList = if (activeFilter == "Artists") state.searchArtists else listOf(topArtist)
+                    items(artistList, key = { "art_${it.browseId}" }) { artist ->
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 10.dp)
+                                .clickable { onOpenArtist(artist.browseId, artist.name) },
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                modifier = Modifier.padding(14.dp),
+                            ) {
+                                TrackArtwork(
+                                    coverUrl = artist.avatarUrl,
+                                    title = artist.name,
+                                    size = 56.dp,
+                                    shape = CircleShape,
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = artist.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = artist.subtitle ?: "Artist",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Text(
+                                    text = "View →",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
+                }
                 if ((activeFilter == "All" || activeFilter == "Albums") && state.searchAlbums.isNotEmpty()) {
                     item(key = "search_albums_header") {
                         Text(
@@ -2117,7 +2189,7 @@ private fun LiveSearchResultsView(
                         }
                     }
                 }
-                if (activeFilter != "Albums") {
+                if (activeFilter != "Albums" && activeFilter != "Artists") {
                     items(results, key = { it.id }) { track ->
                         val isCurrent = state.queue.currentTrack?.id == track.id
                         TrackResultRow(
@@ -2141,6 +2213,7 @@ private fun TrackResultRow(
     onPlayTrack: (Track) -> Unit,
     onToggleLike: (String) -> Unit,
     onOpenAlbum: (com.softify.shared.domain.Playlist) -> Unit = {},
+    onOpenArtist: (String, String) -> Unit = { _, _ -> },
 ) {
     val subtitle = buildString {
         append(listOfNotNull(track.artist, track.album).joinToString(" • "))
@@ -2217,4 +2290,271 @@ private fun pickTracksForCategory(
         emptyList()
     }
     return (matched + rotated).distinctBy { it.id }
+}
+
+@Composable
+private fun MochyArtistDetailView(
+    page: com.softify.shared.domain.ArtistPageData,
+    isLoading: Boolean,
+    currentTrackId: String?,
+    onBack: () -> Unit,
+    onPlayTrack: (Track) -> Unit,
+    onToggleLike: (String) -> Unit,
+    onOpenAlbum: (com.softify.shared.domain.Playlist) -> Unit,
+    onOpenArtist: (String, String) -> Unit,
+) {
+    LazyColumn(
+        contentPadding = PaddingValues(bottom = MdSpacing.xl),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        item(key = "artist_header") {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
+                                MaterialTheme.colorScheme.surface,
+                            ),
+                        ),
+                    )
+                    .padding(MdSpacing.sm),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .clickable(onClick = onBack),
+                        ) {
+                            Text("←", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Text(
+                            text = "ARTIST",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        TrackArtwork(
+                            coverUrl = page.avatarUrl,
+                            title = page.name,
+                            size = 80.dp,
+                            shape = CircleShape,
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = page.name,
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            if (!page.subtitle.isNullOrBlank()) {
+                                Text(
+                                    text = page.subtitle!!,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+
+                    if (page.topSongs.isNotEmpty()) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.White,
+                            modifier = Modifier.clickable { onPlayTrack(page.topSongs.first()) },
+                        ) {
+                            Text(
+                                text = "▶  Play",
+                                color = Color.Black,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 9.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (isLoading) {
+            item(key = "artist_loading") {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+        }
+
+        if (page.topSongs.isNotEmpty()) {
+            item(key = "artist_top_songs_hdr") {
+                Text(
+                    text = "Top songs",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = MdSpacing.sm, vertical = 10.dp),
+                )
+            }
+            items(page.topSongs.take(8), key = { "art_song_${it.id}" }) { track ->
+                TrackResultRow(
+                    track = track,
+                    isCurrent = currentTrackId == track.id,
+                    onPlayTrack = onPlayTrack,
+                    onToggleLike = onToggleLike,
+                )
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    modifier = Modifier.padding(horizontal = MdSpacing.sm),
+                )
+            }
+        }
+
+        if (page.albums.isNotEmpty()) {
+            item(key = "artist_albums_hdr") {
+                Text(
+                    text = "Albums",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = MdSpacing.sm, vertical = 10.dp),
+                )
+            }
+            item(key = "artist_albums_row") {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = MdSpacing.sm),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(page.albums, key = { "art_alb_${it.id}" }) { album ->
+                        BlendShelfCard(
+                            title = album.name,
+                            subtitle = album.description ?: "Album",
+                            coverUrl = album.coverUrl,
+                            accentColor = MaterialTheme.colorScheme.primary,
+                            onClick = { onOpenAlbum(album) },
+                        )
+                    }
+                }
+            }
+        }
+
+        if (page.singles.isNotEmpty()) {
+            item(key = "artist_singles_hdr") {
+                Text(
+                    text = "Singles & EPs",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = MdSpacing.sm, vertical = 10.dp),
+                )
+            }
+            item(key = "artist_singles_row") {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = MdSpacing.sm),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(page.singles, key = { "art_sgl_${it.id}" }) { single ->
+                        BlendShelfCard(
+                            title = single.name,
+                            subtitle = single.description ?: "Single",
+                            coverUrl = single.coverUrl,
+                            accentColor = MaterialTheme.colorScheme.secondary,
+                            onClick = { onOpenAlbum(single) },
+                        )
+                    }
+                }
+            }
+        }
+
+        if (page.playlists.isNotEmpty()) {
+            item(key = "artist_pl_hdr") {
+                Text(
+                    text = "Featured on & Playlists",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = MdSpacing.sm, vertical = 10.dp),
+                )
+            }
+            item(key = "artist_pl_row") {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = MdSpacing.sm),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(page.playlists, key = { "art_pl_${it.id}" }) { pl ->
+                        BlendShelfCard(
+                            title = pl.name,
+                            subtitle = pl.description ?: "Playlist",
+                            coverUrl = pl.coverUrl,
+                            accentColor = MaterialTheme.colorScheme.tertiary,
+                            onClick = { onOpenAlbum(pl) },
+                        )
+                    }
+                }
+            }
+        }
+
+        if (page.similarArtists.isNotEmpty()) {
+            item(key = "artist_sim_hdr") {
+                Text(
+                    text = "Fans might also like",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = MdSpacing.sm, vertical = 10.dp),
+                )
+            }
+            item(key = "artist_sim_row") {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = MdSpacing.sm),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    items(page.similarArtists, key = { "art_sim_${it.browseId}" }) { sim ->
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .width(92.dp)
+                                .clickable { onOpenArtist(sim.browseId, sim.name) },
+                        ) {
+                            TrackArtwork(
+                                coverUrl = sim.avatarUrl,
+                                title = sim.name,
+                                size = 76.dp,
+                                shape = CircleShape,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = sim.name,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!page.description.isNullOrBlank()) {
+            item(key = "artist_about") {
+                Column(modifier = Modifier.padding(horizontal = MdSpacing.sm, vertical = 14.dp)) {
+                    Text(
+                        text = "About ${page.name}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = page.description!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
 }

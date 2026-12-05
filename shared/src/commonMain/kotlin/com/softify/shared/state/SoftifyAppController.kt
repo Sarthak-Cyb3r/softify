@@ -28,6 +28,8 @@ import com.softify.shared.audio.createAudioPlayerEngine
 import com.softify.shared.audio.createOfflineCacheManager
 import com.softify.shared.db.SoftifyLibraryRepository
 import com.softify.shared.db.currentTimeMs
+import com.softify.shared.domain.ArtistPageData
+import com.softify.shared.domain.ArtistSummary
 import com.softify.shared.domain.AudioQualityPreset
 import com.softify.shared.domain.EqualizerPreset
 import com.softify.shared.domain.EqualizerState
@@ -134,6 +136,9 @@ data class SoftifyUiState(
     val searchIntent: SearchIntent = SearchIntent.SONG,
     val searchResults: List<SearchCandidate> = emptyList(),
     val searchAlbums: List<Playlist> = emptyList(),
+    val searchArtists: List<ArtistSummary> = emptyList(),
+    val activeArtistPage: ArtistPageData? = null,
+    val isLoadingArtistPage: Boolean = false,
     val activeLyrics: SyncedLyrics? = null,
     val darkThemeOverride: Boolean? = null,
     val dynamicColorEnabled: Boolean = false,
@@ -752,6 +757,33 @@ class SoftifyAppController(
         }
     }
 
+    fun openArtistPage(browseId: String, name: String) {
+        val client = effectiveBrowseClient ?: return
+        artistJob?.cancel()
+        artistJob = scope.launch {
+            _state.update {
+                it.copy(
+                    selectedArtistName = name,
+                    activeArtistPage = ArtistPageData(browseId = browseId, name = name),
+                    isLoadingArtistPage = true,
+                )
+            }
+            val page = runCatching {
+                withTimeoutOrNull(7_000L) { client.fetchArtistPage(browseId, name) }
+            }.getOrNull()
+            _state.update {
+                it.copy(
+                    activeArtistPage = page ?: it.activeArtistPage,
+                    isLoadingArtistPage = false,
+                )
+            }
+        }
+    }
+
+    fun closeArtistPage() {
+        _state.update { it.copy(activeArtistPage = null, isLoadingArtistPage = false) }
+    }
+
     fun playRemoteAlbum(album: Playlist) {
         val client = effectiveBrowseClient ?: return
         scope.launch {
@@ -1139,9 +1171,14 @@ class SoftifyAppController(
                 runCatching { effectiveBrowseClient?.searchAlbums(trimmed, limit = 12).orEmpty() }
                     .getOrDefault(emptyList())
             }
+            val artistsDeferred = async {
+                runCatching { effectiveBrowseClient?.searchArtists(trimmed, limit = 6).orEmpty() }
+                    .getOrDefault(emptyList())
+            }
             val remoteTracks = runCatching { streamResolver.searchTracks(trimmed, limit = 25) }
                 .getOrDefault(emptyList())
             val albums = albumsDeferred.await()
+            val artists = artistsDeferred.await()
             val merged = (remoteTracks + _state.value.libraryTracks)
                 .distinctBy(::normalizedTrackKey)
                 .map { SearchCandidate(track = it) }
@@ -1153,6 +1190,7 @@ class SoftifyAppController(
                     it.copy(
                         searchResults = promotedRemote,
                         searchAlbums = albums,
+                        searchArtists = artists,
                         topSearchResult = topRemote,
                         isSearchingOnline = false,
                     )

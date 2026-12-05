@@ -350,6 +350,8 @@ private fun SoftifyDestinationContent(
             onLoadMoodsAndGenres = controller::loadMoodsAndGenres,
             onOpenGenreDetail = controller::loadGenreDetail,
             onOpenAlbum = controller::playRemoteAlbum,
+            onOpenArtist = controller::openArtistPage,
+            onCloseArtist = controller::closeArtistPage,
             modifier = modifier,
         )
         SoftifyDestination.Library -> LibraryScreen(
