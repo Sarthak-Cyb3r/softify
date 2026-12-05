@@ -468,6 +468,7 @@ fun SearchScreen(
     onRecognizeTrack: () -> Unit = {},
     onLoadMoodsAndGenres: () -> Unit = {},
     onOpenGenreDetail: (String, String?) -> Unit = { _, _ -> },
+    onOpenAlbum: (com.softify.shared.domain.Playlist) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val allTracks = remember(state.recommendations, state.libraryTracks) {
@@ -515,6 +516,7 @@ fun SearchScreen(
                             onToggleShowVariants = onToggleShowVariants,
                             onPlayTrack = onPlayTrack,
                             onToggleLike = onToggleLike,
+                            onOpenAlbum = onOpenAlbum,
                         )
                     }
                 }
@@ -2004,6 +2006,7 @@ private fun LiveSearchResultsView(
     onToggleShowVariants: (Boolean) -> Unit,
     onPlayTrack: (Track) -> Unit,
     onToggleLike: (String) -> Unit,
+    onOpenAlbum: (com.softify.shared.domain.Playlist) -> Unit = {},
 ) {
     val allResults = state.searchResults.map { it.track }
     var activeFilter by rememberSaveable { mutableStateOf("All") }
@@ -2087,15 +2090,44 @@ private fun LiveSearchResultsView(
                 contentPadding = PaddingValues(bottom = MdSpacing.xl),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                items(results, key = { it.id }) { track ->
-                    val isCurrent = state.queue.currentTrack?.id == track.id
-                    TrackResultRow(
-                        track = track,
-                        isCurrent = isCurrent,
-                        onPlayTrack = onPlayTrack,
-                        onToggleLike = onToggleLike,
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                if ((activeFilter == "All" || activeFilter == "Albums") && state.searchAlbums.isNotEmpty()) {
+                    item(key = "search_albums_header") {
+                        Text(
+                            text = "Albums",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(vertical = 8.dp),
+                        )
+                    }
+                    item(key = "search_albums_row") {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                        ) {
+                            items(state.searchAlbums, key = { "alb_${it.id}" }) { album ->
+                                BlendShelfCard(
+                                    title = album.name,
+                                    subtitle = album.description ?: "Album",
+                                    coverUrl = album.coverUrl,
+                                    accentColor = MaterialTheme.colorScheme.primary,
+                                    onClick = { onOpenAlbum(album) },
+                                )
+                            }
+                        }
+                    }
+                }
+                if (activeFilter != "Albums") {
+                    items(results, key = { it.id }) { track ->
+                        val isCurrent = state.queue.currentTrack?.id == track.id
+                        TrackResultRow(
+                            track = track,
+                            isCurrent = isCurrent,
+                            onPlayTrack = onPlayTrack,
+                            onToggleLike = onToggleLike,
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
                 }
             }
         }
@@ -2108,6 +2140,7 @@ private fun TrackResultRow(
     isCurrent: Boolean,
     onPlayTrack: (Track) -> Unit,
     onToggleLike: (String) -> Unit,
+    onOpenAlbum: (com.softify.shared.domain.Playlist) -> Unit = {},
 ) {
     val subtitle = buildString {
         append(listOfNotNull(track.artist, track.album).joinToString(" • "))

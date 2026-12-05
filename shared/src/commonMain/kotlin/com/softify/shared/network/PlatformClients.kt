@@ -523,6 +523,91 @@ class InnerTubeBrowseClient(
         return (directTracks + albumTracks).distinctBy { it.id }
     }
 
+    suspend fun searchAlbums(query: String, limit: Int = 12): List<Playlist> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val body = buildJsonObject {
+            putJsonObject("context") {
+                putJsonObject("client") {
+                    put("clientName", CLIENT_NAME)
+                    put("clientVersion", CLIENT_VERSION)
+                    put("hl", "en")
+                    put("gl", "IN")
+                }
+            }
+            put("query", trimmed)
+            put("params", "EgWKAQIYAWoMEAMQBBAJEAoQBRAV")
+        }
+        val raw = runCatching {
+            client.post("https://music.youtube.com/youtubei/v1/search?prettyPrint=false") {
+                contentType(ContentType.Application.Json)
+                header("User-Agent", DESKTOP_UA)
+                header("Origin", "https://music.youtube.com")
+                header("Referer", "https://music.youtube.com/")
+                setBody(body.toString())
+            }.bodyAsText()
+        }.getOrNull() ?: return emptyList()
+        val root = runCatching { SoftifyJson.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return emptyList()
+        val out = mutableListOf<Playlist>()
+        collectAlbumSearchItems(root, out, limit)
+        return out.distinctBy { it.id }.take(limit)
+    }
+
+    private fun collectAlbumSearchItems(node: JsonElement, out: MutableList<Playlist>, limit: Int) {
+        if (out.size >= limit) return
+        when (node) {
+            is JsonObject -> {
+                val renderer = node["musicResponsiveListItemRenderer"]?.jsonObject
+                if (renderer != null) {
+                    val browseId = renderer["navigationEndpoint"]?.jsonObject
+                        ?.get("browseEndpoint")?.jsonObject
+                        ?.get("browseId")?.jsonPrimitive?.contentOrNull
+                    val cols = renderer["flexColumns"]?.jsonArray.orEmpty()
+                    val title = cols.getOrNull(0)?.jsonObject
+                        ?.get("musicResponsiveListItemFlexColumnRenderer")?.jsonObject
+                        ?.get("text")?.jsonObject
+                        ?.get("runs")?.jsonArray
+                        ?.firstOrNull()?.jsonObject
+                        ?.get("text")?.jsonPrimitive?.contentOrNull
+                    val subtitle = cols.getOrNull(1)?.jsonObject
+                        ?.get("musicResponsiveListItemFlexColumnRenderer")?.jsonObject
+                        ?.get("text")?.jsonObject
+                        ?.get("runs")?.jsonArray
+                        ?.mapNotNull { it.jsonObject["text"]?.jsonPrimitive?.contentOrNull }
+                        ?.joinToString("")
+                        ?.trim()
+                    val cover = renderer["thumbnail"]?.jsonObject
+                        ?.get("musicThumbnailRenderer")?.jsonObject
+                        ?.get("thumbnail")?.jsonObject
+                        ?.get("thumbnails")?.jsonArray
+                        ?.lastOrNull()?.jsonObject
+                        ?.get("url")?.jsonPrimitive?.contentOrNull
+                    if (!browseId.isNullOrBlank() && !title.isNullOrBlank()) {
+                        out += Playlist(
+                            id = browseId,
+                            name = title,
+                            description = subtitle,
+                            coverUrl = cover,
+                            sourceUrl = "https://music.youtube.com/browse/$browseId",
+                        )
+                    }
+                    return
+                }
+                for (v in node.values) {
+                    collectAlbumSearchItems(v, out, limit)
+                    if (out.size >= limit) return
+                }
+            }
+            is JsonArray -> {
+                for (el in node) {
+                    collectAlbumSearchItems(el, out, limit)
+                    if (out.size >= limit) return
+                }
+            }
+            else -> Unit
+        }
+    }
+
     suspend fun browsePlaylist(browseId: String, sourceUrl: String): ImportedPlaylistData? {
         val root = postBrowse(browseId, params = null) ?: return null
         val detail = parseBrowseResult(root)
@@ -567,7 +652,7 @@ class InnerTubeBrowseClient(
                     put("clientName", CLIENT_NAME)
                     put("clientVersion", CLIENT_VERSION)
                     put("hl", "en")
-                    put("gl", "US")
+                    put("gl", "IN")
                 }
             }
             put("continuation", continuation)
@@ -751,7 +836,7 @@ class InnerTubeBrowseClient(
                     put("clientName", CLIENT_NAME)
                     put("clientVersion", CLIENT_VERSION)
                     put("hl", "en")
-                    put("gl", "US")
+                    put("gl", "IN")
                 }
             }
             put("browseId", browseId)

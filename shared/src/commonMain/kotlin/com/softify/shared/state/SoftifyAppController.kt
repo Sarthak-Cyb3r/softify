@@ -133,6 +133,7 @@ data class SoftifyUiState(
     val searchQuery: String = "",
     val searchIntent: SearchIntent = SearchIntent.SONG,
     val searchResults: List<SearchCandidate> = emptyList(),
+    val searchAlbums: List<Playlist> = emptyList(),
     val activeLyrics: SyncedLyrics? = null,
     val darkThemeOverride: Boolean? = null,
     val dynamicColorEnabled: Boolean = false,
@@ -751,6 +752,25 @@ class SoftifyAppController(
         }
     }
 
+    fun playRemoteAlbum(album: Playlist) {
+        val client = effectiveBrowseClient ?: return
+        scope.launch {
+            _state.update { it.copy(statusMessage = "Loading ${album.name}...") }
+            val detail = runCatching { client.browse(album.id) }.getOrNull()
+            val tracks = detail?.sections?.flatMap { it.tracks }.orEmpty().map { t ->
+                t.copy(
+                    album = t.album ?: album.name,
+                    coverUrl = t.coverUrl ?: album.coverUrl,
+                )
+            }
+            if (tracks.isNotEmpty()) {
+                setQueue(tracks, 0)
+            } else {
+                updateSearchQuery(album.name)
+            }
+        }
+    }
+
     fun playQueueIndex(index: Int) {
         val tracks = _state.value.queue.tracks
         if (index in tracks.indices) {
@@ -868,13 +888,8 @@ class SoftifyAppController(
                 return@launch
             }
 
-            val resolveTarget = if (track.sourceId.startsWith("yt_")) {
-                track.copy(sourceId = "${track.title} ${track.artist}".trim())
-            } else {
-                track
-            }
             runCatching {
-                streamResolver.resolve(resolveTarget, _state.value.qualityPreset)
+                streamResolver.resolve(track, _state.value.qualityPreset)
             }.onSuccess { stream ->
                 if (_state.value.queue.currentTrack?.id == track.id) {
                     val targetGain = _state.value.computedGainMultiplier.toFloat().coerceIn(0.05f, 1.0f)
@@ -1118,11 +1133,17 @@ class SoftifyAppController(
             return
         }
         searchJob = scope.launch {
-            delay(260)
-            val remoteTracks = runCatching { streamResolver.searchTracks(query.trim(), limit = 25) }
+            delay(220)
+            val trimmed = query.trim()
+            val albumsDeferred = async {
+                runCatching { effectiveBrowseClient?.searchAlbums(trimmed, limit = 12).orEmpty() }
+                    .getOrDefault(emptyList())
+            }
+            val remoteTracks = runCatching { streamResolver.searchTracks(trimmed, limit = 25) }
                 .getOrDefault(emptyList())
-            val merged = (_state.value.libraryTracks + remoteTracks)
-                .distinctBy { it.id }
+            val albums = albumsDeferred.await()
+            val merged = (remoteTracks + _state.value.libraryTracks)
+                .distinctBy(::normalizedTrackKey)
                 .map { SearchCandidate(track = it) }
             val currentCollapse = !_state.value.showSearchVariants
             val reranked = runCatching { core.rerankSearch(query, merged, currentCollapse) }.getOrDefault(merged)
@@ -1131,6 +1152,7 @@ class SoftifyAppController(
                 _state.update {
                     it.copy(
                         searchResults = promotedRemote,
+                        searchAlbums = albums,
                         topSearchResult = topRemote,
                         isSearchingOnline = false,
                     )

@@ -349,6 +349,7 @@ private fun SoftifyDestinationContent(
             onToggleLike = controller::toggleLike,
             onLoadMoodsAndGenres = controller::loadMoodsAndGenres,
             onOpenGenreDetail = controller::loadGenreDetail,
+            onOpenAlbum = controller::playRemoteAlbum,
             modifier = modifier,
         )
         SoftifyDestination.Library -> LibraryScreen(
