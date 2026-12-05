@@ -269,9 +269,9 @@ class HybridStreamResolver(
     private val innerTube: InnerTubePlayerResolver = InnerTubePlayerResolver(),
 ) : StreamResolver {
     override suspend fun searchTracks(query: String, limit: Int): List<Track> = coroutineScope {
-        val saavnDeferred = async { runCatching { saavn.searchTracks(query, limit) }.getOrDefault(emptyList()) }
         val ytDeferred = async { runCatching { innerTube.searchTracks(query, limit) }.getOrDefault(emptyList()) }
-        val combined = saavnDeferred.await() + ytDeferred.await()
+        val saavnDeferred = async { runCatching { saavn.searchTracks(query, limit) }.getOrDefault(emptyList()) }
+        val combined = ytDeferred.await() + saavnDeferred.await()
         val deduped = combined.distinctBy(::normalizedTrackKey)
         if (deduped.isNotEmpty()) {
             deduped.take(limit)
@@ -316,7 +316,7 @@ class InnerTubePlayerResolver(
                     put("clientName", WEB_REMIX_CLIENT_NAME)
                     put("clientVersion", WEB_REMIX_CLIENT_VERSION)
                     put("hl", "en")
-                    put("gl", "US")
+                    put("gl", "IN")
                 }
             }
             put("query", trimmed)
@@ -531,10 +531,34 @@ class InnerTubePlayerResolver(
             ?.get("musicResponsiveListItemFlexColumnRenderer")?.jsonObject
             ?.get("text")?.jsonObject
             ?.get("runs")?.jsonArray.orEmpty()
+        val artistRuns = mutableListOf<String>()
+        var parsedAlbum: String? = null
+        subtitleRuns.forEach { runEl ->
+            val runObj = runEl.jsonObject
+            val runText = runObj["text"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            if (runText.isEmpty() || runText == "•" || runText == "&" || runText == ",") return@forEach
+            val pageType = runObj["navigationEndpoint"]?.jsonObject
+                ?.get("browseEndpoint")?.jsonObject
+                ?.get("browseEndpointContextSupportedConfigs")?.jsonObject
+                ?.get("browseEndpointContextMusicConfig")?.jsonObject
+                ?.get("pageType")?.jsonPrimitive?.contentOrNull
+            when (pageType) {
+                "MUSIC_PAGE_TYPE_ARTIST" -> artistRuns += runText
+                "MUSIC_PAGE_TYPE_ALBUM" -> if (parsedAlbum == null) parsedAlbum = runText
+            }
+        }
         val subtitleText = subtitleRuns
             .mapNotNull { it.jsonObject["text"]?.jsonPrimitive?.contentOrNull }
             .joinToString("")
-        val artist = subtitleText.substringBefore("•").trim().ifBlank { "Unknown Artist" }
+        val segments = subtitleText.split("•")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && it !in setOf("Song", "Video", "Single", "EP", "Album", "Artist") }
+        val artist = if (artistRuns.isNotEmpty()) {
+            artistRuns.joinToString(", ")
+        } else {
+            segments.firstOrNull().orEmpty().ifBlank { "Unknown Artist" }
+        }
+        val album = parsedAlbum ?: segments.getOrNull(1)?.takeIf { !it.contains(":") && !it.endsWith("views") && !it.endsWith("plays") }
         val durationMs = parseDurationMs(subtitleText.substringAfterLast("•", "").trim())
         val coverUrl = renderer["thumbnail"]?.jsonObject
             ?.get("musicThumbnailRenderer")?.jsonObject
@@ -548,6 +572,7 @@ class InnerTubePlayerResolver(
             sourceId = "yt_$videoId",
             title = title,
             artist = artist,
+            album = album,
             durationMs = durationMs,
             coverUrl = coverUrl,
         )

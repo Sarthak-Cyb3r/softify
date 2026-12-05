@@ -18,6 +18,9 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -441,6 +444,83 @@ class InnerTubeBrowseClient(
         val root = postBrowse(browseId, params)
             ?: return GenreDetailResult(description = GenreDescriptions.forTitle(""))
         return parseBrowseResult(root)
+    }
+
+    suspend fun searchArtistBrowseId(artistName: String): String? {
+        val body = buildJsonObject {
+            putJsonObject("context") {
+                putJsonObject("client") {
+                    put("clientName", CLIENT_NAME)
+                    put("clientVersion", CLIENT_VERSION)
+                    put("hl", "en")
+                    put("gl", "IN")
+                }
+            }
+            put("query", artistName.trim())
+            put("params", "EgWKAQIgAWoKEAkQChADEAUQBA%3D%3D")
+        }
+        val raw = runCatching {
+            client.post("https://music.youtube.com/youtubei/v1/search?prettyPrint=false") {
+                contentType(ContentType.Application.Json)
+                header("User-Agent", DESKTOP_UA)
+                header("Origin", "https://music.youtube.com")
+                header("Referer", "https://music.youtube.com/")
+                setBody(body.toString())
+            }.bodyAsText()
+        }.getOrNull() ?: return null
+        val root = runCatching { SoftifyJson.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return null
+        return findFirstArtistBrowseId(root)
+    }
+
+    private fun findFirstArtistBrowseId(node: JsonElement): String? {
+        when (node) {
+            is JsonObject -> {
+                val renderer = node["musicResponsiveListItemRenderer"]?.jsonObject
+                if (renderer != null) {
+                    val bid = renderer["navigationEndpoint"]?.jsonObject
+                        ?.get("browseEndpoint")?.jsonObject
+                        ?.get("browseId")?.jsonPrimitive?.contentOrNull
+                    if (!bid.isNullOrBlank()) return bid
+                }
+                for (value in node.values) {
+                    findFirstArtistBrowseId(value)?.let { return it }
+                }
+            }
+            is JsonArray -> {
+                for (elem in node) {
+                    findFirstArtistBrowseId(elem)?.let { return it }
+                }
+            }
+            else -> Unit
+        }
+        return null
+    }
+
+    suspend fun fetchArtistTracksAndAlbums(artistName: String): List<Track> {
+        val browseId = searchArtistBrowseId(artistName) ?: return emptyList()
+        val detail = browse(browseId)
+        val directTracks = detail.sections.flatMap { it.tracks }.map { t ->
+            if (t.artist.isBlank() || t.artist == "Unknown Artist") t.copy(artist = artistName) else t
+        }
+        val albumEntries = detail.sections
+            .flatMap { it.playlists }
+            .distinctBy { it.id }
+            .take(8)
+        val albumTracks = coroutineScope {
+            albumEntries.take(4).map { pl ->
+                async {
+                    val albumDetail = runCatching { browse(pl.id) }.getOrNull()
+                    albumDetail?.sections?.flatMap { it.tracks }.orEmpty().map { t ->
+                        t.copy(
+                            artist = if (t.artist.isBlank() || t.artist == "Unknown Artist") artistName else t.artist,
+                            album = t.album ?: pl.name,
+                            coverUrl = t.coverUrl ?: pl.coverUrl,
+                        )
+                    }
+                }
+            }.awaitAll().flatten()
+        }
+        return (directTracks + albumTracks).distinctBy { it.id }
     }
 
     suspend fun browsePlaylist(browseId: String, sourceUrl: String): ImportedPlaylistData? {

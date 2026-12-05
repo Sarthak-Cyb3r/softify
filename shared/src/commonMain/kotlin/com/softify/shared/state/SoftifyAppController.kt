@@ -1466,10 +1466,16 @@ class SoftifyAppController(
         }
         if (!enableRemoteCalls || streamResolver == null) return
         artistJob = scope.launch {
+            val browseArtistTracks = runCatching {
+                withTimeoutOrNull(6_000L) {
+                    effectiveBrowseClient?.fetchArtistTracksAndAlbums(cleanArtist)
+                }.orEmpty()
+            }.getOrDefault(emptyList())
             val remote = runCatching { streamResolver.searchTracks(cleanArtist, limit = 25) }
                 .getOrDefault(emptyList())
                 .filter { it.artist.contains(cleanArtist, ignoreCase = true) }
-            val combined = (localMatches + remote).distinctBy { it.id }
+            val combined = (browseArtistTracks + localMatches + remote)
+                .distinctBy(::normalizedTrackKey)
             _state.update { s ->
                 if (s.selectedArtistName == cleanArtist) {
                     s.copy(artistAlbums = combined)
