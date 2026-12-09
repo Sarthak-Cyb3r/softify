@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- intégrations : la ligne de sauvegarde et sa page -->
+    <string name="integration_backup_name">Sauvegarde</string>
+    <string name="integration_backup_desc">Gardez votre bibliothèque et vos statistiques en sécurité dans votre propre cloud</string>
+    <string name="backup_page_subtitle">Vos playlists, « J\'aime », statistiques d\'écoute, récap, profil et paramètres, conservés dans votre propre cloud. Les titres ne sont pas inclus afin que les sauvegardes restent légères.</string>
+
+    <!-- destination des sauvegardes -->
+    <string name="backup_group_where">Sauvegarder vers</string>
+    <string name="backup_not_set_up">Non configuré dans cette version</string>
+    <string name="backup_signed_in_as">Connecté en tant que %1$s</string>
+    <string name="backup_webdav_connected">Sauvegarde vers %1$s</string>
+    <string name="backup_waiting_browser">Terminez la connexion dans votre navigateur</string>
+    <string name="backup_finishing_sign_in">Connexion…</string>
+    <string name="backup_no_browser">Aucun navigateur n\'est disponible sur ce téléphone pour vous connecter.</string>
+    <string name="backup_dropbox_notice">La sauvegarde Dropbox est encore en test. Seules les 500 premières personnes peuvent s\'y connecter, et Dropbox peut bloquer les nouvelles connexions plus tôt tant qu\'il n\'a pas approuvé Mochy. Si Dropbox vous refuse l\'accès, WebDAV n\'a aucune limite.</string>
+    <string name="backup_disconnect">Se déconnecter</string>
+    <string name="backup_connected_toast">Connecté. Vos sauvegardes sont désormais envoyées vers %1$s.</string>
+
+    <!-- sauvegarde et restauration -->
+    <string name="backup_group_backups">Sauvegardes</string>
+    <string name="backup_now">Sauvegarder maintenant</string>
+    <string name="backup_last">Dernière sauvegarde %1$s · %2$s</string>
+    <string name="backup_never">Aucune sauvegarde pour l\'instant</string>
+    <string name="backup_connect_first">Connectez d\'abord un cloud ci-dessus</string>
+    <string name="backup_packing">Préparation… %1$d%%</string>
+    <string name="backup_uploading">Envoi… %1$d%%</string>
+    <string name="backup_downloading">Téléchargement… %1$d%%</string>
+    <string name="backup_unpacking">Décompression… %1$d%%</string>
+    <string name="backup_restored">Restaurée. Mochy redémarre…</string>
+    <string name="backup_done_toast">Sauvegardé sur %1$s</string>
+    <string name="backup_last_failed">La dernière sauvegarde automatique a échoué. %1$s</string>
+    <string name="backup_restore_title">Restaurer une sauvegarde</string>
+
+    <!-- planification -->
+    <string name="backup_auto_title">Sauvegarder automatiquement</string>
+    <string name="backup_auto_desc">S\'exécute en arrière-plan dès qu\'une connexion est disponible, et passe son tour si rien n\'a changé</string>
+    <string name="backup_every">Fréquence</string>
+    <string name="backup_keep">Conserver dans le cloud</string>
+    <string name="backup_keep_note">Après chaque sauvegarde, les plus anciennes de ce téléphone sont supprimées afin de n\'en garder que ce nombre. Les sauvegardes des autres téléphones ne sont pas touchées.</string>
+    <plurals name="backup_every_minutes">
+        <item quantity="one">Chaque minute</item>
+        <item quantity="other">Toutes les %d minutes</item>
+    </plurals>
+    <plurals name="backup_every_hours">
+        <item quantity="one">Chaque heure</item>
+        <item quantity="other">Toutes les %d heures</item>
+    </plurals>
+    <plurals name="backup_every_days">
+        <item quantity="one">Chaque jour</item>
+        <item quantity="other">Tous les %d jours</item>
+    </plurals>
+    <plurals name="backup_every_weeks">
+        <item quantity="one">Chaque semaine</item>
+        <item quantity="other">Toutes les %d semaines</item>
+    </plurals>
+    <plurals name="backup_keep_count">
+        <item quantity="one">%d sauvegarde</item>
+        <item quantity="other">%d sauvegardes</item>
+    </plurals>
+
+    <!-- panneau de restauration -->
+    <string name="backup_restore_body">Choisissez-en une. Votre bibliothèque, vos statistiques et vos paramètres sont remplacés par ceux qu\'elle contient, puis Mochy redémarre. Les titres téléchargés restent intacts.</string>
+    <string name="backup_restore_loading">Recherche dans votre cloud…</string>
+    <string name="backup_restore_empty">Aucune sauvegarde ici pour l\'instant.</string>
+    <string name="backup_restore_item">%1$s · %2$s</string>
+    <string name="backup_restore_this">Restaurer et redémarrer</string>
+    <string name="backup_try_again">Réessayer</string>
+
+    <!-- panneau WebDAV -->
+    <string name="webdav_title">Connecter un serveur WebDAV</string>
+    <string name="webdav_body">Les sauvegardes sont placées dans un dossier Mochy Backups à cette adresse. Votre mot de passe reste sur ce téléphone et n\'est jamais inclus dans une sauvegarde.</string>
+    <string name="webdav_address">Adresse du serveur</string>
+    <string name="webdav_address_hint">https://cloud.exemple.com/remote.php/dav/files/vous/</string>
+    <string name="webdav_username_hint">Votre nom d\'utilisateur</string>
+    <string name="webdav_password_hint">Votre mot de passe, ou mot de passe d\'application</string>
+    <string name="webdav_connect">Se connecter</string>
+    <string name="webdav_connecting">Vérification…</string>
+
+    <!-- erreurs possibles -->
+    <string name="cloud_problem_offline">Impossible de joindre le cloud. Vérifiez votre connexion et réessayez.</string>
+    <string name="cloud_problem_signed_out">Mochy n\'y est plus connecté. Reconnectez-vous pour poursuivre les sauvegardes.</string>
+    <string name="cloud_problem_wrong_login">Le serveur a refusé ce nom d\'utilisateur ou ce mot de passe.</string>
+    <string name="cloud_problem_bad_address">Cela ne ressemble pas à une adresse de serveur.</string>
+    <string name="cloud_problem_not_found">Impossible de trouver ce dossier sur le serveur. Vérifiez l\'adresse.</string>
+    <string name="cloud_problem_not_webdav">Cette adresse ne répond pas comme un serveur WebDAV. Vérifiez-la et réessayez.</string>
+    <string name="cloud_problem_full">Votre cloud est plein. Libérez de l\'espace dessus et réessayez.</string>
+    <string name="cloud_problem_no_room">Impossible de préparer la sauvegarde. Assurez-vous que ce téléphone dispose d\'espace libre et réessayez.</string>
+    <string name="cloud_problem_busy">Le cloud rencontre un souci passager. Réessayez dans un instant.</string>
+    <string name="cloud_problem_denied">Vous avez refusé sur la page de connexion, rien n\'est donc connecté.</string>
+    <string name="cloud_problem_expired">Ce lien de connexion a expiré. Essayez de vous reconnecter.</string>
+</resources>

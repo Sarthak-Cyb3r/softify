@@ -1,0 +1,225 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- common -->
+    <string name="onb_next">Suivant</string>
+    <string name="onb_next_lower">suivant</string>
+    <string name="onb_done">Terminé</string>
+    <string name="onb_close">Fermer</string>
+    <string name="onb_go_back">ah non, retour</string>
+    <string name="onb_yes">Oui !</string>
+    <string name="onb_skip">Passer</string>
+    <string name="onb_stop">Arrêter</string>
+    <string name="onb_selected">Sélectionné</string>
+
+    <!-- welcome -->
+    <string name="onb_welcome_title">Bienvenue sur\nmochy !</string>
+    <string name="onb_welcome_subtitle">Une autre façon d\'écouter et de\nposséder votre musique.</string>
+
+    <!-- photo cropper -->
+    <string name="onb_adjust_photo">Ajustez votre photo de profil</string>
+    <string name="onb_select_new_image">Choisir une nouvelle image</string>
+
+    <!-- import -->
+    <string name="onb_import_title">Importation de la musique</string>
+    <string name="onb_import_ask_subtitle">Voulez-vous importer votre musique depuis d\'autres plateformes comme Spotify, Apple Music, Tidal ou SoundCloud, ou synchroniser vos données avec YouTube Music ?</string>
+    <string name="onb_import_mode_subtitle">que souhaitez-vous faire ?</string>
+    <string name="onb_import_previous_title">Importer des données précédentes</string>
+    <string name="onb_import_previous_desc">le fichier .zip exporté depuis votre ancienne application, avec votre bibliothèque, historique, téléchargements et paramètres</string>
+    <string name="onb_import">Importer</string>
+    <string name="onb_import_desc">importer de la musique, des playlists et des albums depuis des services compatibles comme Apple Music, Spotify, Tidal et YouTube Music</string>
+    <string name="onb_import_backup_title">Importer depuis une sauvegarde</string>
+    <string name="onb_import_backup_desc">si vous avez déjà une sauvegarde Mochy</string>
+
+    <!-- restoring previous data -->
+    <string name="onb_all_set">Tout est prêt !</string>
+    <string name="onb_bringing_over">Transfert de votre musique</string>
+    <string name="onb_restart_once">Mochy redémarre une fois pour terminer. À tout de suite !</string>
+    <string name="onb_restore_counts">%1$s, %2$s et %3$s depuis votre ancienne application.</string>
+    <string name="onb_reading_export">Lecture de votre export…</string>
+    <string name="onb_restarting">Redémarrage…</string>
+    <string name="onb_restore_progress">%1$d%% · gardez Mochy ouvert, l\'application redémarrera d\'elle-même une fois terminé</string>
+    <plurals name="onb_songs">
+        <item quantity="one">%1$,d titre</item>
+        <item quantity="other">%1$,d titres</item>
+    </plurals>
+    <plurals name="onb_playlists">
+        <item quantity="one">%1$,d playlist</item>
+        <item quantity="other">%1$,d playlists</item>
+    </plurals>
+    <plurals name="onb_plays">
+        <item quantity="one">%1$,d lecture</item>
+        <item quantity="other">%1$,d lectures</item>
+    </plurals>
+
+    <!-- provider -->
+    <string name="onb_select_provider">Choisir un service</string>
+    <string name="onb_provider_spotify_desc">Titres favoris et playlists</string>
+    <string name="onb_provider_apple_desc">Playlists de la bibliothèque et titres favoris</string>
+    <string name="onb_provider_youtube_desc">Titres aimés et playlists · synchronisation prise en charge</string>
+    <string name="onb_provider_tidal_desc">Mes titres et vos playlists</string>
+    <string name="onb_or">ou</string>
+    <string name="onb_import_from_link">Importer depuis un lien de playlist</string>
+    <string name="onb_import_from_link_desc">Spotify, Apple Music, YouTube, Deezer ou SoundCloud. Aucune connexion requise.</string>
+    <string name="onb_link_title">Coller un lien</string>
+    <string name="onb_link_subtitle">N\'importe quelle playlist ou album public de Spotify, Apple Music, YouTube Music, Deezer ou SoundCloud.</string>
+    <string name="onb_link_hint">Lien de playlist ou d\'album</string>
+    <string name="onb_link_paste">Coller</string>
+    <string name="onb_link_clear">Effacer</string>
+    <string name="onb_link_read">Lire la playlist</string>
+    <string name="onb_link_reading">Lecture…</string>
+    <string name="onb_link_reading_body">Lecture de la playlist…</string>
+    <string name="onb_link_unknown">Ce lien ne provient pas encore d\'un service pris en charge.</string>
+    <string name="onb_link_source_songs">%1$s · %2$s</string>
+    <string name="onb_link_by">par %1$s</string>
+    <plurals name="onb_link_import_songs">
+        <item quantity="one">Importer %d titre</item>
+        <item quantity="other">Importer %d titres</item>
+    </plurals>
+    <string name="onb_provider_setup_title">Configuration de %1$s</string>
+    <string name="onb_provider_setup_subtitle">Vous allez vous connecter à votre compte. Nous ne voyons jamais votre mot de passe. Une page web va s\'ouvrir.</string>
+    <string name="onb_sign_in_again">Se reconnecter</string>
+    <string name="onb_try_again">Réessayer</string>
+    <string name="onb_open_sign_in">Ouvrir la connexion</string>
+    <string name="onb_provider_setup_body">Connectez-vous sur la page officielle de %1$s. Une fois connecté, la page se ferme et vos playlists apparaissent ici.</string>
+    <string name="onb_sign_in_to">Se connecter à %1$s</string>
+
+    <!-- what to import -->
+    <string name="onb_what_to_import">Éléments à importer</string>
+    <string name="onb_signed_in_as">Connecté en tant que %1$s</string>
+    <string name="onb_choose_what_to_import">Choisissez quoi importer</string>
+    <string name="onb_import_count">Importer (%1$d)</string>
+    <string name="onb_reading_progress">%1$s (%2$d sur %3$d)</string>
+    <string name="onb_select_none">Tout désélectionner</string>
+    <string name="onb_select_all">Tout sélectionner</string>
+    <string name="onb_nothing_in_account">Rien dans ce compte pour l\'instant.</string>
+
+    <!-- sync options -->
+    <string name="onb_sync_title">Synchroniser également ?</string>
+    <string name="onb_sync_subtitle">YouTube Music peut rester synchronisé avec Mochy : vos playlists, vos « J\'aime » et votre historique, dans les deux sens.</string>
+    <string name="onb_import_and_sync">Importer &amp; synchroniser</string>
+    <string name="onb_just_import">Importer uniquement</string>
+    <string name="onb_sync_launch_title">Synchroniser la bibliothèque au lancement</string>
+    <string name="onb_sync_launch_desc">Vos « J\'aime », votre bibliothèque et les playlists choisies, à chaque ouverture de Mochy</string>
+    <string name="onb_sync_new_playlists_title">Envoyer les nouvelles playlists sur YouTube</string>
+    <string name="onb_sync_new_playlists_desc">Les playlists créées ici sont aussi créées sur YouTube</string>
+    <string name="onb_sync_push_plays_title">Envoyer les lectures vers l\'historique YouTube</string>
+    <string name="onb_sync_push_plays_desc">Ce que vous écoutez ici apparaît dans votre historique YouTube</string>
+    <string name="onb_sync_bring_history_title">Importer l\'historique YouTube ici</string>
+    <string name="onb_sync_bring_history_desc">Les écoutes depuis vos autres appareils rejoignent l\'historique de Mochy</string>
+
+    <!-- profile -->
+    <string name="onb_profile_title">Créons votre profil !</string>
+    <string name="onb_never_store">Mochy ne stockera jamais vos données en ligne !</string>
+    <string name="onb_username_prompt">quel est votre nom d\'utilisateur ?</string>
+    <string name="onb_username_hint">nom d\'utilisateur</string>
+    <string name="onb_set_photo">Ajoutez une photo de profil ici !</string>
+    <string name="onb_profile_picture">Photo de profil</string>
+    <string name="onb_add_profile_picture">Ajouter une photo de profil</string>
+    <string name="onb_card_profile_usr">PROFIL USR#%1$s</string>
+    <string name="onb_card_id_of">CARTE D\'ID DE</string>
+    <string name="onb_card_of_name">CARTE DE %1$s</string>
+
+    <!-- hello / done -->
+    <string name="onb_hello">Bonjour !</string>
+    <string name="onb_welcome_to_mochy">bienvenue sur mochy !</string>
+    <string name="onb_all_good">Vous voilà prêt</string>
+
+    <!-- blur warning -->
+    <string name="onb_warning">Attention</string>
+    <string name="onb_blur_warning_body">Votre téléphone risque de manquer de puissance pour gérer les effets de flou. Voulez-vous désactiver le flou ? Vous pourrez toujours modifier ce choix dans les Paramètres.</string>
+    <string name="onb_disable_blur">Désactiver le flou</string>
+    <string name="onb_measured">Mesuré : %1$s</string>
+    <string name="onb_continue">continuer</string>
+    <string name="onb_no_continue">non, continuer</string>
+    <string name="onb_blur_needs_android_12">Le flou nécessite Android 12</string>
+    <string name="onb_blur_slow_frames">%1$d%% d\'images lentes à %2$d Hz</string>
+    <string name="onb_blur_low_memory">%1$s · appareil à faible mémoire</string>
+
+    <!-- last one -->
+    <string name="onb_last_one">Dernière étape</string>
+    <string name="onb_last_one_subtitle">Désactivez tout ce qui ne vous plaît pas</string>
+    <string name="onb_auto_crossfade_title">Fondu enchaîné auto</string>
+    <string name="onb_auto_crossfade_desc">Effectue automatiquement un fondu enchaîné en analysant la hauteur, le tempo et plus encore pour choisir le moment idéal</string>
+    <string name="onb_ai_filter_title">Filtre d\'artistes IA</string>
+    <string name="onb_ai_filter_desc">Désactiver cette option peut vous exposer à des recommandations générées par IA</string>
+
+    <!-- terms of use -->
+    <string name="onb_terms_updated">Mis à jour le %1$s</string>
+    <string name="onb_terms_read_first">Lisez d\'abord jusqu\'à la fin</string>
+    <string name="onb_terms_agree">J\'ai tout lu et j\'accepte</string>
+    <string name="onb_continue_button">Continuer</string>
+
+    <!-- new or returning -->
+    <string name="onb_before_title">Avant cela…</string>
+    <string name="onb_new_title">Je découvre Mochy</string>
+    <string name="onb_new_desc">Nous allons vous guider lors de la configuration et vous présenter les fonctionnalités à connaître.</string>
+    <string name="onb_old_title">J\'ai déjà utilisé Mochy</string>
+    <string name="onb_old_desc">Connectez-vous au cloud de votre sauvegarde ou récupérez vos données depuis un fichier sur ce téléphone.</string>
+
+    <!-- welcome back -->
+    <string name="onb_welcome_back_title">Bon retour</string>
+    <string name="onb_welcome_back_subtitle">Reprenez via</string>
+    <string name="onb_log_in_to">Se connecter à</string>
+    <string name="onb_import_local_title">Importer en local</string>
+    <string name="onb_import_local_desc">Un export ou une sauvegarde Mochy (.zip), ou une playlist .csv</string>
+    <string name="onb_cloud_in_browser">Terminez la connexion à %1$s dans votre navigateur, puis revenez ici.</string>
+    <string name="onb_cloud_unavailable">Cette version ne peut pas se connecter à %1$s.</string>
+    <string name="onb_not_a_backup">Ce fichier n\'est ni une sauvegarde Mochy ni une playlist .csv.</string>
+
+    <!-- importing music, for someone new -->
+    <string name="onb_import_music_subtitle">depuis d\'autres plateformes</string>
+    <string name="onb_import_csv_title">Importer depuis un .csv</string>
+    <string name="onb_import_csv_desc">Un fichier de playlist provenant de TuneMyMusic, Exportify ou Mochy</string>
+
+    <!-- essential modulepack -->
+    <string name="onb_pack_title">Choisissons un pack de modules essentiel</string>
+    <string name="onb_pack_body">Si vous souhaitez écouter en streaming en ligne, un pack de modules peut apporter son propre moteur de streaming, sa recherche et tout un tas de fonctionnalités. À l\'étape suivante, nous vous montrerons uniquement les packs de modules essentiels au streaming en ligne. Vous pouvez passer cette étape et en installer un à tout moment depuis la boutique de modules. Tant qu\'aucun pack essentiel n\'est installé, Mochy fonctionne déjà pleinement comme lecteur local hors ligne.</string>
+    <string name="onb_pack_note">Les packs de modules proviennent de tiers : toute demande de retrait doit donc être adressée à leurs propriétaires. Mochy se contente de leur offrir un environnement d\'exécution.</string>
+    <string name="onb_pack_skip">non merci, je reste hors ligne</string>
+    <string name="essentials_title">Essentiels</string>
+    <string name="essentials_subtitle">Pour l\'instant, vous ne pouvez en choisir qu\'un</string>
+    <string name="essentials_by">par %1$s</string>
+    <string name="essentials_by_version">par %1$s · %2$s</string>
+    <string name="essentials_loading">Recherche des packs essentiels…</string>
+    <string name="essentials_unavailable">Impossible de charger la liste. Vérifiez votre connexion et réessayez.</string>
+    <string name="essentials_empty">Aucun pack essentiel pour l\'instant. Passez cette étape et ajoutez-en un plus tard depuis la boutique de modules.</string>
+    <string name="essentials_installing">Installation…</string>
+    <string name="essentials_installed">Installé</string>
+    <string name="essentials_preinstalled">Préinstallé</string>
+    <string name="essentials_preinstalled_note">Fourni avec Mochy. Vous pouvez le désactiver à tout moment dans Paramètres → Modules.</string>
+    <string name="essentials_install_changed">Le fichier de ce pack a changé depuis son approbation ; il n\'a donc pas été installé.</string>
+    <string name="essentials_install_broken">Impossible d\'installer ce pack. Réessayez dans un moment.</string>
+    <string name="essentials_install_offline">Impossible de télécharger ce pack. Vérifiez votre connexion et réessayez.</string>
+    <string name="essentials_install_not_signed">Ce pack n\'est pas signé pour cette version de Mochy.</string>
+    <string name="essentials_install_no_release">Ce pack n\'a pas encore de version à installer.</string>
+
+    <!-- tutorial -->
+    <string name="tutorial_title">Tutoriel</string>
+    <string name="tutorial_subtitle">Les bases pour utiliser Mochy</string>
+    <string name="tutorial_step">%1$d/%2$d · %3$s</string>
+    <string name="tutorial_editor_label">éditeur du lecteur</string>
+    <string name="tutorial_gesture_label">gestes du lecteur</string>
+    <string name="tutorial_menu_label">menu du lecteur</string>
+    <string name="tutorial_sheet_label">panneaux</string>
+    <string name="tutorial_hold_cover">Maintenez la pochette du lecteur</string>
+    <string name="tutorial_hold_done">Cela ouvre l\'éditeur. Choisissez un style, déplacez les éléments, personnalisez-le à votre image.</string>
+    <string name="tutorial_swipe_cover">Balayez la pochette à gauche ou à droite</string>
+    <string name="tutorial_swipe_card">Balayez maintenant la carte du bas</string>
+    <string name="tutorial_gestures_done">La pochette passe les titres, la carte bascule entre les paroles et la suite.</string>
+    <string name="tutorial_open_pill">Appuyez sur le mini-lecteur en bas</string>
+    <string name="tutorial_swipe_down">Ceci est un panneau. Balayez vers le bas pour le fermer</string>
+    <string name="tutorial_sheet_done">Tout ce qui glisse vers le haut dans Mochy est un panneau, et se ferme de la même façon.</string>
+    <string name="tutorial_finish">Terminer</string>
+    <string name="tutorial_skip">Passer le tutoriel</string>
+    <string name="tutorial_song_one">Après-midi bleu</string>
+    <string name="tutorial_song_two">Pause café</string>
+    <string name="tutorial_artist">Mochy</string>
+    <string name="tutorial_lyric">et toute la ville fredonne en chœur</string>
+    <string name="tutorial_slide_card">Faites glisser la carte du bas vers le haut ou le bas pour changer</string>
+    <string name="tutorial_swipe_up_lyrics">Balayez vers le haut sur les commandes pour ouvrir les paroles</string>
+    <string name="tutorial_tap_cover_close">Appuyez sur la pochette ou balayez le lecteur vers le bas pour les fermer</string>
+    <string name="tutorial_lyrics_done">C\'est ainsi que les paroles s\'ouvrent et se ferment. Vous pouvez appuyer sur la pochette ou balayer le lecteur vers le bas à tout moment.</string>
+    <string name="tutorial_tap_chevron">Appuyez sur le bouton chevron pour ouvrir les actions rapides</string>
+    <string name="tutorial_tap_other_menu">Appuyez sur Autre menu pour ouvrir le panneau des paramètres</string>
+    <string name="tutorial_menu_done">D\'autres options de titre et paramètres du lecteur se trouvent dans ce panneau. Balayez vers le bas pour fermer n\'importe quel panneau.</string>
+</resources>

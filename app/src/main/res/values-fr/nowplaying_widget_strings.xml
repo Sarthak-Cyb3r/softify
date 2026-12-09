@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_np_2x2">Lecture en cours 2×2</string>
+    <string name="widget_np_4x1">Lecture en cours 4×1</string>
+    <string name="widget_np_4x2">Lecture en cours 4×2</string>
+    <string name="widget_np_description">Carte de lecture avec précédent, lecture et suivant</string>
+    <string name="widget_np_pill_description">Barre compacte de lecture avec J\'aime, lecture et répétition</string>
+    <string name="widget_np_preview_title">Nom du titre</string>
+    <string name="widget_np_preview_artist">Artiste</string>
+    <string name="widget_np_preview_title_artist">Nom du titre - Artiste</string>
+    <string name="widget_np_previous">Précédent</string>
+    <string name="widget_np_next">Suivant</string>
+    <string name="widget_np_repeat">Répéter</string>
+    <string name="widget_np_lyrics_unavailable">Paroles indisponibles</string>
+    <string name="widget_np_lyrics_loading">Recherche des paroles…</string>
+    <string name="widget_np_lyrics_not_synced">Les paroles ne sont pas synchronisées pour ce titre</string>
+    <string name="widget_np_time_zero">00:00</string>
+</resources>

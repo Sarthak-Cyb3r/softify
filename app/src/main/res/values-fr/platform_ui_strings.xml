@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="platform_generated_empty">Rien ici ne correspond à « %1$s »</string>
+    <string name="platform_duration_hours_minutes">%1$d h %2$d min</string>
+    <string name="platform_duration_minutes">%1$d min</string>
+    <string name="platform_stats_pair">%1$s · %2$s</string>
+    <string name="platform_artist_subscribers">%1$s abonnés</string>
+    <string name="platform_artist_monthly_listeners">%1$s auditeurs mensuels</string>
+    <string name="platform_artist_see_all">Tout voir</string>
+    <string name="platform_stats_ruler_description">Affichage de %1$s. Glissez pour en choisir un autre.</string>
+    <string name="platform_volume_level">Niveau du volume</string>
+    <string name="platform_audio_available">Disponible</string>
+    <string name="platform_device_connected">Connecté</string>
+    <string name="platform_external_speaker">Haut-parleur externe</string>
+    <string name="platform_audio_load_failed">Impossible de charger les appareils : %1$s</string>
+    <string name="platform_cast_play_first">Lancez d\'abord un titre pour diffuser</string>
+    <string name="platform_cast_stop">Arrêter la diffusion</string>
+    <string name="platform_cast_active">Diffusion en cours</string>
+    <string name="platform_cast_target">Diffuser vers</string>
+    <string name="platform_cast_none">Aucun appareil Cast trouvé</string>
+    <string name="platform_cast_same_wifi">Assurez-vous que votre appareil est sur le même réseau Wi-Fi</string>
+</resources>

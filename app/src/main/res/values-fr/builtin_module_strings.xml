@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="builtin_module_apple_description">Lit votre abonnement Apple Music dans Mochy, en AAC 256, avec tous les effets d\'Audio Lab</string>
+    <string name="builtin_module_monochrome_description">FLAC sans perte pour chaque titre disponible sur Monochrome, sans compte requis, avec tous les effets d\'Audio Lab</string>
+    <string name="builtin_module_jiosaavn_description">Catalogue de JioSaavn en AAC jusqu\'à 320 kbps, sans compte requis. Idéal pour la musique indienne</string>
+    <string name="builtin_module_stream">Flux</string>
+    <string name="builtin_module_apple_aac_description">Flux stéréo standard d\'Apple Music</string>
+    <string name="builtin_module_apple_he_description">Un quart des données, pour les réseaux lents ou limités</string>
+    <string name="builtin_module_saavn_320_description">Le meilleur de JioSaavn, 160 pour les titres qui ne l\'ont pas</string>
+    <string name="builtin_module_saavn_160_description">Moitié moins de données, toujours net</string>
+    <string name="builtin_module_saavn_96_description">Pour les réseaux lents ou limités</string>
+    <string name="builtin_module_region">Région</string>
+    <string name="builtin_module_account_region">Celle de votre compte</string>
+    <string name="builtin_module_account_region_description">Recherche dans le catalogue du pays de votre compte Apple</string>
+    <string name="builtin_module_region_description">Recherche dans le catalogue %1$s. Les titres non disponibles dans le pays de votre compte peuvent tout de même être refusés</string>
+</resources>

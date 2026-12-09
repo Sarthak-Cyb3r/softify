@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- barre inférieure du nouveau lecteur Flagship : où va le son -->
+    <string name="flagship_output_speaker">Haut-parleur intégré</string>
+    <string name="flagship_output_wired">Casque filaire</string>
+    <string name="flagship_output_usb">Audio USB</string>
+    <string name="flagship_output_bluetooth">Bluetooth</string>
+    <string name="flagship_output_hdmi">HDMI</string>
+    <string name="flagship_output_change">Changer la sortie de la musique</string>
+
+    <!-- libellés d'accessibilité pour les boutons à icône seule -->
+    <string name="flagship_play">Lecture</string>
+    <string name="flagship_pause">Pause</string>
+    <string name="flagship_next">Titre suivant</string>
+    <string name="flagship_previous">Titre précédent</string>
+    <string name="flagship_back_ten">Reculer de 10 secondes</string>
+    <string name="flagship_forward_ten">Avancer de 10 secondes</string>
+    <string name="flagship_lyrics">Paroles</string>
+    <string name="flagship_queue">File d\'attente</string>
+    <string name="flagship_repeat">Répéter</string>
+    <string name="flagship_volume">Volume</string>
+
+    <!-- feuille des commandes du lecteur Flagship dans l'éditeur du lecteur -->
+    <string name="flagship_layout_three">Précédent, lecture, suivant</string>
+    <string name="flagship_layout_three_caption">Trois grands boutons, rien autour</string>
+    <string name="flagship_layout_ten">Avec sauts de 10 secondes</string>
+    <string name="flagship_layout_ten_caption">Sautez de 10 secondes dans chaque sens, lecture dans un cercle</string>
+    <string name="flagship_layout_queue_repeat">Avec file d\'attente et répétition</string>
+    <string name="flagship_layout_queue_repeat_caption">File d\'attente et répétition sur les côtés, lecture dans un cercle</string>
+</resources>

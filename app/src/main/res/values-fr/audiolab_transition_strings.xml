@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="xmix_title">Fondu enchaîné</string>
+    <string name="xmix_back">Audio Lab</string>
+    <string name="xmix_off">Désactivé</string>
+    <string name="xmix_off_desc">Ennuyeux à mourir</string>
+    <string name="xmix_auto">Fondu enchaîné auto</string>
+    <string name="xmix_auto_desc">Un fondu fluide de %1$d secondes entre chaque titre et le suivant</string>
+    <string name="xmix_manual">Fondu enchaîné manuel</string>
+    <string name="xmix_manual_desc">Définir un fondu enchaîné personnalisé</string>
+    <string name="xmix_length">Durée</string>
+    <string name="xmix_crossmix">CrossMix</string>
+    <string name="xmix_crossmix_desc">Style DJ : analyse le tempo, les temps, la tonalité, l\'énergie et le chant de chaque titre, puis choisit l\'une des 27 transitions adaptées afin que deux voix ne se chevauchent jamais</string>
+    <string name="xmix_crossmix_desc_unavailable">Encore en cours d\'ajustement, donc impossible à activer pour l\'instant. Des mixages façon DJ qui analysent le tempo, les temps, la tonalité et la voix de chaque titre</string>
+    <string name="xmix_gapless">Préserver les albums sans interruption</string>
+    <string name="xmix_in_progress">En cours</string>
+    <string name="xmix_transport_title">Transition lecture, pause, avance et retour</string>
+    <string name="xmix_fade_enable">Activer le fondu</string>
+    <string name="xmix_fade_enable_desc">Adoucit la musique lors d\'une pause ou d\'un saut, puis la ramène en douceur à la lecture</string>
+    <string name="xmix_layered_effect">Effet superposé</string>
+    <string name="xmix_layered_effect_desc">Un effet CrossMix par-dessus le fondu, comme une traînée d\'écho ou un retour de vinyle</string>
+    <string name="xmix_choose_effect">Choisir un effet</string>
+    <string name="xmix_effect_none">Aucun</string>
+    <string name="xmix_effect_echo">Écho</string>
+    <string name="xmix_effect_rewind">Rembobinage</string>
+    <string name="xmix_effect_tape_stop">Arrêt de bande</string>
+    <string name="xmix_effect_far_away">Fondu au loin</string>
+    <string name="xmix_effect_reverb">Réverbération</string>
+    <string name="xmix_effect_filter">Balayage de filtre</string>
+    <string name="xmix_test_title">Tester sur ce titre</string>
+</resources>

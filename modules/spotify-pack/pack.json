@@ -1,0 +1,22 @@
+{
+  "packId": "com.mochyy.pack.spotify",
+  "name": "Spotify",
+  "version": "3.0.0",
+  "versionCode": 3,
+  "description": "Import your Spotify playlists, liked songs and albums, copy Spotify links, and use Spotify canvas.",
+  "author": "Mochy",
+  "moduleApiVersion": 4,
+  "providers": [
+    {
+      "id": "spotify",
+      "name": "Spotify",
+      "displayName": "Spotify",
+      "description": "Import your Spotify playlists, liked songs and albums, copy Spotify links, and use Spotify canvas.",
+      "entryClass": "com.mochyy.mochymusic.module.spotify.SpotifyModule",
+      "capabilities": ["playlist", "canvas", "integration"],
+      "defaultPriority": 80,
+      "requiresAccount": true,
+      "enabledByDefault": false
+    }
+  ]
+}

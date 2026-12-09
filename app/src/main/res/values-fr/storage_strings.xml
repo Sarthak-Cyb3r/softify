@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- utilisation en haut de la page -->
+    <string name="storage_overall">Global</string>
+    <string name="storage_legend_mochy">Mochy</string>
+    <string name="storage_legend_yours">Votre stockage</string>
+    <string name="storage_free">%1$s libres</string>
+    <string name="storage_measuring">Calcul de l\'espace utilisé par Mochy…</string>
+    <string name="storage_uses">Mochy utilise %1$s de votre stockage (%2$s), répartis entre</string>
+    <string name="storage_uses_drives">Mochy utilise %1$s sur %2$d supports, répartis entre</string>
+    <string name="storage_breakdown_title">Utilisation des données de Mochy</string>
+    <string name="storage_legend_cache">Cache</string>
+    <string name="storage_legend_downloads">Musique téléchargée &amp; locale</string>
+    <string name="storage_legend_database">Base de données</string>
+    <string name="storage_legend_local_covers">Pochettes des titres locaux</string>
+    <string name="storage_legend_app_data">Données de l\'application</string>
+
+    <!-- libérer de l'espace -->
+    <string name="storage_junk_title">Voici ce que vous pouvez faire pour libérer de l\'espace</string>
+    <string name="storage_hint_full">Votre téléphone est presque plein.</string>
+    <string name="storage_hint_cache">Le cache est le plus simple à nettoyer. Le vider libère %1$s et les titres seront simplement rediffusés en streaming.</string>
+    <string name="storage_hint_downloads">Les téléchargements prennent le plus de place. Gérer les téléchargements affiche les plus volumineux et ceux que vous écoutez à peine.</string>
+    <string name="storage_cache_limit">Limite du cache musical</string>
+    <string name="storage_cache_none">Aucun cache</string>
+    <string name="storage_cache_unlimited">Illimité</string>
+    <string name="storage_cache_off">Désactivé</string>
+    <string name="storage_cache_mb">%1$d Mo</string>
+    <string name="storage_cache_gb">%1$d Go</string>
+    <string name="storage_cache_applies_later">La nouvelle limite s\'appliquera à la prochaine ouverture de Mochy.</string>
+    <string name="storage_remove_downloads">Supprimer tous les téléchargements</string>
+    <string name="storage_remove_downloads_title">Supprimer tous les téléchargements ?</string>
+    <string name="storage_remove_downloads_message">Tous les titres téléchargés sont supprimés de ce téléphone. Ils restent dans votre bibliothèque et seront rediffusés en streaming lors de la lecture, ce qui nécessitera une connexion.</string>
+    <string name="storage_clear_cache">Vider tout le cache musique &amp; pochettes</string>
+    <string name="storage_clear_cache_title">Vider le cache ?</string>
+    <string name="storage_clear_cache_message">Les titres conservés du streaming et les pochettes enregistrées sont supprimés. Ils reviendront au fil de vos écoutes et de votre navigation. Votre bibliothèque et vos téléchargements restent intacts.</string>
+    <string name="storage_clear_cache_action">Vider le cache</string>
+    <string name="storage_clear_local_covers">Effacer les pochettes des titres locaux</string>
+    <string name="storage_local_covers_detail">%1$s d\'images extraites de vos fichiers musicaux</string>
+    <string name="storage_clear_local_covers_title">Effacer les pochettes des titres locaux ?</string>
+    <string name="storage_clear_local_covers_message">Les images enregistrées par Mochy depuis vos fichiers musicaux sont supprimées. Vos titres et les fichiers d\'origine ne sont pas modifiés. Un titre récupère sa pochette lors de la lecture, et Bibliothèque → Local → Réanalyser les restaure toutes.</string>
+    <string name="storage_clear_local_covers_action">Effacer les pochettes</string>
+    <string name="storage_manage_downloads">Gérer les téléchargements</string>
+
+    <!-- emplacement d'enregistrement et exportation des titres -->
+    <string name="storage_or">Ou</string>
+    <string name="storage_downloads_place">Choisir où enregistrer les téléchargements</string>
+    <string name="storage_cache_place">Choisir où enregistrer le cache</string>
+    <string name="storage_export_downloads">Exporter les titres téléchargés en dossier</string>
+    <string name="storage_moving">Déplacement… %1$d%%</string>
+    <string name="storage_move_failed">Impossible de tout déplacer, rien n\'a donc été modifié. Réessayez.</string>
+    <string name="storage_place_phone">Ce téléphone</string>
+    <string name="storage_place_card">Carte mémoire</string>
+    <string name="storage_place_sheet_downloads">Emplacement des téléchargements</string>
+    <string name="storage_place_sheet_cache">Emplacement du cache</string>
+    <string name="storage_place_note_downloads">Tous les titres téléchargés sont déplacés avec leurs paroles. Mochy redémarre une fois pour terminer.</string>
+    <string name="storage_place_note_cache">Le cache repart à zéro au nouvel emplacement. Mochy redémarre une fois pour terminer.</string>
+    <string name="storage_place_card_note">Sur une carte mémoire, Mochy enregistre dans son propre dossier, qu\'Android efface si Mochy est désinstallé.</string>
+    <string name="storage_place_choose_folder">Choisir un dossier</string>
+    <string name="storage_place_folder_note">Mochy enregistre dans un dossier Mochy à l\'intérieur de celui que vous choisissez ; le reste de son contenu n\'est pas modifié.</string>
+    <string name="storage_place_access_needed">Pour enregistrer dans %1$s, Mochy a besoin de l\'accès à tous les fichiers. Android vous le demande dans les Paramètres.</string>
+    <string name="storage_place_allow_access">Autoriser l\'accès</string>
+    <string name="storage_place_no_access">Mochy n\'a pas obtenu l\'accès et ne peut donc pas y enregistrer. Autorisez-le ou choisissez un autre dossier.</string>
+    <string name="storage_place_folder_unsupported">Ce dossier ne peut pas être utilisé. Choisissez-en un sur ce téléphone ou une carte mémoire.</string>
+    <string name="storage_place_free">%1$s libres sur %2$s</string>
+    <string name="storage_place_here_now">Enregistré ici actuellement</string>
+    <string name="storage_place_no_room">Espace insuffisant</string>
+    <string name="storage_place_move">Déplacer ici</string>
+    <string name="storage_place_move_downloads_title">Déplacer les téléchargements vers %1$s ?</string>
+    <string name="storage_place_move_cache_title">Déplacer le cache vers %1$s ?</string>
+    <string name="storage_place_move_downloads_message">Les téléchargements se mettent en pause pendant la copie de %1$s. Mochy redémarre une fois terminé, puis l\'ancienne copie est effacée.</string>
+    <string name="storage_place_move_cache_message">Le cache actuel est vidé et Mochy redémarre, puis les titres que vous écoutez sont conservés au nouvel emplacement.</string>
+    <string name="storage_place_move_action">Déplacer et redémarrer</string>
+
+    <string name="storage_export_sheet_title">Exporter les titres téléchargés</string>
+    <string name="storage_export_note">Ils sont copiés dans un dossier mochy-preserve à l\'emplacement choisi. Vos téléchargements restent où ils sont.</string>
+    <string name="storage_export_layout_playlists">Musique et playlists</string>
+    <string name="storage_export_layout_playlists_detail">Un dossier par playlist et pour vos titres favoris ; le reste va dans Music</string>
+    <string name="storage_export_layout_albums">Albums</string>
+    <string name="storage_export_layout_albums_detail">Un dossier par album ; les titres sans album vont dans Music</string>
+    <string name="storage_export_covers">Pochettes</string>
+    <string name="storage_export_lyrics">Paroles</string>
+    <string name="storage_export_pick">Choisir un dossier</string>
+    <string name="storage_export_destination">Destination de l\'export</string>
+    <string name="storage_export_to_card">Exporter vers %1$s</string>
+    <string name="storage_export_card_detail">Enregistre dans mochy-preserve sur votre carte mémoire</string>
+    <string name="storage_export_pick_folder">Un autre dossier</string>
+    <string name="storage_export_pick_folder_detail">Choisissez n\'importe quel dossier sur ce téléphone ou une carte mémoire</string>
+    <string name="storage_export_progress">Exportation… %1$d sur %2$d</string>
+    <string name="storage_export_starting">Préparation des titres…</string>
+    <string name="storage_export_failed">L\'exportation s\'est interrompue en cours de route. Vérifiez le dossier choisi et réessayez.</string>
+    <plurals name="storage_export_done">
+        <item quantity="one">%d titre exporté</item>
+        <item quantity="other">%d titres exportés</item>
+    </plurals>
+    <plurals name="storage_export_skipped">
+        <item quantity="one">%d titre n\'était pas entièrement téléchargé et a donc été ignoré</item>
+        <item quantity="other">%d titres n\'étaient pas entièrement téléchargés et ont donc été ignorés</item>
+    </plurals>
+
+    <!-- changement de téléphone -->
+    <string name="storage_transfer_title">Vous changez de téléphone ? Emportez tout avec vous</string>
+    <string name="storage_export_user_data">Exporter les données utilisateur</string>
+    <string name="storage_import_user_data">Importer les données utilisateur</string>
+    <string name="storage_transfer_exporting">Exportation…</string>
+    <string name="storage_transfer_exporting_percent">Exportation… %1$d%%</string>
+    <string name="storage_transfer_exported">Exporté ! Importez le fichier .zip dans Mochy sur l\'autre téléphone</string>
+    <string name="storage_transfer_importing">Importation…</string>
+    <string name="storage_transfer_importing_percent">Importation… %1$d%%, Mochy redémarre une fois terminé</string>
+    <string name="storage_transfer_restarting">Terminé, redémarrage…</string>
+    <string name="storage_import_title">Remplacer votre bibliothèque ?</string>
+    <string name="storage_import_message">Tout ce qui se trouve actuellement dans Mochy est remplacé par le contenu de l\'export, y compris votre bibliothèque, votre historique, vos téléchargements et vos paramètres. Vos connexions restent inchangées. Mochy redémarre une fois pour terminer.</string>
+    <string name="storage_import_action">Choisir le .zip</string>
+</resources>

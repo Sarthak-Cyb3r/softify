@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx_title_audio">Audio</string>
+
+    <string name="fx_loudness_title">Amplification sonore</string>
+    <string name="fx_loudness_gentle">Doux</string>
+    <string name="fx_loudness_punchy">Percutant</string>
+    <string name="fx_loudness_night">Mode nuit</string>
+    <string name="fx_loudness_max">Max</string>
+    <string name="fx_boost">Amplification</string>
+    <string name="fx_compression">Compression</string>
+    <string name="fx_compression_note">La compression rehausse les passages calmes vers les passages forts. Le mode nuit rapproche les chuchotements des explosions.</string>
+    <string name="fx_even_out">Uniformiser les titres</string>
+    <string name="fx_replaygain">REPLAYGAIN</string>
+    <string name="fx_rg_track">Titre</string>
+    <string name="fx_rg_album">Album</string>
+    <string name="fx_preamp">Préampli</string>
+    <string name="fx_replaygain_note">Les titres qui contiennent des données ReplayGain (les FLAC de Monochrome, beaucoup de vos propres fichiers) s\'alignent dessus : Titre maintient chaque morceau au même niveau, Album conserve les nuances calmes et fortes voulues au mastering. Les titres YouTube utilisent le niveau sonore de YouTube.</string>
+
+    <string name="fx_spatial_title">Audio spatial</string>
+    <string name="fx_mode_crossfeed">Crossfeed</string>
+    <string name="fx_mode_speakers">Enceintes</string>
+    <string name="fx_xf_light">Léger</string>
+    <string name="fx_xf_natural">Naturel</string>
+    <string name="fx_xf_strong">Fort</string>
+    <string name="fx_head_shadow">Ombre de la tête</string>
+    <string name="fx_amount">Intensité</string>
+    <string name="fx_speaker_angle">Angle des enceintes</string>
+    <string name="fx_speakers_note">Deux enceintes virtuelles devant une tête modélisée : l\'oreille opposée perçoit chacune d\'elles un peu plus tard et plus feutrée, comme dans une pièce. 30° correspond à une paire de studio.</string>
+
+    <string name="fx_mono_title">Audio mono</string>
+
+    <string name="fx_atmos_title">Dolby Atmos et surround</string>
+    <string name="fx_atmos_decoder">Décodeur Atmos</string>
+    <string name="fx_atmos_spatializer">Spatialiseur Android</string>
+    <string name="fx_atmos_yes">Oui</string>
+    <string name="fx_atmos_not_on_phone">Absent sur ce téléphone</string>
+    <string name="fx_atmos_needs_android">Android 12L+</string>
+    <string name="fx_state_not_available">Indisponible</string>
+    <string name="fx_state_on">Activé</string>
+    <string name="fx_state_off">Désactivé</string>
+    <string name="fx_state_unknown">Inconnu</string>
+
+    <string name="fx_speed_normal">Normale</string>
+    <string name="fx_speed_slowed">Ralenti</string>
+    <string name="fx_speed_slowed_reverb">Ralenti + réverb</string>
+    <string name="fx_speed_nightcore">Nightcore</string>
+    <string name="fx_speed_title">Vitesse de lecture</string>
+    <string name="fx_pitch_stays">La hauteur reste inchangée</string>
+    <string name="fx_pitch_follows">La hauteur suit la vitesse, comme sur un vinyle</string>
+    <string name="fx_speed">Vitesse</string>
+    <string name="fx_preserve_pitch">Conserver la hauteur</string>
+    <string name="fx_pitch">Hauteur</string>
+    <string name="fx_semitones">%1$s demi-tons</string>
+    <string name="fx_reset">Réinitialiser</string>
+
+    <string name="fx_volume_title">Volume exponentiel</string>
+    <string name="fx_curve_gentle">Douce</string>
+    <string name="fx_curve_exponential">Exponentielle</string>
+    <string name="fx_curve_steep">Prononcée</string>
+    <string name="fx_curve">Courbe</string>
+    <string name="fx_volume_limit">Limite de volume</string>
+    <string name="fx_volume_note">Façonne le volume propre à Mochy (le curseur du lecteur, les fondus et l\'atténuation). La limite plafonne le niveau sonore maximal de l\'application.</string>
+
+    <string name="fx_reverb_title">Réverbération</string>
+    <string name="fx_reverb_room">Pièce</string>
+    <string name="fx_reverb_studio">Studio</string>
+    <string name="fx_reverb_bathroom">Salle de bain</string>
+    <string name="fx_reverb_plate">Plaque</string>
+    <string name="fx_reverb_hall">Grande salle</string>
+    <string name="fx_reverb_cathedral">Cathédrale</string>
+    <string name="fx_reverb_stadium">Stade</string>
+    <string name="fx_reverb_dream">Onirique</string>
+    <string name="fx_reverb_custom">Personnalisé</string>
+    <string name="fx_mix">Mix</string>
+    <string name="fx_room_size">Taille de la pièce</string>
+    <string name="fx_damping">Amortissement</string>
+    <string name="fx_wet">Effet</string>
+    <string name="fx_fine_tune">RÉGLAGE FIN</string>
+    <string name="fx_dry">Direct</string>
+    <string name="fx_width">Largeur</string>
+    <string name="fx_pre_delay">Pré-délai</string>
+    <string name="fx_low_cut">Coupe-bas</string>
+    <string name="fx_presets">Préréglages</string>
+    <string name="fx_presets_place">Effets audio</string>
+    <string name="fx_preset_hint">Route de nuit</string>
+</resources>

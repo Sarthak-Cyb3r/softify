@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="supplemental_support_enjoying">Vous aimez Mochy Music ?</string>
+    <string name="supplemental_support_title">Soutenez le développement de Mochy !</string>
+    <string name="supplemental_support_body">merci de l\'essayer ! au fait, Mochy Music restera toujours gratuit, à vous pour toujours ! &lt;3\n\nVotre soutien aiderait énormément le développeur, même un tout petit geste !! &lt;3\nmettre une étoile sur le dépôt de Mochy suffit déjà largement. et encore merci !</string>
+    <string name="supplemental_support_donate">Faire un don !</string>
+    <string name="supplemental_support_star">Étoiler le dépôt !</string>
+    <string name="supplemental_support_dismiss">virez-moi ce mendiant, non !</string>
+    <string name="supplemental_coming_soon">Bientôt disponible</string>
+    <string name="supplemental_coming_soon_detail">%1$s est encore en cours de développement.</string>
+    <string name="supplemental_adding">Ajout…</string>
+    <string name="supplemental_search_all_songs">Rechercher parmi tous les titres</string>
+    <string name="supplemental_playlist_recommended">Recommandés pour cette playlist</string>
+    <string name="supplemental_in_library">Dans la bibliothèque</string>
+    <string name="supplemental_online_search_failed">Impossible de rechercher en ligne. Vérifiez votre connexion et réessayez.</string>
+    <string name="supplemental_search_nothing">Aucun résultat pour « %1$s ».</string>
+    <string name="supplemental_playlist_suggestions_empty">Ajoutez d\'abord quelques titres et nous en suggérerons d\'autres assortis.</string>
+    <string name="supplemental_playlist_suggestions_failed">Aucune suggestion pour le moment. Vérifiez votre connexion ou recherchez un titre ci-dessus.</string>
+    <string name="supplemental_library_search_empty">Votre bibliothèque est vide. Recherchez ci-dessus pour trouver n\'importe quel titre.</string>
+    <string name="supplemental_add_songs_failed">Impossible d\'ajouter ces titres. Réessayez.</string>
+    <string name="supplemental_update_personal">Mise à jour disponible, %1$s !</string>
+    <string name="supplemental_update_changes">Nouveautés de %1$s</string>
+    <string name="supplemental_update_install_target">À installer -</string>
+    <string name="supplemental_update_downloading">Téléchargement… %1$d%%</string>
+    <string name="supplemental_update_no_apk">Aucun APK dans cette version</string>
+    <string name="supplemental_install_here">Installer ici</string>
+    <string name="supplemental_update_open_web">Ouvrir sur le web</string>
+    <string name="supplemental_update_snooze">non merci, me le rappeler dans 24 heures</string>
+    <string name="supplemental_install_permission">Autorisez « Installer des applications inconnues » pour mochy, puis appuyez à nouveau sur Installer ici.</string>
+    <string name="supplemental_featured_playlist">Playlist à la une</string>
+    <string name="supplemental_featured_songs">Titres à la une</string>
+    <string name="supplemental_artist_new_releases">Nouveautés de cet artiste</string>
+    <string name="supplemental_nothing_here">Rien à afficher ici pour le moment</string>
+    <string name="supplemental_start_of_line">DÉBUT DE LISTE</string>
+    <plurals name="supplemental_add_song_count">
+        <item quantity="one">Ajouter %1$d titre</item>
+        <item quantity="other">Ajouter %1$d titres</item>
+    </plurals>
+    <string name="supplemental_artist_top_songs">Meilleurs titres de %1$s</string>
+    <string name="supplemental_artist_category">%1$s · %2$s</string>
+    <string name="supplemental_kind_songs">titres</string>
+    <string name="supplemental_kind_albums">albums</string>
+    <string name="supplemental_kind_videos">vidéos</string>
+    <string name="supplemental_kind_playlists">playlists</string>
+    <string name="supplemental_kind_artists">artistes</string>
+    <string name="supplemental_count_songs">%1$s titres</string>
+    <string name="supplemental_count_albums">%1$s albums</string>
+    <string name="supplemental_count_videos">%1$s vidéos</string>
+    <string name="supplemental_count_playlists">%1$s playlists</string>
+    <string name="supplemental_count_artists">%1$s artistes</string>
+    <string name="supplemental_items_retry">Impossible de charger cette page. Appuyez pour réessayer</string>
+    <plurals name="supplemental_song_count">
+        <item quantity="one">%1$d titre</item>
+        <item quantity="other">%1$d titres</item>
+    </plurals>
+</resources>

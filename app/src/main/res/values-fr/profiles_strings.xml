@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- profils sur un même téléphone : qui écoute, panneau du profil, codes d'accès et question de secours (ui/screens/profiles) -->
+<resources>
+    <string name="profiles_whos_listening">Qui écoute ?</string>
+    <string name="profiles_or">ou</string>
+    <string name="profiles_create_new">Créer un nouveau profil</string>
+    <string name="profiles_unnamed">Pas encore de nom</string>
+    <string name="profiles_locked_cd">Protégé par un code</string>
+
+    <string name="profiles_enter_passcode">Saisissez le code d\'accès</string>
+    <plurals name="profiles_wrong_passcode">
+        <item quantity="one">Ce n\'est pas le bon code. Encore %1$d essai avant une courte attente.</item>
+        <item quantity="other">Ce n\'est pas le bon code. Encore %1$d essais avant une courte attente.</item>
+    </plurals>
+    <string name="profiles_wait">Trop de tentatives. Réessayez dans %1$s.</string>
+    <plurals name="profiles_seconds">
+        <item quantity="one">%1$d seconde</item>
+        <item quantity="other">%1$d secondes</item>
+    </plurals>
+
+    <string name="profiles_forgot">Code oublié ?</string>
+    <string name="profiles_answer_hint">Votre réponse</string>
+    <string name="profiles_answer_wrong">Cette réponse ne correspond pas.</string>
+    <string name="profiles_answer_wait">Trop de tentatives. Patientez un peu, puis réessayez.</string>
+    <string name="profiles_continue">Continuer</string>
+    <string name="profiles_passcode_removed">Code d\'accès supprimé. Vous pouvez en définir un nouveau dans Modifier le profil.</string>
+
+    <string name="profiles_create_title">Créer un nouveau profil</string>
+    <string name="profiles_username">Nom d\'utilisateur</string>
+    <string name="profiles_username_hint">Comment doit-on vous appeler ?</string>
+    <string name="profiles_passcode">Code d\'accès</string>
+    <string name="profiles_passcode_optional">Facultatif, 6 chiffres. Laissez vide si vous n\'en voulez pas.</string>
+    <string name="profiles_create_button">Créer le profil</string>
+
+    <string name="profiles_sheet_title">Profil</string>
+    <string name="profiles_edit_cd">Modifier le profil</string>
+    <string name="profiles_delete_cd">Supprimer le profil</string>
+    <string name="profiles_export_cd">Exporter le profil</string>
+    <string name="profiles_exported">Profil exporté</string>
+    <string name="profiles_cancel">Annuler</string>
+
+    <string name="profiles_delete_title">Supprimer %1$s ?</string>
+    <string name="profiles_delete_body">Sa bibliothèque, son historique, ses paramètres, ses connexions et ses téléchargements sont supprimés de ce téléphone. Cette action est irréversible.</string>
+    <string name="profiles_delete_last_body">C\'est le dernier profil. Tout est supprimé et Mochy repart de zéro avec la configuration. Cette action est irréversible.</string>
+    <string name="profiles_delete_passcode">Saisissez son code d\'accès pour supprimer</string>
+    <string name="profiles_delete_confirm">Supprimer</string>
+
+    <string name="profiles_set_passcode">Définir un code d\'accès</string>
+    <string name="profiles_change_passcode">Modifier le code d\'accès</string>
+    <string name="profiles_remove_passcode">Supprimer le code d\'accès</string>
+    <string name="profiles_add_backup_question">Ajouter une question de secours</string>
+    <string name="profiles_change_backup_question">Modifier la question de secours</string>
+    <string name="profiles_passcode_current">Saisissez votre code d\'accès actuel</string>
+    <string name="profiles_passcode_new">Choisissez un code à 6 chiffres</string>
+    <string name="profiles_passcode_repeat">Saisissez-le à nouveau</string>
+    <string name="profiles_passcode_mismatch">Les codes ne correspondent pas. Réessayez.</string>
+    <string name="profiles_passcode_saved">Code d\'accès enregistré</string>
+    <string name="profiles_passcode_removed_plain">Code d\'accès supprimé</string>
+
+    <string name="profiles_backup_title">Question de secours</string>
+    <string name="profiles_backup_body">Si vous oubliez votre code d\'accès, la bonne réponse vous permet de revenir.</string>
+    <string name="profiles_backup_question_hint">Une question à laquelle vous seul(e) pouvez répondre</string>
+    <string name="profiles_backup_saved">Question de secours enregistrée</string>
+    <string name="profiles_save">Enregistrer</string>
+</resources>

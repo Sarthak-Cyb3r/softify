@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- About Sheet -->
+    <string name="about_app">À propos de l\'application</string>
+    <string name="about_mochy_music_version">Mochy Music | %1$s</string>
+    <string name="about_app_description">Mochy Music est une application de musique\nmais plutôt cool.</string>
+    <string name="about_actions">Actions</string>
+    <string name="about_support_me">Soutenez-moi s\'il vous plaît :3 \u2192</string>
+    <string name="about_github">GitHub de Mochy Music \u2192</string>
+    <string name="about_meet_lead_dev">Rencontrer le développeur principal</string>
+    <string name="about_we_wont_exist">Nous n\'existerions pas sans eux</string>
+    <string name="about_and_more">Et plus encore \u2192</string>
+    <string name="about_license">Licence</string>
+    <string name="about_more_license">En savoir plus sur la licence</string>
+    <string name="about_license_offline_title">GNU General Public License v3.0</string>
+    <string name="about_license_offline_subtitle">Lire la licence GPL-3.0 complète hors ligne</string>
+    <string name="about_license_loading">Chargement du texte de la licence…</string>
+    <string name="about_license_open_online">Voir sur GitHub \u2192</string>
+    <string name="about_license_failed">Impossible de lire le fichier de licence intégré.</string>
+    <string name="about_cool_contributors">Contributeurs géniaux</string>
+    <string name="about_credits">Crédits</string>
+
+    <!-- Update Sheet -->
+    <string name="update_actions">Actions</string>
+    <string name="update_checking">Vérification…</string>
+    <string name="update_check_for_update">Rechercher une mise à jour</string>
+    <string name="update_downgrade_to">Revenir à %1$s</string>
+    <string name="update_switch_nightly">Passer à la version nightly</string>
+    <string name="update_not_out_yet">Pas encore sortie</string>
+    <string name="update_help_us">Aidez-nous !</string>
+    <string name="update_status_new_update">Nouvelle mise à jour !</string>
+    <string name="update_action_update_now">METTRE À JOUR</string>
+    <string name="update_status_looking">Recherche de mises à jour</string>
+    <string name="update_status_latest">Vous avez la dernière version</string>
+    <string name="update_status_all_good">Tout est bon</string>
+    <string name="update_status_failed">Impossible de vérifier les mises à jour</string>
+    <string name="update_status_offline">Hors ligne ?</string>
+    <string name="update_action_try_again">RÉESSAYER</string>
+    <string name="update_install_permission_error">Autorisez « Installer des applis inconnues » pour mochy, puis appuyez de nouveau sur Installer ici.</string>
+    <string name="update_back_desc">Retour</string>
+    <string name="update_changelog">Journal des modifications</string>
+    <string name="update_to_be_installed">À installer -</string>
+    <string name="update_download_failed">Échec du téléchargement</string>
+    <string name="update_downloading_progress">Téléchargement… %1$d%%</string>
+    <string name="update_no_apk">Aucun APK dans cette version</string>
+    <string name="update_install_here">Installer ici</string>
+    <string name="update_open_web">Ouvrir sur le web</string>
+
+    <!-- Artist Screen -->
+    <string name="artist_menu_shuffle">Lecture aléatoire</string>
+    <string name="artist_menu_start_radio">Démarrer la radio</string>
+    <string name="artist_menu_copy_link">Copier le lien</string>
+    <string name="artist_link_label">Lien de l\'artiste</string>
+    <string name="artist_top_songs">Meilleurs titres</string>
+    <string name="artist_albums">Albums</string>
+    <string name="artist_singles_eps">Singles &amp; EP</string>
+    <string name="artist_videos">Vidéos</string>
+    <string name="artist_concert">Concert</string>
+    <string name="artist_featured_on">Apparaît sur</string>
+    <string name="artist_similar">Artistes similaires</string>
+    <string name="artist_in_your_library">Dans votre bibliothèque</string>
+    <string name="artist_saved_albums_of">Albums de %1$s enregistrés</string>
+    <string name="artist_about">À propos de %1$s</string>
+    <string name="artist_load_failed">Impossible de charger cet artiste. Appuyez pour réessayer</string>
+
+    <!-- Playlist Screens -->
+    <string name="playlist_removed_song_from">%1$s supprimé de %2$s</string>
+    <string name="playlist_fallback_name">playlist</string>
+    <string name="playlist_drag_to_move">Glisser pour déplacer</string>
+    <string name="playlist_related">Playlists associées</string>
+    <string name="playlist_sort_order">Ordre de tri</string>
+    <string name="playlist_sort_desc"> (Décr.)</string>
+    <string name="playlist_sort_asc"> (Croiss.)</string>
+
+    <!-- Search & Genre Screens -->
+    <string name="genre_nothing_here">Rien ici pour l\'instant</string>
+    <string name="genre_featured">En vedette</string>
+    <string name="genre_from_the_community">De la communauté</string>
+    <string name="item_kind_album">Album</string>
+    <string name="item_kind_artist">Artiste</string>
+    <string name="item_kind_playlist">Playlist</string>
+    <string name="item_kind_video">Vidéo</string>
+    <string name="item_kind_song">Titre</string>
+    <string name="search_category_all">Tout</string>
+    <string name="search_category_music">Musique</string>
+    <string name="search_category_artist">Artiste</string>
+    <string name="search_category_video">Vidéo</string>
+    <string name="search_category_album">Album</string>
+    <string name="search_category_playlist">Playlist</string>
+    <string name="search_category_featured">En vedette</string>
+    <string name="search_top_results">Meilleurs résultats</string>
+    <string name="search_exact_matches">Correspondances exactes</string>
+    <string name="search_no_results">Aucun résultat</string>
+    <string name="search_placeholder_tracks_albums">Rechercher un titre, un album, des paroles…</string>
+    <string name="search_by_artist">par %1$s</string>
+
+    <!-- Suggestion Region Sheet -->
+    <string name="suggestion_choose_region">Choisir la région des suggestions</string>
+    <string name="suggestion_search_regions">Rechercher une région…</string>
+    <string name="suggestion_search_desc">Rechercher</string>
+    <string name="suggestion_system">Système</string>
+    <string name="suggestion_system_default">Par défaut du système</string>
+    <string name="suggestion_countries_regions">Pays &amp; régions</string>
+    <string name="suggestion_selected_desc">Sélectionné</string>
+
+    <!-- Donate Sheet -->
+    <string name="donate_dismiss_button">euh non j\'ai pas envie</string>
+    <string name="donate_thank_you_title">Arigatou ! :3</string>
+    <string name="donate_subtitle">Voici comment nous soutenir et faire un don !</string>
+    <string name="donate_kofi">Nous soutenir sur Ko-fi</string>
+    <string name="donate_sociabuzz">Nous soutenir sur SociaBuzz</string>
+    <string name="donate_sociabuzz_desc">Recommandé pour certains pays d\'Asie du Sud-Est et d\'Amérique latine</string>
+    <string name="donate_buymeacoffee">Nous soutenir sur Buy Me a Coffee</string>
+    <string name="donate_note">votre don, aussi petit soit-il, nous sera toujours très très utile :3</string>
+
+    <!-- Album Screen -->
+    <string name="album_more_by_artist">Plus de %1$s</string>
+    <string name="album_more_by_this_artist">Plus de cet artiste</string>
+    <string name="album_other_versions">Autres versions</string>
+    <string name="album_releases_for_you">Sorties pour vous</string>
+    <string name="album_explicit_tag">Explicite</string>
+    <string name="album_load_failed">Impossible de charger cet album. Appuyez pour réessayer</string>
+    <string name="playlist_menu_duplicates">Supprimer les doublons</string>
+    <string name="playlist_menu_duplicates_desc">Passer en revue les titres présents plusieurs fois</string>
+    <string name="duplicates_title">Doublons</string>
+    <string name="duplicates_looking">Recherche de titres présents en double…</string>
+    <string name="duplicates_none">Chaque titre de cette playlist n\'y figure qu\'une seule fois.</string>
+    <string name="duplicates_hint">Les doublons cochés seront supprimés. Les exemplaires identiques sont déjà cochés ; les autres versions, comme le clip vidéo, restent conservées sauf si vous les cochez.</string>
+    <string name="duplicates_group">%1$s · %2$s</string>
+    <string name="duplicates_row_first">Premier dans la playlist · #%1$d</string>
+    <string name="duplicates_row_same">Même titre en double · #%1$d</string>
+    <string name="duplicates_row_video">Clip vidéo · #%1$d</string>
+    <string name="duplicates_row_version">Autre version · #%1$d</string>
+    <string name="duplicates_nothing_ticked">Cochez un doublon pour le supprimer</string>
+    <string name="duplicates_removing">Suppression…</string>
+    <plurals name="duplicates_remove">
+        <item quantity="one">Supprimer %d titre</item>
+        <item quantity="other">Supprimer %d titres</item>
+    </plurals>
+    <plurals name="duplicates_removed">
+        <item quantity="one">%1$d doublon supprimé de %2$s</item>
+        <item quantity="other">%1$d doublons supprimés de %2$s</item>
+    </plurals>
+</resources>

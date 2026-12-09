@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_np_2x2">지금 재생 중 2×2</string>
+    <string name="widget_np_4x1">지금 재생 중 4×1</string>
+    <string name="widget_np_4x2">지금 재생 중 4×2</string>
+    <string name="widget_np_description">이전, 재생, 다음 버튼이 있는 지금 재생 중 카드</string>
+    <string name="widget_np_pill_description">좋아요, 재생, 반복 버튼이 있는 슬림한 지금 재생 중 알약</string>
+    <string name="widget_np_preview_title">곡 제목</string>
+    <string name="widget_np_preview_artist">아티스트</string>
+    <string name="widget_np_preview_title_artist">곡 제목 - 아티스트</string>
+    <string name="widget_np_previous">이전</string>
+    <string name="widget_np_next">다음</string>
+    <string name="widget_np_repeat">반복</string>
+    <string name="widget_np_lyrics_unavailable">가사를 사용할 수 없음</string>
+    <string name="widget_np_lyrics_loading">가사를 찾는 중…</string>
+    <string name="widget_np_lyrics_not_synced">이 곡의 가사는 싱크되지 않았어요</string>
+    <string name="widget_np_time_zero">00:00</string>
+</resources>

@@ -1,0 +1,506 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import com.android.build.api.dsl.ApplicationExtension
+import java.util.Properties
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.net.URL
+
+val localProperties = Properties()
+val localPropertiesFile = rootProject.file("local.properties")
+if (localPropertiesFile.exists()) {
+    localProperties.load(localPropertiesFile.inputStream())
+}
+plugins {
+    id("com.android.application")
+    alias(libs.plugins.hilt)
+    alias(libs.plugins.kotlin.ksp)
+    alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.protobufPlugin)
+}
+
+// the release key's passwords sit in local.properties on this mac and in env vars on ci, without them release falls back to the debug key
+fun releaseSecret(name: String): String? = localProperties.getProperty(name) ?: System.getenv(name)
+val releaseKeystore = file("keystore/release.keystore")
+val hasReleaseSigning = releaseKeystore.exists() && listOf("STORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD").all { releaseSecret(it) != null }
+
+extensions.configure<ApplicationExtension> {
+    namespace = "com.mochyy.mochymusic"
+    compileSdk = 37
+    ndkVersion = "27.0.12077973"
+
+    defaultConfig {
+        applicationId = "com.softify.app"
+        minSdk = 24
+        targetSdk = 37
+        versionCode = 500
+        versionName = "5.0.0"
+
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        vectorDrawables.useSupportLibrary = true
+
+        // LastFM API keys from local.properties locally, GitHub Secrets on CI. never commit them
+        val lastFmKey = localProperties.getProperty("LASTFM_API_KEY") ?: System.getenv("LASTFM_API_KEY") ?: ""
+        val lastFmSecret = localProperties.getProperty("LASTFM_SECRET") ?: System.getenv("LASTFM_SECRET") ?: ""
+
+        buildConfigField("String", "LASTFM_API_KEY", "\"$lastFmKey\"")
+        buildConfigField("String", "LASTFM_SECRET", "\"$lastFmSecret\"")
+
+        // the module store key stays out of BuildConfig/DEX and goes straight into a generated native C++ header with a per-build mask
+        val storeKey = localProperties.getProperty("MODULE_STORE_KEY") ?: System.getenv("MODULE_STORE_KEY") ?: ""
+        val expectedCertBytes: ByteArray = when {
+            hasReleaseSigning -> runCatching {
+                val ks = KeyStore.getInstance(KeyStore.getDefaultType())
+                releaseKeystore.inputStream().use { ks.load(it, releaseSecret("STORE_PASSWORD")!!.toCharArray()) }
+                val cert = ks.getCertificate(releaseSecret("KEY_ALIAS"))
+                MessageDigest.getInstance("SHA-256").digest(cert.encoded)
+            }.getOrDefault(ByteArray(0))
+            else -> (localProperties.getProperty("OFFICIAL_SIGNING_CERT_SHA256") ?: System.getenv("OFFICIAL_SIGNING_CERT_SHA256") ?: "")
+                .trim().replace(":", "").lowercase()
+                .takeIf { it.length == 64 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } }
+                ?.chunked(2)?.map { it.toInt(16).toByte() }?.toByteArray() ?: ByteArray(0)
+        }
+        val storeKeyBytes = storeKey.toByteArray(Charsets.UTF_8)
+        val storeGuardDir = layout.buildDirectory.dir("generated/store_guard").get().asFile
+        storeGuardDir.mkdirs()
+        fun deriveMask(seed: String, length: Int): ByteArray {
+            if (length <= 0) return ByteArray(0)
+            val out = ByteArray(length)
+            val sha = MessageDigest.getInstance("SHA-256")
+            var offset = 0
+            var block = 0
+            while (offset < length) {
+                val digest = sha.digest("$seed#$block".toByteArray(Charsets.UTF_8))
+                val take = minOf(digest.size, length - offset)
+                System.arraycopy(digest, 0, out, offset, take)
+                offset += take
+                block++
+            }
+            return out
+        }
+        fun toCArray(bytes: ByteArray): String =
+            if (bytes.isEmpty()) "0" else bytes.joinToString(", ") { "0x%02xu".format(it.toInt() and 0xff) }
+        val keyMask = deriveMask("store-key:${storeKey.length}:${storeKey.hashCode()}", storeKeyBytes.size)
+        val maskedKey = ByteArray(storeKeyBytes.size) { i ->
+            ((storeKeyBytes[i].toInt() xor keyMask[i].toInt() xor (i * 0x5A + 0xA5)) and 0xff).toByte()
+        }
+        val certMask = deriveMask("store-cert:${expectedCertBytes.contentHashCode()}", 32)
+        val maskedCert = ByteArray(32) { i ->
+            val raw = if (i < expectedCertBytes.size) expectedCertBytes[i].toInt() else 0
+            ((raw xor certMask[i].toInt() xor (i * 0x3D + 0x71)) and 0xff).toByte()
+        }
+        val headerContent = buildString {
+            appendLine("#pragma once")
+            appendLine("#include <cstddef>")
+            appendLine("#include <cstdint>")
+            appendLine("namespace {")
+            appendLine("constexpr size_t kStoreKeyLen = ${storeKeyBytes.size}u;")
+            appendLine("constexpr uint8_t kStoreMask[${maxOf(1, keyMask.size)}] = { ${toCArray(keyMask)} };")
+            appendLine("constexpr uint8_t kStoreData[${maxOf(1, maskedKey.size)}] = { ${toCArray(maskedKey)} };")
+            appendLine("constexpr int kRequireReleasePackage = ${if (hasReleaseSigning) 1 else 0};")
+            appendLine("constexpr int kHasExpectedCert = ${if (expectedCertBytes.size == 32) 1 else 0};")
+            appendLine("constexpr uint8_t kExpectedCertMask[32] = { ${toCArray(certMask)} };")
+            appendLine("constexpr uint8_t kExpectedCertData[32] = { ${toCArray(maskedCert)} };")
+            appendLine("}")
+        }
+        val headerFile = File(storeGuardDir, "store_guard_data.h")
+        if (!headerFile.exists() || headerFile.readText() != headerContent) {
+            headerFile.writeText(headerContent)
+        }
+        externalNativeBuild {
+            cmake {
+                arguments += "-DSTORE_GUARD_DIR=${storeGuardDir.absolutePath}"
+            }
+        }
+
+        // libre.fm the same way, it takes any 32 character key and never checks the secret, so a build without its own like a fork or a ci run with no secrets gets one made from the app id instead of losing libre.fm
+        fun libreFmStandIn(name: String) = MessageDigest.getInstance("MD5")
+            .digest("$applicationId.librefm.$name".toByteArray()).joinToString("") { "%02x".format(it) }
+        val libreFmKey = localProperties.getProperty("LIBREFM_API_KEY")
+            ?: System.getenv("LIBREFM_API_KEY")?.takeIf { it.isNotEmpty() } ?: libreFmStandIn("key")
+        val libreFmSecret = localProperties.getProperty("LIBREFM_SECRET")
+            ?: System.getenv("LIBREFM_SECRET")?.takeIf { it.isNotEmpty() } ?: libreFmStandIn("secret")
+        buildConfigField("String", "LIBREFM_API_KEY", "\"$libreFmKey\"")
+        buildConfigField("String", "LIBREFM_SECRET", "\"$libreFmSecret\"")
+
+        // the discord app mochy signs in throught, discord sends the login back to the discord callback so the manifest needs the id too, and without one the discord page says so instead of opening a login that can't come back
+        val discordClientId = localProperties.getProperty("DISCORD_CLIENT_ID")
+            ?: System.getenv("DISCORD_CLIENT_ID") ?: ""
+        buildConfigField("String", "DISCORD_CLIENT_ID", "\"$discordClientId\"")
+        manifestPlaceholders["discordRedirectScheme"] =
+            if (discordClientId.isNotBlank()) "discord-$discordClientId" else "mochy-discord-unset"
+
+        // the dropbox and microsoft apps cloud backups sign in through (setup in docs/notes/backup.md), a blank one shows "not set up"
+        val dropboxAppKey = localProperties.getProperty("DROPBOX_APP_KEY") ?: System.getenv("DROPBOX_APP_KEY") ?: ""
+        val oneDriveClientId = localProperties.getProperty("ONEDRIVE_CLIENT_ID") ?: System.getenv("ONEDRIVE_CLIENT_ID") ?: ""
+        buildConfigField("String", "DROPBOX_APP_KEY", "\"$dropboxAppKey\"")
+        buildConfigField("String", "ONEDRIVE_CLIENT_ID", "\"$oneDriveClientId\"")
+
+//add nightly build label support
+        val isNightly = project.hasProperty("nightly") && project.property("nightly") == "true"
+        buildConfigField("Boolean", "IS_NIGHTLY", isNightly.toString())
+
+        // when this build's code was made, its commit and not the wall clock so it only changes with the code, the developer space counts issues, commits and releases since then
+        val buildTimeMillis = runCatching {
+            providers.exec {
+                commandLine("git", "log", "-1", "--format=%ct")
+                isIgnoreExitValue = true
+            }.standardOutput.asText.get().trim().toLong() * 1000L
+        }.getOrDefault(0L)
+        buildConfigField("long", "BUILD_TIME_MILLIS", "${buildTimeMillis}L")
+    }
+    
+
+    flavorDimensions += listOf("abi", "variant")
+    productFlavors {
+        // FOSS variant (default) - self-updating, no Google Play Services
+        create("foss") {
+            dimension = "variant"
+            isDefault = true
+            buildConfigField("Boolean", "CAST_AVAILABLE", "false")
+        }
+
+        // F-Droid variant - F-Droid policy compliant (strips package install permissions)
+        create("fdroid") {
+            dimension = "variant"
+            buildConfigField("Boolean", "CAST_AVAILABLE", "false")
+        }
+
+        // GMS variant - with Google Cast support (requires Google Play Services)
+        create("gms") {
+            dimension = "variant"
+            buildConfigField("Boolean", "CAST_AVAILABLE", "true")
+        }
+        
+        create("universal") {
+            dimension = "abi"
+            buildConfigField("String", "ARCHITECTURE", "\"universal\"")
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64") }
+        }
+        create("arm64") {
+            dimension = "abi"
+            buildConfigField("String", "ARCHITECTURE", "\"arm64\"")
+            ndk { abiFilters += "arm64-v8a" }
+        }
+        create("armeabi") {
+            dimension = "abi"
+            buildConfigField("String", "ARCHITECTURE", "\"armeabi\"")
+            ndk { abiFilters += "armeabi-v7a" }
+        }
+        create("x86") {
+            dimension = "abi"
+            buildConfigField("String", "ARCHITECTURE", "\"x86\"")
+            ndk { abiFilters += "x86" }
+        }
+        create("x86_64") {
+            dimension = "abi"
+            buildConfigField("String", "ARCHITECTURE", "\"x86_64\"")
+            ndk { abiFilters += "x86_64" }
+        }
+    }
+
+    sourceSets {
+        getByName("fdroid") {
+            java.directories.add("src/foss/kotlin")
+            res.directories.add("src/foss/res")
+        }
+    }
+
+    signingConfigs {
+        create("persistentDebug") {
+            storeFile = file("persistent-debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseKeystore
+                storePassword = releaseSecret("STORE_PASSWORD")
+                keyAlias = releaseSecret("KEY_ALIAS")
+                keyPassword = releaseSecret("KEY_PASSWORD")
+            }
+        }
+        getByName("debug") {
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+            storePassword = "android"
+            storeFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            isCrunchPngs = true
+            isDebuggable = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            // a fork or a ci run without the key still gets a release build, signed with the debug key
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
+            // only this build type carries the release key, so only its store guard insists on the release id and certificate
+            externalNativeBuild { cmake { arguments += "-DSTORE_GUARD_SIGNED=ON" } }
+        }
+        debug {
+            applicationIdSuffix = ".debug"
+            isDebuggable = true
+            signingConfig = signingConfigs.getByName("debug")
+        }
+
+        // release identical performance with the profiler still attachable, not debuggable is what makes release fast but it locks out studio's profiler and perfetto's app level tracks, so profileable re-opens exactly those and frame timings measured here are the ones users really get, and it installs alongside debug and release under its own application id
+        create("profileable") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".profileable"
+            isProfileable = true
+            signingConfig = signingConfigs.getByName("debug")
+            // signed with the debug key, so the release-only store guard check would lock it out of the module store
+            externalNativeBuild { cmake { arguments -= "-DSTORE_GUARD_SIGNED=ON" } }
+            // the provider modules only publish debug and release variants, without this resolving a profileable variant of the providers fails
+            matchingFallbacks += listOf("release")
+            proguardFiles("proguard-profileable.pro")
+        }
+
+        // not debuggable so ART uses the baseline profile, but no r8, so it builds about as fast as debug
+        create("fast") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".fast"
+            isDebuggable = false
+            isProfileable = true
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("debug")
+            // the provider modules only publish debug and release variants
+            matchingFallbacks += listOf("debug")
+        }
+    }
+
+    // audio pass's direct usb driver and aaudio exclusive output (app/src/main/cpp)
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
+
+    compileOptions {
+        isCoreLibraryDesugaringEnabled = true
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
+    }
+
+    kotlin {
+        jvmToolchain(21)
+        compilerOptions {
+            freeCompilerArgs.add("-Xannotation-default-target=param-property")
+            jvmTarget.set(JvmTarget.JVM_21)
+        }
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+        // the pack sandbox talks to mochy over aidl
+        aidl = true
+    }
+
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
+    lint {
+        lintConfig = file("lint.xml")
+        warningsAsErrors = false
+        abortOnError = false
+        checkDependencies = false
+    }
+
+    androidResources {
+        generateLocaleConfig = true
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = false
+            keepDebugSymbols += listOf(
+                "**/libandroidx.graphics.path.so",
+                "**/libdatastore_shared_counter.so"
+            )
+        }
+        resources {
+            merges += "/META-INF/{AL2.0,LGPL2.1}"
+            merges += "META-INF/NOTICE.md"
+            merges += "META-INF/LICENSE.md"
+            excludes += "META-INF/CONTRIBUTORS.md"
+            excludes += "META-INF/INDEX.LIST"
+            excludes += "META-INF/io.netty.versions.properties"
+            excludes += "META-INF/*.version"
+            excludes += "META-INF/CHANGES"
+            excludes += "META-INF/README.md"
+            excludes += "META-INF/proguard/**"
+            excludes += "META-INF/maven/**"
+            excludes += "META-INF/com.android.tools/**"
+            excludes += "DebugProbesKt.bin"
+            excludes += "google/protobuf/**"
+            excludes += "src/google/protobuf/**"
+            excludes += "**/*.proto"
+        }
+    }
+}
+
+protobuf {
+    protoc {
+        artifact = "com.google.protobuf:protoc:${libs.versions.protobuf.get()}"
+    }
+    generateProtoTasks {
+        all().forEach { task ->
+            task.builtins {
+                create("java") {
+                    option("lite")
+                }
+                create("kotlin") {
+                    option("lite")
+                }
+            }
+        }
+    }
+}
+
+// compose compiler tuning, source information is what makes every composable group emit source position metadata for the layout inspector and in a shipping build it's pure per composition overhead, so keep it on for debug and turn it off for release, and the metrics and reports destinations are opt in with the compose metrics flag then read the compose reports folder for the non skippable composables and unstable parameters
+composeCompiler {
+    // computed eagerly at configuration time rather than in a provider since reading the start parameter during task execution breaks the configuration cache this project enables, and both release and profileable must strip source info since profileable exists to measure release performance
+    val buildingReleaseLike = gradle.startParameter.taskNames.any { name ->
+        name.contains("Release", ignoreCase = true) ||
+            name.contains("Profileable", ignoreCase = true) ||
+            name.contains("Fast", ignoreCase = true)
+    }
+    includeSourceInformation.set(!buildingReleaseLike)
+
+    if (project.hasProperty("composeMetrics")) {
+        metricsDestination.set(layout.buildDirectory.dir("compose-metrics"))
+        reportsDestination.set(layout.buildDirectory.dir("compose-reports"))
+    }
+
+    // treat these as immutable or stable without annotating them at every declaration site, compose otherwise infers list typed parameters as unstable which under strong skipping downgrades those composables to instance equality and makes them re-run whenever a caller rebuilds the list
+    stabilityConfigurationFiles.add(
+        rootProject.layout.projectDirectory.file("compose_compiler_config.conf")
+    )
+}
+
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    compilerOptions {
+        freeCompilerArgs.addAll(
+            "-opt-in=kotlin.RequiresOptIn"
+        )
+        suppressWarnings.set(false)
+    }
+}
+
+dependencies {
+    implementation(libs.guava)
+    implementation(libs.coroutines.guava)
+    implementation(libs.concurrent.futures)
+
+    implementation(libs.activity)
+    implementation(libs.hilt.navigation)
+    implementation(libs.datastore)
+
+    implementation(libs.compose.runtime)
+    // the profiling build names every composable in system traces, so a slow frame says what it was
+    "profileableImplementation"("androidx.compose.runtime:runtime-tracing:1.10.2")
+    "profileableImplementation"("androidx.tracing:tracing-perfetto-binary:1.0.1")
+    implementation(libs.compose.foundation)
+    implementation(libs.compose.ui)
+    implementation(libs.compose.ui.util)
+    // tooling must not ship in release since it pulls in the inspector which keeps composition inspection tables reachable, nothing in main imports it and there are no previews so debug only costs us nothing
+    debugImplementation(libs.compose.ui.tooling)
+    implementation(libs.compose.animation)
+    implementation(libs.compose.reorderable)
+
+    implementation(libs.viewmodel)
+    implementation(libs.viewmodel.compose)
+    implementation(libs.lifecycle.process)
+
+    implementation(libs.material3)
+    implementation(libs.palette)
+    implementation(libs.materialKolor)
+
+    implementation(libs.appcompat)
+
+    implementation(libs.coil)
+    implementation(libs.coil.svg)
+    implementation(libs.coil.network.okhttp)
+
+    implementation(libs.shimmer)
+
+    implementation(libs.media3)
+    implementation(libs.media3.session)
+    implementation(libs.car.app)
+    implementation(libs.car.app.projected)
+    implementation(libs.androidx.media)
+    implementation(libs.media3.hls)
+    implementation(libs.media3.dash)
+    implementation(libs.media3.ui)
+    implementation(libs.media3.okhttp)
+    // ffmpeg decodes alac (and flac, opus...) on phones that have no decoder of their own for it
+    implementation(libs.media3.ffmpeg)
+    // song share videos: decode the background, mix in the song, encode the mp4
+    implementation(libs.media3.transformer)
+    implementation(libs.media3.effect)
+
+    // Google Cast - only included in GMS flavor (not available in F-Droid/FOSS builds)
+    "gmsImplementation"(libs.media3.cast)
+    "gmsImplementation"(libs.mediarouter)
+    "gmsImplementation"(libs.cast.framework)
+
+    implementation(libs.room.runtime)
+    implementation(libs.kuromoji.ipadic)
+    implementation(libs.tinypinyin)
+    ksp(libs.room.compiler)
+    implementation(libs.room.ktx)
+
+    implementation(libs.hilt)
+    implementation(libs.jsoup)
+    ksp(libs.hilt.compiler)
+
+    implementation(project(":providers:lastfm"))
+    implementation(project(":providers:shazamkit"))
+    implementation(project(":modules:api"))
+    implementation(project(":modules:pack"))
+    implementation(project(":modules:monochrome"))
+    implementation(project(":modules:jiosaavn"))
+    implementation(project(":modules:bridge"))
+
+
+    implementation(libs.ktor.client.core)
+    implementation(libs.ktor.client.okhttp)
+    implementation(libs.ktor.client.content.negotiation)
+    implementation(libs.ktor.serialization.json)
+
+    // Protobuf for message serialization (lite version for Android)
+    implementation(libs.protobuf.javalite)
+    implementation(libs.protobuf.kotlin.lite)
+
+    coreLibraryDesugaring(libs.desugaring)
+    implementation(libs.timber)
+    implementation(libs.smoothCorner)
+    implementation("androidx.compose.material:material-icons-extended:1.7.8")
+    implementation(libs.work.runtime.ktx)
+    implementation(libs.androidx.core.splashscreen)
+    implementation(libs.androidx.webkit)
+
+    testImplementation(libs.junit)
+    androidTestImplementation(libs.junit)
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+}

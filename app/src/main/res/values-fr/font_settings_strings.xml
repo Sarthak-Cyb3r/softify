@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="customise_font">Police</string>
+    <string name="customise_font_open_customizer">Ouvrir la personnalisation de police</string>
+    <string name="customise_font_default">Par défaut</string>
+    <string name="customise_font_system">Système</string>
+    <string name="customise_font_custom">Personnalisée</string>
+    <string name="customise_font_sample">Lecture en cours · ABC 123</string>
+    <string name="customise_font_import">Importer une police</string>
+    <string name="customise_font_replace">Changer</string>
+    <string name="customise_font_remove">Supprimer</string>
+    <string name="customise_font_file_help">Choisissez un fichier .ttf ou .otf jusqu\'à 32 Mo.</string>
+    <string name="customise_font_missing">La police importée est indisponible sur cet appareil. Importez une police pour la réutiliser.</string>
+    <string name="customise_font_invalid">Ce fichier n\'est pas une police prise en charge. Choisissez un fichier .ttf ou .otf.</string>
+    <string name="customise_font_too_large">La police dépasse la limite de 32 Mo.</string>
+    <string name="customise_font_storage_error">Impossible d\'ouvrir le sélecteur de fichiers ou d\'enregistrer la police.</string>
+
+    <string name="customise_font_role_heading">Titre</string>
+    <string name="customise_font_role_subheading">Sous-titre</string>
+    <string name="customise_font_role_global">Globale</string>
+    <string name="customise_font_follow_global">Comme Globale</string>
+    <string name="customise_font_following_value">%1$s · Globale</string>
+    <string name="customise_font_picker_title">Police (%1$s)</string>
+    <string name="customise_font_reset_role">Réinitialiser la police (%1$s)</string>
+    <string name="customise_font_style_bold">Gras</string>
+    <string name="customise_font_style_italic">Italique</string>
+    <string name="customise_font_style_light">Léger</string>
+    <string name="customise_font_kind_builtin">Intégrée</string>
+    <string name="customise_font_kind_variable">Variable</string>
+    <string name="customise_font_kind_custom">Personnalisée</string>
+    <string name="customise_font_single_style">Normal uniquement</string>
+    <string name="customise_font_meta_pair">%1$s · %2$s</string>
+    <string name="customise_font_summary_custom">%1$s · rôles personnalisés</string>
+    <string name="customise_font_preview_heading">Bonjour</string>
+    <string name="customise_font_preview_subheading">Écoutés récemment</string>
+    <string name="customise_font_preview_track_1">Échos de minuit</string>
+    <string name="customise_font_preview_artist_1">Mochy Mix</string>
+    <string name="customise_font_preview_track_2">Horizon velours</string>
+    <string name="customise_font_preview_artist_2">Route de nuit</string>
+    <string name="customise_font_preview_track_3">Onde douce</string>
+    <string name="customise_font_preview_artist_3">Sessions Lo-Fi</string>
+</resources>

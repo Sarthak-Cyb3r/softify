@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- audio pass : page du labo audio pour les DAC USB, les codecs Bluetooth et la sortie bit-perfect -->
+    <string name="audiopass_hub_title">Audio Pass</string>
+    <string name="audiopass_title_first">DAC</string>
+    <string name="audiopass_title_second">et sorties</string>
+    <string name="audiopass_joined">%1$s · %2$s</string>
+
+    <string name="audiopass_status_label">statut</string>
+    <string name="audiopass_status_connected">Connecté</string>
+    <string name="audiopass_status_driven">Piloté par Mochy</string>
+    <string name="audiopass_status_bluetooth">Bluetooth</string>
+    <string name="audiopass_status_wired">Casque</string>
+    <string name="audiopass_status_none">Non connecté</string>
+    <string name="audiopass_status_none_hint">Branchez un USB DAC ou connectez votre casque.</string>
+    <string name="audiopass_kind_usb">USB DAC</string>
+    <string name="audiopass_kind_speaker">Haut-parleur du téléphone</string>
+
+    <string name="audiopass_info_dac">DAC</string>
+    <string name="audiopass_info_maker">Fabricant</string>
+    <string name="audiopass_info_usb">Audio USB</string>
+    <string name="audiopass_info_takes">Accepte</string>
+    <string name="audiopass_info_bitperfect">Bit-perfect</string>
+    <string name="audiopass_info_mixer">Mixeur Android</string>
+    <string name="audiopass_info_id">ID</string>
+    <string name="audiopass_info_power">Alimentation</string>
+    <string name="audiopass_info_mic">Micro</string>
+    <string name="audiopass_info_headphones">Casque</string>
+    <string name="audiopass_info_codec">Codec</string>
+    <string name="audiopass_info_quality">Qualité</string>
+    <string name="audiopass_info_also">Accepte aussi</string>
+    <string name="audiopass_info_output">Sortie</string>
+    <string name="audiopass_info_playing">Lecture</string>
+
+    <string name="audiopass_value_uac">UAC %1$d</string>
+    <string name="audiopass_value_uac_async">UAC %1$d · fonctionne sur sa propre horloge</string>
+    <string name="audiopass_value_any_rate">Toute fréquence</string>
+    <string name="audiopass_value_khz">%1$s kHz</string>
+    <string name="audiopass_value_bits">%1$s bits</string>
+    <string name="audiopass_value_needs_14">Requiert Android 14</string>
+    <string name="audiopass_value_not_offered">Non proposé par ce DAC</string>
+    <string name="audiopass_value_power">Demande jusqu\'à %1$d mA</string>
+    <string name="audiopass_value_firmware">%1$s · micrologiciel %2$s</string>
+    <string name="audiopass_value_yes">Oui</string>
+    <string name="audiopass_value_no">Non</string>
+    <string name="audiopass_value_kbps">%1$d kbps</string>
+    <string name="audiopass_value_adaptive">Adaptatif</string>
+    <string name="audiopass_value_jack">Prise casque</string>
+    <string name="audiopass_value_le_audio">LE Audio</string>
+    <string name="audiopass_value_unknown">Pas encore communiqué par ce téléphone</string>
+
+    <string name="audiopass_bt_reencoded">Le Bluetooth réencode toujours la musique : ce n\'est jamais bit-perfect. Un meilleur codec réduit simplement les pertes.</string>
+    <string name="audiopass_bt_lossless">aptX Lossless conserve la qualité CD tant que le signal est fort.</string>
+    <string name="audiopass_bt_better">Votre casque peut utiliser %1$s, mais %2$s est actif actuellement. Vous pouvez changer cela dans les Options pour les développeurs.</string>
+    <string name="audiopass_bt_ldac_low">LDAC est réglé sur %1$s. Le mode 990 kbps offre le meilleur son lorsque le téléphone est proche.</string>
+    <string name="audiopass_bt_open_developer">Ouvrir les options développeur</string>
+    <string name="audiopass_bt_developer_off">Activez d\'abord les Options pour les développeurs : appuyez 7 fois sur Numéro de build dans À propos du téléphone.</string>
+    <string name="audiopass_bt_permission">Afficher le codec</string>
+    <string name="audiopass_bt_permission_hint">Mochy a besoin de l\'autorisation Appareils à proximité pour détecter le codec utilisé par votre casque.</string>
+    <string name="audiopass_bt_unknown_hint">Ce téléphone n\'indique pas immédiatement le codec aux applications. Il apparaîtra ici dès qu\'il changera.</string>
+
+    <string name="audiopass_options">Options</string>
+    <string name="audiopass_prefer_usb">Utiliser le DAC une fois branché</string>
+    <string name="audiopass_hires">Sortie Hi-Res (32 bits)</string>
+    <string name="audiopass_exclusive">Mode exclusif</string>
+    <string name="audiopass_resampler">Rééchantillonneur Hi-Fi de Mochy</string>
+    <string name="audiopass_passthrough">Passthrough bit-perfect</string>
+    <string name="audiopass_modes">Modes</string>
+    <string name="audiopass_mode_song_rate">Fréquence du titre</string>
+    <string name="audiopass_mode_song_rate_desc">Android règle le DAC à la fréquence propre de chaque titre. Les effets restent actifs.</string>
+    <string name="audiopass_mode_bit_perfect">Bit-perfect</string>
+    <string name="audiopass_mode_bit_perfect_desc">Android transmet chaque titre sans perte au DAC sans aucune modification.</string>
+    <string name="audiopass_mode_direct_usb">USB direct</string>
+    <string name="audiopass_mode_direct_usb_desc">Mochy pilote directement le DAC sur toute version d\'Android et règle le volume sur le DAC. Demande l\'accès USB.</string>
+    <string name="audiopass_mode_exclusive_usb">USB exclusif</string>
+    <string name="audiopass_mode_exclusive_usb_desc">Le DAC s\'ouvre uniquement pour Mochy à la fréquence du titre. Tous les téléphones ne l\'autorisent pas.</string>
+    <string name="audiopass_mode_exclusive_dac">DAC intégré</string>
+    <string name="audiopass_mode_exclusive_dac_desc">Pour les baladeurs équipés d\'un DAC dédié : la prise casque s\'ouvre uniquement pour Mochy.</string>
+    <string name="audiopass_mode_needs">Requiert Android %1$s</string>
+
+    <string name="audiopass_blockers_title">Le mode bit-perfect attend la désactivation de ces options</string>
+    <string name="audiopass_blockers_clear_title">Rien ne fait obstacle</string>
+    <string name="audiopass_blockers_button">Tout désactiver</string>
+    <string name="audiopass_blocker_equalizer">Égaliseur</string>
+    <string name="audiopass_blocker_fx">Effets audio</string>
+    <string name="audiopass_blocker_volume">Volume inférieur à 100 %</string>
+    <string name="audiopass_blocker_normalization">Uniformiser les titres (normalisation)</string>
+    <string name="audiopass_blocker_speed">Vitesse ou hauteur modifiée</string>
+    <string name="audiopass_blocker_transitions">Fondu enchaîné ou effet de fondu</string>
+    <string name="audiopass_blocker_silence">Ignorer les silences ou haptique</string>
+    <string name="audiopass_blocker_lossy">Les titres avec perte (YouTube, Apple Music) sont toujours lus normalement.</string>
+    <string name="audiopass_now_bitperfect">Bit-perfect vers %1$s · %2$s kHz · %3$s bits</string>
+    <string name="audiopass_now_untouched">Transmis intact vers %1$s · %2$s kHz · %3$s bits. Ce titre avait déjà été compressé avant d\'arriver ici.</string>
+    <string name="audiopass_now_inexact">Parvient à %1$s sans modification, mais les échantillons de ce titre avaient déjà été arrondis avant d\'arriver dans Mochy.</string>
+    <string name="audiopass_now_waiting">Prêt. Le prochain titre compatible ira directement au DAC.</string>
+    <string name="audiopass_now_fell">Un titre en %1$s kHz et %2$s bits n\'a pas pu ouvrir le DAC ainsi ; il est donc lu normalement.</string>
+    <string name="audiopass_usb_title">USB direct</string>
+    <string name="audiopass_usb_permission">Autoriser l\'accès USB</string>
+    <string name="audiopass_usb_permission_hint">Android le demande à chaque branchement du DAC. Tant que vous ne l\'autorisez pas, les titres sont lus normalement.</string>
+    <string name="audiopass_usb_no_dac">Branchez un USB DAC et Mochy prend le relais.</string>
+    <string name="audiopass_fixed_volume">DAC sans contrôle de volume propre</string>
+    <string name="audiopass_usb_driver">Pilote USB</string>
+    <string name="audiopass_usb_driver_mochy">Propre à Mochy</string>
+    <string name="audiopass_usb_driver_libusb">libusb</string>
+    <string name="audiopass_usb_driver_desc">Le pilote propre à Mochy dialogue directement avec le DAC. libusb est la bibliothèque open source utilisée par de nombreux lecteurs audio USB ; essayez-la si un DAC produit des clics, reste muet ou ne démarre pas, puis revenez en arrière si ce n\'est pas mieux.</string>
+    <string name="audiopass_dac_volume">Volume du DAC</string>
+    <string name="audiopass_dac_volume_desc">Réglé directement sur le DAC, sans mise à l\'échelle du son. Les touches de volume le contrôlent aussi.</string>
+    <string name="audiopass_value_db">%1$s dB</string>
+    <string name="audiopass_blocker_lossy_direct">Les titres avec perte vont aussi au DAC sans modification. Ils ont seulement été compressés avant d\'arriver ici.</string>
+    <string name="audiopass_blockers_restore">Réactiver ces options</string>
+    <string name="audiopass_beta">BÊTA</string>
+
+    <!-- ligne de la fiche de statistiques indiquant si le titre est allé directement au DAC, et sinon pourquoi -->
+    <string name="audiopass_stat_label">Passthrough</string>
+    <string name="audiopass_stat_off">Désactivé, les titres passent par le mixeur Android</string>
+    <string name="audiopass_stat_song_rate">Fréquence du titre : Android mixe toujours le son</string>
+    <string name="audiopass_stat_old_android">Ce mode requiert Android %1$s</string>
+    <string name="audiopass_stat_blocked">En attente de désactivation : %1$s</string>
+    <string name="audiopass_stat_skip_busy">L\'autre titre du fondu enchaîné utilise le DAC en ce moment</string>
+    <string name="audiopass_stat_skip_format">Le format de ce titre ne peut pas aller directement au DAC</string>
+    <string name="audiopass_stat_skip_lossy">Les titres avec perte sont lus normalement dans ce mode</string>
+    <string name="audiopass_stat_skip_decoded_16">Ce titre a démarré avant l\'activation du passthrough et a déjà été réduit en 16 bits. Le suivant ira directement au DAC</string>
+    <string name="audiopass_stat_skip_fell">Cette fréquence et cette profondeur de bits n\'ont pas pu ouvrir le DAC précédemment ; lecture normale</string>
+    <string name="audiopass_stat_skip_no_dac">Aucun DAC trouvé pour ce mode. Branchez-le ou choisissez un autre mode</string>
+    <string name="audiopass_stat_skip_no_access">Mochy ne peut pas encore utiliser le DAC. Appuyez sur Autoriser l\'accès USB sur la page Audio Pass</string>
+    <string name="audiopass_stat_skip_dac_cant">Votre DAC ne dispose d\'aucun réglage pour la fréquence et la profondeur de bits de ce titre</string>
+    <string name="audiopass_stat_unknown">Activé, mais ce titre a été lu normalement</string>
+
+    <!-- affiché lorsque le passthrough est activé alors qu'une option modifie encore le son -->
+    <string name="audiopass_offer_title">Quelques options font obstacle</string>
+    <string name="audiopass_offer_body">Le passthrough ne prend les titres en charge que si rien ne modifie le son. Ces options sont actuellement activées :</string>
+    <string name="audiopass_offer_keep">Les laisser activées</string>
+</resources>

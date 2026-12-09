@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="integration_backup_name">백업</string>
+    <string name="integration_backup_desc">보관함과 감상 통계를 내 클라우드에 안전하게 보관해요</string>
+    <string name="backup_page_subtitle">플레이리스트, 좋아요, 감상 통계, 연말 결산, 프로필, 설정을 내 클라우드에 보관해요. 노래 파일은 빼서 백업이 가벼워요.</string>
+    <string name="backup_group_where">백업 위치</string>
+    <string name="backup_not_set_up">이 빌드에서는 설정되지 않았어요</string>
+    <string name="backup_signed_in_as">%1$s(으)로 로그인됨</string>
+    <string name="backup_webdav_connected">%1$s에 백업 중</string>
+    <string name="backup_waiting_browser">브라우저에서 로그인을 마쳐 주세요</string>
+    <string name="backup_finishing_sign_in">로그인하는 중…</string>
+    <string name="backup_no_browser">이 폰에 로그인할 브라우저가 없어요.</string>
+    <string name="backup_dropbox_notice">드롭박스 백업은 아직 시험 중이에요. 처음 500명만 연결할 수 있고, 드롭박스가 Mochy를 승인하기 전까지는 더 일찍 새 로그인을 막을 수도 있어요. 드롭박스가 안 되면 WebDAV는 제한이 없어요.</string>
+    <string name="backup_disconnect">연결 끊기</string>
+    <string name="backup_connected_toast">연결됐어요. 이제 %1$s에 백업돼요.</string>
+    <string name="backup_group_backups">백업</string>
+    <string name="backup_now">지금 백업</string>
+    <string name="backup_last">마지막 백업 %1$s · %2$s</string>
+    <string name="backup_never">아직 백업이 없어요</string>
+    <string name="backup_connect_first">먼저 위에서 클라우드를 연결해 주세요</string>
+    <string name="backup_packing">묶는 중… %1$d%%</string>
+    <string name="backup_uploading">올리는 중… %1$d%%</string>
+    <string name="backup_downloading">받는 중… %1$d%%</string>
+    <string name="backup_unpacking">푸는 중… %1$d%%</string>
+    <string name="backup_restored">복원했어요. Mochy를 다시 시작하는 중…</string>
+    <string name="backup_done_toast">%1$s에 백업했어요</string>
+    <string name="backup_last_failed">지난 자동 백업이 실패했어요. %1$s</string>
+    <string name="backup_restore_title">백업 복원</string>
+    <string name="backup_auto_title">자동으로 백업</string>
+    <string name="backup_auto_desc">인터넷이 연결되면 백그라운드에서 실행되고, 바뀐 게 없으면 건너뛰어요</string>
+    <string name="backup_every">백업 주기</string>
+    <string name="backup_keep">클라우드에 남길 개수</string>
+    <string name="backup_keep_note">백업할 때마다 이 폰의 오래된 백업을 지워서 이 개수만 남겨요. 다른 폰의 백업은 건드리지 않아요.</string>
+    <plurals name="backup_every_minutes">
+        <item quantity="one">Every minute</item>
+        <item quantity="other">%d분마다</item>
+    </plurals>
+    <plurals name="backup_every_hours">
+        <item quantity="one">Every hour</item>
+        <item quantity="other">%d시간마다</item>
+    </plurals>
+    <plurals name="backup_every_days">
+        <item quantity="one">Every day</item>
+        <item quantity="other">%d일마다</item>
+    </plurals>
+    <plurals name="backup_every_weeks">
+        <item quantity="one">Every week</item>
+        <item quantity="other">%d주마다</item>
+    </plurals>
+    <plurals name="backup_keep_count">
+        <item quantity="one">%d backup</item>
+        <item quantity="other">백업 %d개</item>
+    </plurals>
+    <string name="backup_restore_body">하나를 고르세요. 보관함, 통계, 설정이 그 백업의 내용으로 바뀌고 Mochy가 다시 시작돼요. 다운로드한 노래는 그대로예요.</string>
+    <string name="backup_restore_loading">클라우드를 살펴보는 중…</string>
+    <string name="backup_restore_empty">아직 백업이 없어요.</string>
+    <string name="backup_restore_item">%1$s · %2$s</string>
+    <string name="backup_restore_this">복원하고 다시 시작</string>
+    <string name="backup_try_again">다시 시도</string>
+    <string name="webdav_title">WebDAV 서버 연결</string>
+    <string name="webdav_body">이 주소의 Mochy Backups 폴더에 백업돼요. 비밀번호는 이 폰에만 저장되고 백업에는 들어가지 않아요.</string>
+    <string name="webdav_address">서버 주소</string>
+    <string name="webdav_address_hint">https://cloud.example.com/remote.php/dav/files/you/</string>
+    <string name="webdav_username_hint">사용자 이름</string>
+    <string name="webdav_password_hint">비밀번호 또는 앱 비밀번호</string>
+    <string name="webdav_connect">연결</string>
+    <string name="webdav_connecting">확인하는 중…</string>
+    <string name="cloud_problem_offline">클라우드에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.</string>
+    <string name="cloud_problem_signed_out">그쪽 로그인이 풀렸어요. 계속 백업하려면 다시 로그인해 주세요.</string>
+    <string name="cloud_problem_wrong_login">서버가 사용자 이름이나 비밀번호를 거절했어요.</string>
+    <string name="cloud_problem_bad_address">서버 주소가 아닌 것 같아요.</string>
+    <string name="cloud_problem_not_found">서버에서 그 폴더를 찾지 못했어요. 주소를 확인해 주세요.</string>
+    <string name="cloud_problem_not_webdav">그 주소는 WebDAV 서버처럼 응답하지 않아요. 확인하고 다시 시도해 주세요.</string>
+    <string name="cloud_problem_full">클라우드 용량이 가득 찼어요. 공간을 비운 뒤 다시 시도해 주세요.</string>
+    <string name="cloud_problem_no_room">백업을 묶지 못했어요. 폰에 여유 공간이 있는지 확인하고 다시 시도해 주세요.</string>
+    <string name="cloud_problem_busy">클라우드가 잠시 불안정해요. 조금 뒤 다시 시도해 주세요.</string>
+    <string name="cloud_problem_denied">로그인 화면에서 거절해서 아무것도 연결되지 않았어요.</string>
+    <string name="cloud_problem_expired">로그인 링크가 만료됐어요. 다시 로그인해 주세요.</string>
+</resources>

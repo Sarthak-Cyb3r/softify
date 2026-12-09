@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="import_notice_channel">Importation de musique</string>
+    <string name="import_notice_finished">Importation terminée</string>
+    <string name="import_notice_matched">%1$d sur %2$d titres trouvés</string>
+    <string name="import_notice_resync_failed">Impossible de resynchroniser « %1$s ». %2$s</string>
+    <plurals name="import_notice_added_missing">
+        <item quantity="one">%1$d nouveau titre ajouté à « %2$s ». %3$d autre introuvable sur YouTube Music</item>
+        <item quantity="other">%1$d nouveaux titres ajoutés à « %2$s ». %3$d autres introuvables sur YouTube Music</item>
+    </plurals>
+    <plurals name="import_notice_added">
+        <item quantity="one">%1$d nouveau titre ajouté à « %2$s »</item>
+        <item quantity="other">%1$d nouveaux titres ajoutés à « %2$s »</item>
+    </plurals>
+    <plurals name="import_notice_missing">
+        <item quantity="one">Impossible de trouver %1$d nouveau titre sur YouTube Music</item>
+        <item quantity="other">Impossible de trouver %1$d nouveaux titres sur YouTube Music</item>
+    </plurals>
+    <string name="import_notice_up_to_date">« %1$s » est à jour</string>
+    <string name="import_notice_many_added">Nouveaux titres ajoutés : %1$d ; playlists mises à jour : %2$d</string>
+    <plurals name="import_notice_many_current">
+        <item quantity="one">Votre %1$d playlist importée est à jour</item>
+        <item quantity="other">Vos %1$d playlists importées sont à jour</item>
+    </plurals>
+    <string name="import_notice_many_failed">Impossible de resynchroniser %1$s</string>
+    <string name="import_notice_preview_failed">Impossible de prévisualiser le fichier CSV</string>
+    <string name="media_info_copied">%1$s copié</string>
+    <string name="update_notice_available">Mochy %1$s est disponible</string>
+    <string name="update_notice_details">Appuyez pour voir les nouveautés.</string>
+</resources>

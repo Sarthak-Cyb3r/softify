@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- android auto -->
+    <string name="car_tab_home">Accueil</string>
+    <string name="car_tab_remote">Télécommande</string>
+    <string name="car_tab_recent">Récents</string>
+    <string name="car_tab_library">Bibliothèque</string>
+
+    <string name="car_quick_picks">Sélection rapide</string>
+    <string name="car_categories">Catégories</string>
+    <string name="car_home_empty">Écoutez quelques titres sur votre téléphone et vos sélections apparaîtront ici !</string>
+
+    <string name="car_recent_songs">Titres</string>
+    <string name="car_recent_lists">Albums et playlists</string>
+    <string name="car_recent_empty">Les titres que vous écoutez apparaissent ici.</string>
+
+    <string name="car_liked">Titres favoris</string>
+    <string name="car_downloaded">Téléchargés</string>
+    <string name="car_playlists">Playlists</string>
+    <string name="car_albums">Albums</string>
+    <string name="car_artists">Artistes</string>
+    <string name="car_list_empty">Rien ici pour le moment.</string>
+    <string name="car_couldnt_load">Impossible de charger ce contenu. Vérifiez votre connexion et réessayez.</string>
+    <string name="car_shuffle">Aléatoire</string>
+
+    <string name="car_lyrics">Paroles</string>
+    <string name="car_lyrics_on_player">Sur le lecteur</string>
+    <string name="car_lyrics_none">Aucune parole pour ce titre.</string>
+    <string name="car_lyrics_player_on">les paroles peuvent désormais s\'afficher sur le lecteur pendant que vous conduisez, hé, c\'est en bêta !</string>
+    <string name="car_lyrics_player_off">Les paroles sur le lecteur sont désactivées.</string>
+
+    <string name="car_pair_code">Code d\'association</string>
+    <string name="car_pair_status">Statut</string>
+    <string name="car_pair_how">Comment associer</string>
+    <string name="car_pair_steps">Sur l\'autre téléphone, ouvrez Mochy et allez dans Paramètres › Intégration d\'appareils › Ajouter un appareil, puis saisissez ce code. Les deux téléphones doivent être sur le même Wi-Fi.</string>
+    <string name="car_pair_waiting">Non connecté. En attente d\'un téléphone à associer.</string>
+    <string name="car_pair_connected">Connecté à %1$s</string>
+    <plurals name="car_pair_connected_more">
+        <item quantity="one">Connecté à %1$s et %2$d autre téléphone</item>
+        <item quantity="other">Connecté à %1$s et %2$d autres téléphones</item>
+    </plurals>
+    <string name="car_pair_getting_code">Préparation du code…</string>
+</resources>

@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- carte d'accès au mixeur dans effets audio -->
+    <string name="mixer_card_title">Mixeur audio</string>
+    <string name="mixer_open">Ouvrir</string>
+    <plurals name="mixer_effect_count">
+        <item quantity="one">%d effet</item>
+        <item quantity="other">%d effets</item>
+    </plurals>
+
+    <!-- page du mixeur -->
+    <string name="mixer_back_audio_fx">Effets audio</string>
+    <string name="mixer_switch">Mixeur audio</string>
+    <string name="mixer_mixes">Préréglages</string>
+    <string name="mixer_save_mix">Enregistrer</string>
+    <string name="mixer_save_mix_hint">Nom du préréglage</string>
+    <string name="mixer_reset_mix">Réinitialiser</string>
+    <string name="mixer_delete_mix">Supprimer</string>
+    <string name="mixer_rename_mix">Renommer</string>
+    <string name="mixer_buses">Canaux</string>
+    <string name="mixer_add_bus">Nouveau</string>
+    <string name="mixer_bus_name">Canal %1$d</string>
+    <string name="mixer_master">Master</string>
+    <string name="mixer_mute">M</string>
+    <string name="mixer_solo">S</string>
+    <string name="mixer_mute_label">Muet</string>
+    <string name="mixer_solo_label">Solo</string>
+    <string name="mixer_takes_song">Entrée</string>
+    <string name="mixer_strip_fx">FX</string>
+    <string name="mixer_strip_fx_count">%1$d FX</string>
+    <string name="mixer_fader_label">Niveau de %1$s</string>
+    <string name="mixer_pan_label">Panoramique de %1$s</string>
+    <string name="mixer_clip">Écrêtage</string>
+    <string name="mixer_db">%1$s dB</string>
+
+    <!-- loudness -->
+    <string name="mixer_loudness">Loudness</string>
+    <string name="mixer_lufs_momentary">Momentané</string>
+    <string name="mixer_lufs_short">Court terme</string>
+    <string name="mixer_lufs_integrated">Intégré</string>
+    <string name="mixer_lufs_range">Plage</string>
+    <string name="mixer_true_peak">Crête vraie</string>
+    <string name="mixer_loudness_reset">Réinitialiser</string>
+
+    <!-- envois -->
+    <string name="mixer_routing">Envois</string>
+    <string name="mixer_send_to">Vers %1$s</string>
+
+    <!-- page canal / chaîne d'effets -->
+    <string name="mixer_bus_title">Effets</string>
+    <string name="mixer_bus_settings">Canal</string>
+    <string name="mixer_bus_input">Entrée du titre</string>
+    <string name="mixer_bus_focus">Ciblage</string>
+    <string name="mixer_focus_all">Mix complet</string>
+    <string name="mixer_focus_mid">Centre (Mid)</string>
+    <string name="mixer_focus_side">Côtés</string>
+    <string name="mixer_focus_left">Gauche</string>
+    <string name="mixer_focus_right">Droite</string>
+    <string name="mixer_focus_centre">Canal central</string>
+    <string name="mixer_focus_lfe">Caisson de basses</string>
+    <string name="mixer_focus_rear">Arrière</string>
+    <string name="mixer_focus_surround">Surround</string>
+    <string name="mixer_focus_top_front">Haut avant</string>
+    <string name="mixer_focus_top_rear">Haut arrière</string>
+    <string name="mixer_bus_name_hint">Renommer</string>
+    <string name="mixer_bus_colour">Couleur</string>
+    <string name="mixer_remove_bus">Supprimer</string>
+    <string name="mixer_effects">Effets</string>
+    <string name="mixer_no_effects">Aucun effet</string>
+    <string name="mixer_add_effect">Ajouter un effet</string>
+    <string name="mixer_effects_full">Limite d\'effets atteinte</string>
+
+    <!-- emplacement d'effet -->
+    <string name="mixer_move_up">Monter</string>
+    <string name="mixer_move_down">Descendre</string>
+    <string name="mixer_remove_effect">Retirer</string>
+    <string name="mixer_slot_missing">Effet manquant</string>
+    <string name="mixer_slot_missing_body">Module désactivé ou supprimé</string>
+    <string name="mixer_decay_whole">Déclin</string>
+    <string name="mixer_decay_bass">Graves</string>
+    <string name="mixer_decay_treble">Aigus</string>
+    <string name="mixer_decay_long">long</string>
+    <string name="mixer_problem_compile">Erreur de compilation : %1$s</string>
+    <string name="mixer_problem_slow">En pause (limite CPU)</string>
+    <string name="mixer_problem_numbers">Sortie invalide coupée</string>
+    <string name="mixer_problem_no_sample">Section @sample manquante</string>
+    <string name="mixer_problem_memory">Mémoire insuffisante</string>
+    <string name="mixer_problem_other">Impossible de démarrer l\'effet</string>
+    <string name="mixer_problem_resume">Reprendre</string>
+    <string name="mixer_edit_script">Modifier le script</string>
+    <string name="mixer_console_show">Console</string>
+    <string name="mixer_console_hide">Masquer la console</string>
+    <string name="mixer_console_empty">Aucune sortie</string>
+
+    <!-- feuille d'ajout d'effet -->
+    <string name="mixer_add_title">Ajouter un effet</string>
+    <string name="mixer_add_scripts">Scripts</string>
+    <string name="mixer_new_script">Nouveau script</string>
+    <string name="mixer_open_script">Importer un fichier .eel</string>
+    <string name="mixer_from_module">%1$s</string>
+    <string name="mixer_script_unreadable">Impossible d\'ouvrir le fichier .eel</string>
+
+    <!-- éditeur de script -->
+    <string name="liveprog_page_title">Éditeur de script</string>
+    <string name="liveprog_name_hint">Nom du script</string>
+    <string name="liveprog_check">Vérifier</string>
+    <string name="liveprog_apply">Appliquer</string>
+    <string name="liveprog_builds">OK</string>
+    <string name="liveprog_save_file">Exporter</string>
+    <string name="liveprog_saved">Enregistré</string>
+    <string name="liveprog_no_knobs">Aucun potentiomètre</string>
+    <plurals name="liveprog_knobs_found">
+        <item quantity="one">%d potentiomètre</item>
+        <item quantity="other">%d potentiomètres</item>
+    </plurals>
+    <string name="liveprog_unsaved">Non enregistré</string>
+</resources>

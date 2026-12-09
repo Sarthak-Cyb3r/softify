@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Playback logs -->
+    <string name="playback_logs_clip_label">Journaux de lecture</string>
+
+    <!-- Manage downloads sheet -->
+    <string name="storage_manage_sort_by">Trier par - </string>
+    <string name="storage_manage_sort_size">taille</string>
+    <string name="storage_manage_sort_name">nom</string>
+    <string name="storage_manage_sort_recent">récemment téléchargés</string>
+    <string name="storage_manage_sort_most_played">les plus écoutés</string>
+    <string name="storage_manage_sort_least_played">les moins écoutés</string>
+    <string name="storage_manage_done">Terminé</string>
+    <string name="storage_manage_remove_one">Supprimer 1 titre · %1$s</string>
+    <string name="storage_manage_remove_many">Supprimer %1$d titres · %2$s</string>
+    <string name="storage_manage_confirm_remove_one">Supprimer ce téléchargement ?</string>
+    <string name="storage_manage_confirm_remove_many">Supprimer %1$d téléchargements ?</string>
+    <string name="storage_manage_confirm_message">Ils sont supprimés de ce téléphone mais restent dans votre bibliothèque, et seront diffusés en streaming à la prochaine écoute.</string>
+    <string name="storage_manage_confirm_action">Supprimer</string>
+    <string name="storage_manage_search_placeholder">Rechercher dans vos téléchargements</string>
+    <string name="storage_manage_song_single">titre</string>
+    <string name="storage_manage_song_plural">titres</string>
+    <string name="storage_manage_empty_note">Aucun téléchargement pour l\'instant. Les titres que vous téléchargez apparaissent ici.</string>
+    <string name="storage_manage_no_match">Aucun téléchargement ne correspond à « %1$s ».</string>
+    <string name="storage_manage_shelf_biggest">Plus volumineux</string>
+    <string name="storage_manage_shelf_less_listened">Moins écoutés</string>
+    <string name="storage_manage_shelf_less_listened_sub">Téléchargés il y a un moment et presque jamais écoutés</string>
+    <string name="storage_manage_all">Tout</string>
+    <string name="storage_manage_unpick">Désélectionner</string>
+    <string name="storage_manage_pick_all">Tout sélectionner</string>
+
+    <!-- Playlist menu & sheets -->
+    <string name="sheet_label_recents">récents</string>
+    <string name="sheet_label_results">résultats</string>
+    <string name="sheet_label_all">tout</string>
+
+    <!-- Device output -->
+    <string name="ps_device_usb_audio">Audio USB</string>
+    <string name="ps_device_usb_dac">USB DAC</string>
+</resources>

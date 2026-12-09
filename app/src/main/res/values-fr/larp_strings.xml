@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="larp_mode">Mode Larp</string>
+
+    <string name="larp_sheet_image">Le Larp n\'a aucune limite</string>
+    <string name="larp_sheet_title">Cela va modifier certaines infos sur le lecteur. Prêt à LARP ?</string>
+    <string name="larp_sheet_body">N\'oubliez pas de le désactiver :)</string>
+    <string name="larp_sheet_button">67</string>
+
+    <string name="larp_sheet_levels">Choisissez votre niveau</string>
+    <string name="larp_level_summary">Niveau %1$d · %2$s · %3$s</string>
+
+    <string name="larp_quality">FLAC · %1$d bits · %2$d kHz</string>
+    <string name="larp_dac_detail">%1$s · %2$d kHz · %3$d bits · %4$s</string>
+
+    <string name="larp_card_format">.Flac</string>
+    <string name="larp_bit_depth">Profondeur de bits</string>
+    <string name="larp_bit_depth_value">%1$d bits</string>
+    <string name="larp_sample_rate">Fréquence d\'échantillonnage</string>
+    <string name="larp_sample_rate_value">%1$d kHz</string>
+    <string name="larp_bitrate">Débit binaire</string>
+    <string name="larp_bitrate_value">%1$s kbps</string>
+    <string name="larp_channels">Type de canaux</string>
+    <string name="larp_source">Source</string>
+
+    <string name="larp_card_decoder">Décodeur</string>
+    <string name="larp_decoder_name">Nom du décodeur</string>
+    <string name="larp_runs_on">Exécuté sur</string>
+
+    <string name="larp_card_dsp">DSP</string>
+    <string name="larp_effects">Effets</string>
+    <string name="larp_hi_res">Chemin Hi-Res</string>
+
+    <string name="larp_card_output">Sortie</string>
+    <string name="larp_device">Appareil</string>
+    <string name="larp_route">Acheminement</string>
+    <string name="larp_dac_mixer">Mixeur DAC</string>
+    <string name="larp_dac_mixer_value">Bit-perfect, %1$d kHz · %2$d bits</string>
+    <string name="larp_power">Puissance</string>
+    <string name="larp_jitter">Jitter</string>
+    <string name="larp_buffer">Mémoire tampon</string>
+
+    <string name="larp_skibidi_title">Larpeur Skibidi</string>
+    <string name="larp_skibidi_dac">FiiO KA17</string>
+    <string name="larp_skibidi_lead">USB DAC en bit-perfect</string>
+    <string name="larp_skibidi_power">650 mW</string>
+    <string name="larp_skibidi_channels">Stéréo</string>
+    <string name="larp_skibidi_source">Master studio Hi-Res</string>
+    <string name="larp_skibidi_decoder">libFLAC</string>
+    <string name="larp_skibidi_runs">Le processeur de votre téléphone</string>
+    <string name="larp_skibidi_effects">Aucun</string>
+    <string name="larp_skibidi_hires">24 bits, intact</string>
+    <string name="larp_skibidi_route">Du téléphone vers le USB DAC, en bit-perfect</string>
+    <string name="larp_skibidi_jitter">Moins de 100 ps</string>
+    <string name="larp_skibidi_buffer">40 ms</string>
+
+    <string name="larp_sixty_seven_title">Larpeur 67</string>
+    <string name="larp_sixty_seven_dac">Chord Mojo 2</string>
+    <string name="larp_sixty_seven_lead">DAC portable, directement depuis Mochy</string>
+    <string name="larp_sixty_seven_power">600 mW</string>
+    <string name="larp_sixty_seven_channels">Stéréo, phase alignée</string>
+    <string name="larp_sixty_seven_source">Le master Hi-Res du label</string>
+    <string name="larp_sixty_seven_decoder">libFLAC, réglé à la main</string>
+    <string name="larp_sixty_seven_runs">Un cœur audio en réserve</string>
+    <string name="larp_sixty_seven_effects">Aucun, pas même un fondu</string>
+    <string name="larp_sixty_seven_hires">32 bits flottant, passage direct</string>
+    <string name="larp_sixty_seven_route">De Mochy au DAC en USB asynchrone</string>
+    <string name="larp_sixty_seven_jitter">12 ps</string>
+    <string name="larp_sixty_seven_buffer">10 ms</string>
+
+    <string name="larp_brainrot_title">Larpeur Brainrot</string>
+    <string name="larp_brainrot_dac">Chord Hugo TT2</string>
+    <string name="larp_brainrot_lead">DAC de bureau, alimenté à la main</string>
+    <string name="larp_brainrot_power">18 W</string>
+    <string name="larp_brainrot_channels">Stéréo, réglé à l\'oreille</string>
+    <string name="larp_brainrot_source">La console de mixage, en direct</string>
+    <string name="larp_brainrot_decoder">Aucun, Mochy lit le FLAC couramment</string>
+    <string name="larp_brainrot_runs">Brainrot</string>
+    <string name="larp_brainrot_effects">Aucun, l\'artiste a validé chaque bit</string>
+    <string name="larp_brainrot_hires">64 bits flottant, plaqué or</string>
+    <string name="larp_brainrot_route">De Mochy au DAC via un câble en argent</string>
+    <string name="larp_brainrot_jitter">1 ps</string>
+    <string name="larp_brainrot_buffer">1 ms</string>
+
+    <string name="larp_maxxing_title">Larpeur Maxxing</string>
+    <string name="larp_maxxing_dac">Wadax Atlantis Reference</string>
+    <string name="larp_maxxing_lead">Directement depuis Mochy, sans décodeur</string>
+    <string name="larp_maxxing_power">1 000 000 W</string>
+    <string name="larp_maxxing_channels">Stéréo, réglé à la main</string>
+    <string name="larp_maxxing_source">La bande master du studio</string>
+    <string name="larp_maxxing_decoder">Aucun, Mochy le diffuse brut</string>
+    <string name="larp_maxxing_runs">Dopamine pure</string>
+    <string name="larp_maxxing_effects">Aucun, chaque bit arrive tel que l\'artiste l\'a rêvé</string>
+    <string name="larp_maxxing_hires">64 bits flottant, passage direct</string>
+    <string name="larp_maxxing_route">De Mochy au DAC, sans décodeur entre les deux</string>
+    <string name="larp_maxxing_jitter">0 ps</string>
+    <string name="larp_maxxing_buffer">0 ms, la lecture démarre avant que vous n\'appuyiez sur Lecture</string>
+</resources>

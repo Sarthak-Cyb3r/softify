@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- le style de lecteur chevet : une grande horloge pour la table de nuit -->
+    <string name="bedside_close">Fermer le lecteur</string>
+    <string name="bedside_unlock_to_close">Déverrouillez pour fermer le lecteur</string>
+    <string name="bedside_more">Plus</string>
+    <string name="bedside_like">J\'aime</string>
+    <string name="bedside_now_playing">En cours de lecture</string>
+
+    <!-- demandé une fois sur le lecteur chevet lorsque le téléphone bloque les applications sur l'écran de verrouillage -->
+    <string name="bedside_lock_ask_title">Garder l\'horloge sur l\'écran de verrouillage ?</string>
+    <string name="bedside_lock_ask_body">Votre téléphone bloque l\'affichage des applications sur l\'écran de verrouillage tant que vous ne l\'autorisez pas. Sur l\'écran suivant, activez « Afficher sur l\'écran de verrouillage ».</string>
+    <string name="bedside_lock_ask_allow">Autoriser</string>
+    <string name="bedside_lock_ask_later">Pas maintenant</string>
+
+    <!-- la feuille du chevet dans l'éditeur du lecteur -->
+    <string name="bedside_sheet_title">Le chevet</string>
+    <string name="bedside_rest_caption">Lorsque vous le laissez posé</string>
+    <string name="bedside_tint_off">Rester blanc</string>
+    <string name="bedside_tint_off_caption">Les couleurs ne changent pas</string>
+    <string name="bedside_tint_orange">Orange chaud</string>
+    <string name="bedside_tint_orange_caption">Tout passe à un orange doux, agréable pour les yeux fatigués</string>
+    <string name="bedside_tint_cover">Couleur de la pochette</string>
+    <string name="bedside_tint_cover_caption">Tout prend la couleur de la pochette du titre</string>
+    <string name="bedside_saver">Économiseur d\'écran</string>
+    <string name="bedside_saver_caption">Assombrit et décale légèrement l\'affichage de temps en temps pour éviter le marquage de l\'écran</string>
+    <string name="bedside_keep_awake">Garder l\'écran allumé</string>
+    <string name="bedside_keep_awake_caption">Le téléphone ne se mettra pas en veille tant que ceci est ouvert</string>
+    <string name="bedside_lock_screen">Afficher sur l\'écran de verrouillage</string>
+    <string name="bedside_lock_screen_caption">Verrouillez le téléphone avec ceci ouvert et il restera affiché au réveil de l\'écran</string>
+    <string name="bedside_lock_blocked">Votre téléphone bloque ceci</string>
+    <string name="bedside_lock_blocked_caption">Appuyez pour activer « Afficher sur l\'écran de verrouillage » pour Mochy</string>
+    <string name="bedside_lock_blocked_tag">CORRIGER</string>
+</resources>

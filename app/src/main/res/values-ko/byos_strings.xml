@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="module_adds_catalog">카탈로그 및 검색</string>
+    <string name="module_adds_cover">커버</string>
+    <string name="module_adds_canvas">Canvas</string>
+    <string name="byos_offline_badge">로컬 오프라인 모드</string>
+    <string name="byos_no_pack_title">설치된 소스 팩 없음</string>
+    <string name="byos_no_pack_body">스트리밍, 검색, 커버, 가사용 .mochypck 소스 팩을 추가하기 전까지 Mochy는 로컬 오프라인으로 작동해요.</string>
+    <string name="byos_import_pack">.mochypck 가져오기</string>
+    <string name="byos_open_modules">모듈 및 팩 관리</string>
+    <string name="modules_packs_section">모듈팩 (.mochypck)</string>
+    <string name="modules_packs_empty">탭해서 기기에 있는 .mochypck 소스 팩 가져오기</string>
+    <string name="modules_pack_verified">인증된 공식 팩</string>
+    <string name="modules_pack_community">커뮤니티 팩</string>
+    <string name="modules_pack_preinstalled">기본 설치됨</string>
+    <string name="modules_pack_trust_title">커뮤니티 팩을 설치할까요?</string>
+    <string name="modules_pack_trust_body">이 .mochypck은 Mochy의 키로 서명되지 않았어요. 코드는 파일, 로그인 정보, 키와 분리된 잠긴 샌드박스에서 실행되지만, 검색하는 곡처럼 Mochy가 요청하는 내용은 볼 수 있어요. 믿을 수 있는 사람의 팩만 추가하세요.</string>
+    <string name="modules_pack_fingerprint">SHA-256: %1$s</string>
+    <string name="modules_pack_providers_count">제공처 %1$d개 포함</string>
+    <string name="modules_pack_invalid">.mochypck 파일을 확인하지 못했어요: %1$s</string>
+    <string name="modules_choose_pack_or_zip">.mochypck 또는 .zip 선택</string>
+    <plurals name="modules_pack_brings">
+        <item quantity="other">모듈 %d개도 함께 추가돼요</item>
+    </plurals>
+    <string name="modules_pack_module_in_pack">팩에 포함됨</string>
+    <string name="modules_pack_module_from_store">모듈 스토어에서 받음</string>
+    <plurals name="modules_pack_remove_modules">
+        <item quantity="other">이 팩이 추가한 모듈 %d개도 제거</item>
+    </plurals>
+    <string name="modules_pack_skipped">%1$s을(를) 추가하지 않았어요: %2$s</string>
+    <string name="pack_module_broken">추가하는 중에 문제가 생겼어요</string>
+    <string name="pack_module_store_failed">모듈 스토어에서 가져오지 못했어요</string>
+    <string name="pack_module_store_signed_out">추가하려면 모듈 스토어에 로그인하세요</string>
+    <string name="pack_module_not_a_module">팩이 추가할 수 있는 항목이 아니에요</string>
+    <string name="pack_module_have_it">이미 가지고 있어요</string>
+    <string name="cipher_byos_status_pack">소스 팩에서 관리</string>
+    <string name="cipher_byos_status_none">설치된 스트림 팩 없음</string>
+    <string name="cipher_byos_desc">스트림 복호화와 플레이어 스크립트는 Mochy 본체가 아니라 설치된 .mochypck 백엔드 팩 안에 있어요.</string>
+    <string name="cipher_byos_refresh_done">활성 팩에 스트림 엔진 새로 준비를 요청했어요.</string>
+    <string name="cipher_byos_cleared">활성 팩의 스트림 엔진 캐시를 지웠어요.</string>
+</resources>

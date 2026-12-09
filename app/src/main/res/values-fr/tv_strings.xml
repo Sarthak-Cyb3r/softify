@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- l'application TV -->
+    <string name="tv_hii">salut !</string>
+    <string name="tv_tap_anything">Appuyez sur n\'importe quelle touche pour continuer</string>
+    <string name="tv_welcome">bienvenue\nsur Mochy Music</string>
+    <string name="tv_lets_sync">Synchronisons avec votre téléphone</string>
+    <string name="tv_skip_phone">Utiliser Mochy sans téléphone</string>
+    <string name="tv_whats_your_name">Comment doit-on vous appeler ?</string>
+    <string name="tv_continue">Continuer</string>
+    <string name="tv_whos_listening">Qui écoute ?</string>
+    <string name="tv_add_profile">Ajouter quelqu\'un</string>
+    <string name="tv_remove_profile">Supprimer %1$s de cette TV ? Sa bibliothèque sur la TV sera également supprimée.</string>
+    <string name="tv_remove">Supprimer</string>
+    <string name="tv_cancel">Annuler</string>
+    <string name="tv_done">Terminé</string>
+
+    <string name="tv_your_phone">Votre téléphone</string>
+    <string name="tv_library">Bibliothèque</string>
+    <string name="tv_playing">En lecture</string>
+    <string name="tv_paused">En pause</string>
+    <string name="tv_loading">Chargement…</string>
+    <string name="tv_nothing_found">Aucun résultat. Essayez avec d\'autres mots.</string>
+    <string name="tv_nothing_here">Rien ici pour le moment.</string>
+    <string name="tv_search_hint">Titres, artistes, albums</string>
+
+    <string name="tv_recap_headline">Découvrez votre\nrécap du mois !</string>
+    <string name="tv_view">Voir</string>
+    <string name="tv_hello_again">Rebonjour, %1$s</string>
+    <string name="tv_play_something">Lire quelque chose</string>
+    <string name="tv_regular_music">musique habituelle &amp; albums</string>
+    <string name="tv_recap_title">Votre récap · %1$s</string>
+    <string name="tv_recap_stats">%1$d minutes · %2$d lectures</string>
+
+    <string name="tv_tab_all">Tout</string>
+    <string name="tv_cached">En cache</string>
+    <string name="tv_local_and_downloaded">Locaux &amp; téléchargés</string>
+    <string name="tv_imported">Importés</string>
+    <string name="tv_downloaded_here">Téléchargés sur cette TV</string>
+    <string name="tv_local_files">Fichiers audio</string>
+    <string name="tv_on_your_phone">Sur votre téléphone</string>
+
+    <string name="tv_end_of_line">Fin de ligne</string>
+    <plurals name="tv_ledger_songs">
+        <item quantity="one">%d titre</item>
+        <item quantity="other">%d titres</item>
+    </plurals>
+    <plurals name="tv_ledger_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <plurals name="tv_song_count">
+        <item quantity="one">%d titre</item>
+        <item quantity="other">%d titres</item>
+    </plurals>
+
+    <string name="tv_follow">Suivre</string>
+    <string name="tv_following">Suivi</string>
+    <string name="tv_similar_artists">artistes similaires</string>
+
+    <string name="tv_lyrics">Paroles</string>
+    <string name="tv_lyrics_provider">Fournisseur de paroles</string>
+    <string name="tv_song_info">Informations sur le titre</string>
+    <string name="tv_flagship_square">Flagship carré</string>
+    <string name="tv_like">J\'aime</string>
+    <string name="tv_unlike">Supprimer le « J\'aime »</string>
+    <string name="tv_go_to_album">Aller à l\'album</string>
+    <string name="tv_go_to_artist">Aller à %1$s</string>
+    <string name="tv_go_to_playlists">Aller aux playlists</string>
+    <string name="tv_copy_to_tv">Copier depuis votre téléphone vers cette TV</string>
+
+    <string name="tv_sync_from_phone">Synchroniser depuis le téléphone</string>
+    <string name="tv_same_wifi">Assurez-vous que votre téléphone est sur le même réseau Wi-Fi que cette TV</string>
+    <string name="tv_pair_step_open">Ouvrez Mochy sur votre téléphone et allez dans Paramètres → Intégration d\'appareils → Ajouter un appareil</string>
+    <string name="tv_pair_step_pick">Sélectionnez %1$s dans la liste</string>
+    <string name="tv_pair_step_code">Saisissez le code ci-dessus</string>
+    <string name="tv_from_phone">Depuis %1$s</string>
+    <string name="tv_sync_now">Synchroniser maintenant</string>
+    <string name="tv_copy_all">Copier tous les titres ici</string>
+    <string name="tv_unlink">Dissocier</string>
+    <string name="tv_controlled_from">Contrôlé depuis %1$s</string>
+    <string name="tv_sync_looking">Recherche de votre téléphone…</string>
+    <string name="tv_sync_syncing">Synchronisation de votre bibliothèque…</string>
+    <string name="tv_sync_away">Votre téléphone est introuvable. Ouvrez Mochy dessus, sur le même réseau Wi-Fi.</string>
+    <string name="tv_sync_unlinked">Votre téléphone a dissocié cette TV. La bibliothèque reste ici.</string>
+    <string name="tv_sync_failed">Échec de la synchronisation. Assurez-vous que Mochy est à jour sur les deux appareils et réessayez.</string>
+    <string name="tv_sync_no_phone">Aucun téléphone associé</string>
+    <string name="tv_sync_just_now">Synchronisé à l\'instant</string>
+    <plurals name="tv_sync_minutes_ago">
+        <item quantity="one">Synchronisé il y a %d minute</item>
+        <item quantity="other">Synchronisé il y a %d minutes</item>
+    </plurals>
+    <plurals name="tv_sync_copying">
+        <item quantity="one">Copie de %d titre sur cette TV…</item>
+        <item quantity="other">Copie de %d titres sur cette TV…</item>
+    </plurals>
+
+    <!-- le côté téléphone de la liaison TV -->
+    <string name="tv_link_title">Mochy sur votre TV</string>
+    <string name="tv_link_tap_to_unlink">Associé. Appuyez pour dissocier.</string>
+    <string name="tv_link_found">TV sur ce Wi-Fi</string>
+    <string name="tv_link_enter_code">Saisissez le code affiché sur %1$s</string>
+    <string name="tv_link_code_label">Code à 6 chiffres</string>
+    <string name="tv_link_pair">Associer</string>
+    <string name="tv_link_pairing">Association…</string>
+    <string name="tv_link_channel">Liaison TV</string>
+
+    <!-- la page Mochy de la TV -->
+    <string name="tv_mochy">Mochy</string>
+    <string name="tv_mochy_version">Version %1$s</string>
+    <string name="tv_mochy_link_phone">Associez votre téléphone pour importer votre bibliothèque</string>
+    <string name="tv_mochy_phone_control">Le téléphone peut contrôler cette TV</string>
+    <string name="tv_on">Activé</string>
+    <string name="tv_off">Désactivé</string>
+    <string name="tv_mochy_updates">Mises à jour</string>
+    <string name="tv_mochy_support">Soutenir Mochy</string>
+    <string name="tv_mochy_support_detail">Aider le projet à continuer</string>
+
+    <!-- à suivre, en haut dans le lecteur TV -->
+    <string name="tv_playing_next">À suivre</string>
+    <string name="tv_queue_empty">Rien de prévu après ce titre</string>
+    <string name="tv_queue_play_now">Lire maintenant</string>
+    <string name="tv_queue_earlier">Avancer dans la file</string>
+    <string name="tv_queue_later">Reculer dans la file</string>
+    <string name="tv_queue_remove">Supprimer de la file d\'attente</string>
+
+    <!-- le menu lecteur et la télécommande du téléphone pour une TV associée -->
+    <string name="tv_menu_play_on">Lire sur %1$s</string>
+    <string name="tv_menu_play_next_on">Lire ensuite sur %1$s</string>
+    <string name="tv_menu_control">Contrôler %1$s</string>
+    <string name="tv_menu_sent">Lecture sur %1$s</string>
+    <string name="tv_menu_next_sent">Programmé ensuite sur %1$s</string>
+    <string name="tv_menu_unreachable">Impossible de joindre %1$s. Assurez-vous que Mochy y est ouvert.</string>
+    <string name="tv_menu_nothing_on">Aucune lecture</string>
+    <string name="tv_link_open_now">Ouvert en ce moment. Appuyez pour dissocier.</string>
+    <string name="tv_link_control_title">Ouvert maintenant</string>
+    <string name="tv_link_control_detail">Lancez la lecture, passez les titres et contrôlez son lecteur depuis ici</string>
+
+    <!-- la page TV du téléphone, ses notifications, la bannière de la TV et le panneau du titre -->
+    <string name="tv_link_notify">M\'avertir quand la TV se synchronise</string>
+    <string name="tv_link_notify_detail">Une brève notification lorsque votre TV se connecte et reçoit votre dernière bibliothèque</string>
+    <string name="tv_link_status_open">Ouvert maintenant</string>
+    <string name="tv_link_status_open_synced">Ouvert maintenant · synchro : %1$s</string>
+    <string name="tv_link_status_seen">Dernière ouverture : %1$s</string>
+    <string name="tv_link_status_waiting">En attente de l\'ouverture de Mochy</string>
+    <string name="tv_link_status_connected">Connecté à %1$s</string>
+    <string name="tv_link_status_connected_detail">Votre bibliothèque est synchronisée</string>
+    <string name="tv_link_status_streaming">Diffusion vers %1$s</string>
+    <string name="tv_link_status_streaming_detail">Vos téléchargements sont lus sur la TV depuis ce téléphone</string>
+    <string name="tv_link_events_channel">Synchronisation TV</string>
+    <string name="tv_link_notice_connected">Connecté à %1$s</string>
+    <string name="tv_link_notice_connected_detail">Votre TV peut se synchroniser et diffuser depuis ce téléphone</string>
+    <string name="tv_link_notice_synced">%1$s est à jour</string>
+    <string name="tv_link_notice_synced_detail">Votre TV dispose de vos derniers favoris, playlists et téléchargements</string>
+    <string name="tv_toast_connected">Connecté à %1$s</string>
+    <string name="tv_toast_connected_detail">Synchronisation de votre bibliothèque en cours</string>
+    <string name="tv_toast_synced">Synchronisé avec %1$s</string>
+    <string name="tv_toast_synced_detail">Votre bibliothèque est à jour</string>
+    <string name="tv_info_about">À propos</string>
+    <string name="tv_info_go_to">Aller à</string>
+    <string name="tv_info_source">Source de lecture</string>
+    <string name="tv_info_source_unknown">Recherche de la source de lecture en cours</string>
+    <string name="tv_info_close">Fermer</string>
+
+    <!-- association via la feuille et par adresse -->
+    <string name="tv_pair_by_address">Ou sur votre téléphone, associez par adresse : %1$s</string>
+    <string name="tv_pair_sheet_title">Associer %1$s</string>
+    <string name="tv_pair_sheet_by_address">Associer par adresse</string>
+    <string name="tv_pair_sheet_address_detail">Saisissez l\'adresse affichée par votre TV sous son code, puis le code</string>
+    <string name="tv_pair_address_hint">192.168.1.20</string>
+</resources>

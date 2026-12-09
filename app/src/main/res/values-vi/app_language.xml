@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_language_search">Tìm ngôn ngữ</string>
+    <string name="app_language_follow_device">Theo điện thoại của bạn</string>
+    <string name="app_language_incomplete">Một số nội dung có thể vẫn bằng tiếng Anh</string>
+    <string name="app_language_update_failed">Không thể đổi ngôn ngữ ứng dụng. Vui lòng thử lại.</string>
+    <string name="general_app_settings">Cài đặt chung của ứng dụng</string>
+    <string name="settings_updates_notice">Tắt thông báo cập nhật ứng dụng</string>
+    <string name="settings_offline_mode">Chế độ ngoại tuyến</string>
+    <string name="settings_data_saver">Tiết kiệm dữ liệu</string>
+    <string name="settings_data_saver_mobile">Chỉ khi dùng dữ liệu di động</string>
+    <string name="settings_local_auto_metadata">Tự động lấy metadata cho bài hát trên máy</string>
+    <string name="settings_disable_video_autoplay">Tắt tự phát video YouTube</string>
+    <string name="settings_youtube_translations">Bản dịch từ YouTube</string>
+    <string name="settings_sync_lyrics_video">Đồng bộ lời bài hát với video nhạc</string>
+    <string name="settings_dont_skip_failure">Không bỏ qua khi lỗi</string>
+    <string name="settings_skip_timeout">Thời gian chờ bỏ qua</string>
+    <string name="settings_seconds_short">%1$d giây</string>
+    <string name="settings_youtube_plays">Tính lượt phát trên YouTube</string>
+    <string name="settings_playback_category">Phát nhạc</string>
+    <string name="settings_customisation_category">Tùy biến</string>
+    <string name="settings_modules_category">Mô-đun</string>
+    <string name="settings_recommended_item">Mục đề xuất</string>
+    <string name="settings_nothing_matches">Không có kết quả nào khớp với “%1$s”.</string>
+    <string name="settings_pane_hint">Chọn một mục cài đặt ở bên trái để mở tại đây.</string>
+    <string name="settings_search_placeholder">Tìm cài đặt</string>
+    <string name="settings_clear_search">Xóa tìm kiếm</string>
+    <string name="library_local_search">Tìm trong nhạc trên máy của bạn</string>
+    <string name="library_cached_search">Tìm trong nhạc đã lưu đệm của bạn</string>
+    <string name="library_all_search">Tìm trong thư viện của bạn</string>
+    <string name="search_tracks_placeholder">Tìm bài hát, album, lời bài hát…</string>
+    <string name="home_start_listening">Bắt đầu nghe ngay</string>
+    <string name="home_hop_in">Vào nghe thôi</string>
+    <string name="home_your_playlists">Danh sách phát của bạn</string>
+    <string name="profile_label">Hồ sơ</string>
+    <string name="library_tab_all">Tất cả</string>
+    <string name="library_tab_local">Trên máy &amp; đã tải xuống</string>
+    <string name="library_tab_imported">Đã nhập</string>
+    <string name="library_empty_import">Chưa có gì ở đây. Hãy nhập nhạc của bạn ở trên để lấp đầy thư viện.</string>
+    <string name="library_pinned">Đã ghim</string>
+    <string name="library_recently_added">Mới thêm gần đây</string>
+    <string name="library_albums_subtitle">Các album bạn đã lưu và những album chứa bài hát bạn đã thêm.</string>
+    <string name="library_albums_search">Tìm một album trong danh sách này</string>
+    <string name="library_imported_albums_subtitle">Các album có bài hát bạn đã nhập từ %1$s.</string>
+    <string name="search_top_result">Kết quả hàng đầu</string>
+    <string name="search_offline_no_matches">Chế độ ngoại tuyến: không có gì trong thư viện khớp</string>
+</resources>

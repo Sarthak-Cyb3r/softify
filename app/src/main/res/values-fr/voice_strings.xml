@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- "hey google, play … on mochy" -->
+    <string name="voice_nothing_found">Aucun résultat trouvé pour « %1$s ». Essayez de le formuler autrement.</string>
+    <string name="voice_nothing_to_play">Rien à lire pour l\'instant. Demandez un titre, un artiste ou une playlist.</string>
+    <string name="voice_offline">Impossible de joindre YouTube Music. Vérifiez votre connexion et réessayez.</string>
+</resources>

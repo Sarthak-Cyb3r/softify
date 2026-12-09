@@ -1,0 +1,258 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Stats screen -->
+    <string name="rc_stats_done">Terminé</string>
+    <string name="rc_stats_title">Stats</string>
+    <string name="rc_stats_year_recap_link">"Re'cap %1$d  &gt;"</string>
+    <string name="rc_stats_year_recap">Re\'cap %1$d</string>
+    <string name="rc_stats_collapse_all">Tout réduire</string>
+    <string name="rc_stats_expand_all">Tout développer</string>
+    <string name="rc_stats_empty_title">Aucune lecture en %1$s pour l\'instant.</string>
+    <string name="rc_stats_empty_hint">Écoutez quelques titres et cette page se remplira d\'elle-même.</string>
+    <string name="rc_stats_often">Voyons à quelle fréquence vous aimez écouter de la musique</string>
+    <string name="rc_stats_privacy">Tout ici est collecté selon votre utilisation de l\'application et NE SERA JAMAIS ENVOYÉ vers un serveur quelconque ! (Les genres sont recherchés uniquement via le nom de l\'artiste.)</string>
+    <string name="rc_stats_cd_profile">Profil</string>
+    <string name="rc_stats_cd_collapse">Réduire</string>
+    <string name="rc_stats_cd_expand">Développer</string>
+
+    <string name="rc_stats_total_month">Ce mois-ci, vous avez écouté pendant</string>
+    <string name="rc_stats_total_year">Cette année, vous avez écouté pendant</string>
+    <string name="rc_stats_every_day">Tous les jours en %1$s</string>
+    <string name="rc_stats_every_month">Chaque mois de %1$d</string>
+    <plurals name="rc_stats_fact_songs">
+        <item quantity="one">%1$d titre</item>
+        <item quantity="other">%1$d titres</item>
+    </plurals>
+    <plurals name="rc_stats_fact_artists">
+        <item quantity="one">%1$d artiste</item>
+        <item quantity="other">%1$d artistes</item>
+    </plurals>
+    <plurals name="rc_stats_fact_albums">
+        <item quantity="one">%1$d album</item>
+        <item quantity="other">%1$d albums</item>
+    </plurals>
+    <plurals name="rc_stats_fact_plays">
+        <item quantity="one">%1$d lecture</item>
+        <item quantity="other">%1$d lectures</item>
+    </plurals>
+
+    <string name="rc_stats_dominant_genre">Genre dominant</string>
+    <string name="rc_stats_genre_loading">Tri de vos genres…</string>
+    <string name="rc_stats_genre_unavailable">Impossible d\'identifier vos genres pour le moment - une connexion est nécessaire la première fois.</string>
+
+    <string name="rc_stats_artist_love">Vous adorez vraiment écouter cet artiste</string>
+    <plurals name="rc_stats_artist_row">
+        <item quantity="one">%1$s · %2$d lecture</item>
+        <item quantity="other">%1$s · %2$d lectures</item>
+    </plurals>
+    <plurals name="rc_stats_artist_summary">
+        <item quantity="one">%1$s d\'écoute et %2$d lecture de %3$s</item>
+        <item quantity="other">%1$s d\'écoute et %2$d lectures de %3$s</item>
+    </plurals>
+
+    <string name="rc_stats_song_number_one">Et sans vous en rendre compte, ce titre est votre n°1</string>
+    <plurals name="rc_stats_song_row">
+        <item quantity="one">%1$s · %2$d lecture · %3$s</item>
+        <item quantity="other">%1$s · %2$d lectures · %3$s</item>
+    </plurals>
+    <string name="rc_stats_song_from">%1$s de %2$s</string>
+    <plurals name="rc_stats_song_summary">
+        <item quantity="one">%1$s d\'écoute et %2$d lecture</item>
+        <item quantity="other">%1$s d\'écoute et %2$d lectures</item>
+    </plurals>
+
+    <string name="rc_stats_weekday_month">Ce mois-ci, vous aimez écouter de la musique chaque</string>
+    <string name="rc_stats_weekday_year">Cette année, vous aimez écouter de la musique chaque</string>
+    <string name="rc_stats_totaling_hours">soit un total de %1$s heures</string>
+    <string name="rc_stats_hour_morning">Et vous adorez écouter le matin, précisément vers</string>
+    <string name="rc_stats_hour_afternoon">Et vous adorez écouter l\'après-midi, précisément vers</string>
+    <string name="rc_stats_hour_evening">Et vous adorez écouter le soir, précisément vers</string>
+    <string name="rc_stats_hour_night">Et vous adorez écouter la nuit, précisément vers</string>
+    <string name="rc_stats_totaling_hours_time">soit %1$s heures au total à cette heure !</string>
+
+    <string name="rc_stats_vs_more">↑ %1$d%% de plus qu\'en %2$s</string>
+    <string name="rc_stats_vs_less">↓ %1$d%% de moins qu\'en %2$s</string>
+    <string name="rc_stats_vs_same">À peu près comme en %1$s</string>
+    <string name="rc_stats_vs_more_so_far">↑ %1$d%% de plus qu\'en %2$s au même stade</string>
+    <string name="rc_stats_vs_less_so_far">↓ %1$d%% de moins qu\'en %2$s au même stade</string>
+    <string name="rc_stats_vs_same_so_far">À peu près comme en %1$s au même stade</string>
+
+    <string name="rc_stats_repeat_title">Vous n\'arriviez plus à vous passer de celui-ci</string>
+    <plurals name="rc_stats_repeat_times">
+        <item quantity="one">%1$d fois le %2$s</item>
+        <item quantity="other">%1$d fois le %2$s</item>
+    </plurals>
+
+    <string name="rc_stats_new_title">Vous avez découvert de nouveaux titres en chemin</string>
+    <plurals name="rc_stats_new_songs">
+        <item quantity="one">%1$d nouveau titre</item>
+        <item quantity="other">%1$d nouveaux titres</item>
+    </plurals>
+    <string name="rc_stats_new_share">%1$d%% de votre écoute portait sur des titres jamais écoutés auparavant</string>
+    <string name="rc_stats_new_best">Meilleure découverte</string>
+
+    <string name="rc_stats_habits_title">Vos habitudes d\'écoute</string>
+    <string name="rc_stats_habit_days">Jours d\'écoute</string>
+    <string name="rc_stats_habit_days_value">%1$d sur %2$d</string>
+    <string name="rc_stats_habit_days_average">Environ %1$s par jour</string>
+    <string name="rc_stats_habit_streak">Plus longue série</string>
+    <plurals name="rc_stats_habit_streak_value">
+        <item quantity="one">%1$d jour</item>
+        <item quantity="other">%1$d jours</item>
+    </plurals>
+    <string name="rc_stats_habit_streak_hint">Jours consécutifs en musique</string>
+    <string name="rc_stats_habit_session">Plus longue session</string>
+    <string name="rc_stats_habit_biggest">Journée record</string>
+    <string name="rc_stats_date_at_time">%1$s à %2$s</string>
+
+    <string name="rc_stats_show_by">Afficher par</string>
+    <string name="rc_stats_kind_month">Mois</string>
+    <string name="rc_stats_kind_year">Année</string>
+    <string name="rc_stats_selected">Sélectionné</string>
+    <string name="rc_stats_what_year">Quelle année ?</string>
+    <string name="rc_stats_what_month">Quel mois ?</string>
+    <string name="rc_stats_this_month_tag">(ce mois-ci)</string>
+
+    <!-- Recap availability (why the recap is locked) -->
+
+    <!-- Recap story -->
+    <string name="rc_story_hey">salut, %1$s !</string>
+    <string name="rc_story_journey_started">%1$s, vous avez commencé votre aventure sur Mochy le</string>
+    <string name="rc_story_journey_listening">et vous avez écouté de la musique pendant un total de</string>
+    <string name="rc_story_journey_bye">salut, partenaires !</string>
+    <string name="rc_story_month_is">%1$s est à</string>
+    <string name="rc_story_out_of_100" formatted="false">sur 100%</string>
+    <string name="rc_story_weekday_at_this_time">et cette fois-ci,</string>
+    <string name="rc_story_weekday_favourite">est votre jour préféré pour écouter de la musique</string>
+    <plurals name="rc_story_hours">
+        <item quantity="one">heure</item>
+        <item quantity="other">heures</item>
+    </plurals>
+    <plurals name="rc_story_minutes">
+        <item quantity="one">minute</item>
+        <item quantity="other">minutes</item>
+    </plurals>
+    <string name="rc_story_more_than_second">de plus que le 2e !</string>
+    <string name="rc_story_nothing_close">aucun autre ne s\'en approche !</string>
+    <string name="rc_story_receipt_recap">récap %1$s</string>
+    <string name="rc_story_receipt_printed">imprimé le %1$s à %2$s</string>
+    <string name="rc_story_receipt_top_artist">Top artistes</string>
+    <string name="rc_story_receipt_top_music">Top titres</string>
+    <string name="rc_story_receipt_total">Total : %1$s d\'écoute</string>
+    <string name="rc_story_receipt_counts">%1$d lectures · %2$d titres · %3$d artistes</string>
+    <string name="rc_story_receipt_end">FIN DU REÇU</string>
+    <string name="rc_story_there_you_go">Et voilà</string>
+    <string name="rc_story_thats_your">Voici votre\nrécap %1$s !</string>
+    <string name="rc_story_tap_finish">APPUYEZ POUR TERMINER</string>
+
+    <!-- Stamps -->
+    <string name="recap_stamp_verified">VÉRIFIÉ</string>
+    <string name="recap_stamp_invalid">INVALIDE</string>
+
+    <!-- Recap Not Yet -->
+    <string name="recap_not_yet_single">dès que vous aurez écouté un titre</string>
+    <string name="recap_not_yet_date">le %2$d %1$s, après avoir écouté %3$d titres</string>
+    <string name="recap_not_yet_missing">quand vous aurez écouté encore %1$d %2$s ce mois-ci</string>
+    <string name="recap_song_singular">titre</string>
+    <string name="recap_song_plural">titres</string>
+
+    <!-- Monthly recap story: the colour pages and sharing -->
+    <string name="rc_new_this">En</string>
+    <string name="rc_new_minutes_unit">minutes</string>
+    <string name="rc_new_you_listened_for">vous avez écouté pendant</string>
+    <string name="rc_new_minutes_value">%1$s minutes</string>
+    <string name="rc_new_again_line1">Encore</string>
+    <string name="rc_new_again_line2">Et encore.</string>
+    <string name="rc_new_your">Votre</string>
+    <string name="rc_new_artist_label">artiste</string>
+    <string name="rc_new_first_play">Première écoute</string>
+    <string name="rc_new_your_fav_from">Votre favori de %1$s</string>
+    <plurals name="rc_new_plays_word">
+        <item quantity="one">Lecture</item>
+        <item quantity="other">Lectures</item>
+    </plurals>
+    <string name="rc_new_top">Top</string>
+    <string name="rc_new_which_one">Lequel…</string>
+    <string name="rc_new_your_top_song">votre titre n°1</string>
+    <string name="rc_new_your_top_genre_line1">Votre genre</string>
+    <string name="rc_new_your_top_genre_line2">favori</string>
+    <string name="rc_new_genre_label">Genre</string>
+    <string name="rc_new_receipt_title">Votre reçu</string>
+    <string name="rc_new_receipt_subtitle">défilez pour consulter · maintenez pour partager</string>
+    <string name="rc_new_receipt_top_genres">Top genres</string>
+    <string name="rc_new_hint_double_tap">Double appui pour pause</string>
+    <string name="rc_new_hint_tap_next">Appuyez pour passer au suivant</string>
+    <string name="rc_new_hint_hold_share">maintenez pour partager</string>
+    <string name="rc_new_paused">En pause</string>
+    <string name="rc_new_share_title">Partager</string>
+    <string name="rc_new_share_photo">Photo</string>
+    <string name="rc_new_share_photo_sub">Image fixe haute netteté</string>
+    <string name="rc_new_share_video">Vidéo</string>
+    <string name="rc_new_share_video_sub">Clip animé 9:16</string>
+    <string name="rc_new_share_receipt">Enregistrer le reçu</string>
+    <string name="rc_new_share_receipt_sub">Image complète du reçu avec arrière-plan</string>
+    <string name="rc_new_exporting_photo">Enregistrement de la photo…</string>
+    <string name="rc_new_exporting_video">Rendu de la vidéo… %1$d%%</string>
+    <string name="rc_new_exporting_receipt">Enregistrement du reçu…</string>
+    <string name="rc_new_export_saved">Enregistré dans la galerie</string>
+    <string name="rc_new_export_failed">Impossible de générer ce média. Réessayez dans un instant.</string>
+    <string name="rc_new_export_cancel">Annuler</string>
+    <string name="rc_new_share_chooser">Partager votre récap Mochy</string>
+
+    <!-- Yearly Rewrap story -->
+    <string name="rw_brand_name">Rewrap</string>
+    <string name="rw_empty_history">Écoutez d\'abord quelques titres pour débloquer votre Rewrap.</string>
+    <string name="rw_year_stories">Une année peut contenir\nplein d\'histoires</string>
+    <string name="rw_small_part_eyebrow">et voici</string>
+    <string name="rw_small_part_title">une petite partie\nd\'entre elles</string>
+    <string name="rw_minutes_giant">MINUTES</string>
+    <string name="rw_my_minutes">Mes minutes</string>
+    <string name="rw_biggest_day">ma plus grosse\njournée d\'écoute</string>
+    <string name="rw_again_and_again">Encore et encore\n\nVous avez écouté\ncet artiste</string>
+    <plurals name="rw_plays_this_year">
+        <item quantity="one">%1$s lecture cette année</item>
+        <item quantity="other">%1$s lectures cette année</item>
+    </plurals>
+    <plurals name="rw_minutes_count">
+        <item quantity="one">%1$s minute</item>
+        <item quantity="other">%1$s minutes</item>
+    </plurals>
+    <string name="rw_top_artists">mes meilleurs artistes</string>
+    <string name="rw_streak_in_a_row">%1$d de suite</string>
+    <string name="rw_streak_fav_in">votre favori sur %1$s</string>
+    <string name="rw_songs_total_lead">Au total, vous avez écouté</string>
+    <plurals name="rw_songs_this_year">
+        <item quantity="one">titre cette année</item>
+        <item quantity="other">titres cette année</item>
+    </plurals>
+    <string name="rw_became_fav">est devenu votre favori</string>
+    <string name="rw_top_song">Titre n°1</string>
+    <plurals name="rw_song_plays">
+        <item quantity="one">%1$s Lecture</item>
+        <item quantity="other">%1$s Lectures</item>
+    </plurals>
+    <string name="rw_by_artist">par %1$s</string>
+    <string name="rw_album_made_year">Cet album\na marqué votre année</string>
+    <string name="rw_top_album">Album n°1</string>
+    <plurals name="rw_album_plays">
+        <item quantity="one">%1$s lecture</item>
+        <item quantity="other">%1$s lectures</item>
+    </plurals>
+    <string name="rw_first_play">première écoute : %1$s</string>
+    <string name="rw_fav_genre">votre genre favori</string>
+    <string name="rw_card_title">Votre carte annuelle</string>
+    <string name="rw_card_sub">Vos meilleurs titres, artistes et albums en une image</string>
+    <string name="rw_card_user_yearly">%1$s | Annuel</string>
+    <string name="rw_card_yearly">Annuel</string>
+    <string name="rw_card_minutes_listened">minutes d\'écoute</string>
+    <string name="rw_card_top_songs">TOP TITRES</string>
+    <string name="rw_card_top_artists">TOP ARTISTES</string>
+    <string name="rw_card_top_albums">TOP ALBUMS</string>
+    <string name="rw_card_brand">rewrap</string>
+    <string name="rw_card_share">Partager</string>
+    <string name="rw_card_sharing">Partage…</string>
+    <string name="rw_hero_title">Votre rewrap\nannuel est là</string>
+    <string name="rw_hero_share">Partager</string>
+    <string name="rw_outro_title">À l\'année\nprochaine</string>
+    <string name="rw_outro_hint">maintenez pour partager\net découvrir des surprises !</string>
+</resources>

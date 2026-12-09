@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- intégration d'appareils : le panneau qui liste les appareils associés -->
+    <string name="devices_title">Intégration d\'appareils</string>
+    <string name="devices_hero">Connectez jusqu\'à 10 appareils sur votre Wi-Fi : votre autre téléphone, tablette, ordinateur, TV, autoradio et plus encore.</string>
+    <string name="devices_mine">Mes appareils</string>
+    <string name="devices_add_more">Ajoutez d\'autres appareils ici</string>
+    <string name="devices_full">Vous avez atteint les 10 appareils, la limite par téléphone. Dissociez-en un pour en ajouter un autre.</string>
+    <string name="devices_options">Options</string>
+    <string name="devices_control">Contrôler</string>
+    <string name="devices_controlling_button">En contrôle</string>
+    <string name="devices_device_settings">Paramètres de l\'appareil</string>
+    <string name="devices_status_controlling">Contrôlé depuis ici</string>
+    <string name="devices_status_connected_detail">Vous pouvez vous contrôler mutuellement</string>
+    <string name="devices_stay_reachable">Rester joignable en arrière-plan</string>
+    <string name="devices_stay_reachable_detail">Vos appareils peuvent synchroniser, diffuser et contrôler même lorsque Mochy est fermé. Affiche une notification discrète.</string>
+    <string name="devices_in_player_menu">Afficher mes appareils dans le menu du lecteur</string>
+    <string name="devices_in_player_menu_detail">Lancez la lecture dessus, mettez des titres en file d\'attente ou contrôlez-les depuis le menu du lecteur</string>
+    <string name="devices_notification_title">Vos appareils peuvent joindre ce téléphone</string>
+    <string name="devices_notification_text">%1$s : synchronisation, diffusion et contrôle depuis ici</string>
+    <string name="devices_kind_phone">Téléphone</string>
+    <string name="devices_kind_tablet">Tablette</string>
+    <string name="devices_kind_tv">TV</string>
+    <string name="devices_kind_car">Voiture</string>
+    <string name="devices_kind_computer">Ordinateur</string>
+
+    <!-- panneau propre à un appareil -->
+    <string name="devices_ok">OK</string>
+    <string name="devices_remote_control">Activer le contrôle à distance</string>
+    <string name="devices_remote_control_tv_detail">Lancez la lecture, passez les titres et modifiez ses paramètres depuis ce téléphone</string>
+    <string name="devices_remote_control_phone_detail">Lancez la lecture, passez les titres et modifiez les paramètres de l\'un depuis l\'autre téléphone</string>
+    <string name="devices_remote_control_computer_detail">Lancez la lecture, passez les titres et modifiez les paramètres depuis ce téléphone ou l\'ordinateur</string>
+    <string name="devices_auto_control">Prendre le contrôle à la connexion</string>
+    <string name="devices_auto_control_detail">Dès que Mochy s\'ouvre dessus, ce téléphone devient sa télécommande</string>
+    <string name="devices_stream_local">Diffuser les fichiers locaux depuis cet appareil</string>
+    <string name="devices_stream_local_detail">Vos téléchargements et fichiers audio y sont lus directement depuis ce téléphone</string>
+    <string name="devices_override_library">Remplacer la bibliothèque de l\'appareil</string>
+    <string name="devices_override_library_detail">Sa bibliothèque est remplacée par celle de ce téléphone et maintenue synchronisée</string>
+    <string name="devices_sync_now">Synchroniser maintenant</string>
+    <string name="devices_sync_asked">%1$s récupère votre dernière bibliothèque</string>
+    <string name="devices_unlink_question">Dissocier %1$s ? Il conserve ce qu\'il possède déjà.</string>
+
+    <!-- ajout d'un appareil -->
+    <string name="devices_add_title">Ajouter un appareil</string>
+    <string name="devices_pairing_code">Code du mode d\'association</string>
+    <string name="devices_detected">Détectés</string>
+    <string name="devices_looking">Recherche d\'appareils…</string>
+    <string name="devices_looking_detail">Ouvrez Ajouter un appareil sur votre autre téléphone, dans Intégration d\'appareils de Mochy sur votre ordinateur, ou sur la page du téléphone dans Mochy sur votre TV</string>
+    <string name="devices_connect">Connecter</string>
+    <string name="devices_or">Ou</string>
+    <string name="devices_enter_code">Saisir le code</string>
+    <string name="devices_enter_code_none">Aucun appareil n\'est encore en mode d\'association sur ce Wi-Fi. Ouvrez-le d\'abord sur l\'autre appareil.</string>
+    <string name="devices_pair_detail">Saisissez le code affiché sur %1$s</string>
+    <string name="devices_paired_with">Associé à %1$s</string>
+    <string name="devices_wrong_code">Ce code ne correspond pas. Vérifiez l\'autre écran et réessayez.</string>
+    <string name="devices_pair_full">L\'un des deux appareils possède déjà 10 appareils. Dissociez-en un d\'abord.</string>
+    <string name="devices_pair_failed">Impossible de le joindre. Assurez-vous que les deux appareils sont sur le même Wi-Fi.</string>
+    <string name="devices_pair_outdated">Cet appareil exécute une version plus ancienne de Mochy. Mettez-le à jour, puis réessayez le code</string>
+
+    <!-- mode contrôle à distance -->
+    <string name="remote_controlling">Contrôle de %1$s</string>
+    <string name="remote_stop">Arrêter le contrôle</string>
+    <string name="remote_playing">En lecture</string>
+    <string name="remote_paused">En pause</string>
+    <string name="remote_connecting">Vérification de la lecture en cours…</string>
+    <string name="remote_unreachable">Impossible de le joindre pour le moment. Mochy y est-il ouvert ?</string>
+    <string name="remote_up_next">À suivre</string>
+    <string name="remote_hand_over">Lire la file d\'attente de ce téléphone sur %1$s</string>
+    <string name="remote_queued_on">Ajouté à la file d\'attente sur %1$s</string>
+    <string name="remote_like">J\'aime</string>
+    <string name="remote_add_to_playlist">Ajouter à la playlist</string>
+    <string name="remote_previous">Précédent</string>
+    <string name="remote_play_pause">Lecture ou pause</string>
+    <string name="remote_next">Suivant</string>
+    <string name="remote_volume_down">Baisser le volume</string>
+    <string name="remote_volume_up">Monter le volume</string>
+    <string name="remote_remove_from_queue">Supprimer de la file d\'attente</string>
+    <string name="remote_settings_on">Paramètres sur %1$s</string>
+    <string name="remote_settings_loading">Récupération de ses paramètres…</string>
+    <string name="remote_settings_failed">Impossible de récupérer ses paramètres. Assurez-vous que Mochy y est ouvert et autorise ce téléphone à le contrôler.</string>
+    <string name="remote_settings_retry">Réessayer</string>
+    <string name="remote_setting_failed">Impossible de modifier ce paramètre sur %1$s</string>
+    <string name="remote_seconds">%1$d s</string>
+    <string name="remote_settings_follow">Pendant que vous contrôlez %1$s, les paramètres que vous modifiez ici changent aussi là-bas.</string>
+
+    <!-- paramètres que voit le téléphone contrôleur, envoyés par l'appareil contrôlé -->
+    <string name="link_section_playback">Lecture</string>
+    <string name="link_section_audio_lab">Labo audio</string>
+    <string name="link_section_youtube">YouTube</string>
+    <string name="link_section_player">Lecteur</string>
+    <string name="link_setting_transition">Transitions entre titres</string>
+    <string name="link_transition_off">Désactivées</string>
+    <string name="link_transition_auto">Fondu enchaîné auto</string>
+    <string name="link_transition_manual">Fondu enchaîné</string>
+    <string name="link_transition_crossmix">Crossmix</string>
+    <string name="link_setting_crossfade_length">Durée du fondu enchaîné</string>
+    <string name="link_setting_transport_fade">Fondu à la lecture, pause et au saut</string>
+    <string name="link_setting_skip_silence">Ignorer les silences</string>
+    <string name="link_setting_normalize">Égaliser le volume des titres</string>
+    <string name="link_setting_autoplay">Continuer avec des titres similaires</string>
+    <string name="link_setting_eq">Égaliseur</string>
+    <string name="link_setting_eq_preset">Courbe de l\'égaliseur</string>
+    <string name="link_setting_loudness">Amplification sonore</string>
+    <string name="link_setting_reverb">Réverbération</string>
+    <string name="link_setting_spatial">Audio spatial</string>
+    <string name="link_setting_speed">Vitesse</string>
+    <string name="link_speed_times">%1$s×</string>
+    <string name="link_setting_audio_quality">Qualité audio</string>
+    <string name="link_quality_auto">Auto</string>
+    <string name="link_quality_high">Élevée</string>
+    <string name="link_quality_medium">Moyenne</string>
+    <string name="link_quality_low">Faible</string>
+    <string name="link_setting_video_quality">Qualité vidéo</string>
+    <string name="link_video_lines">%1$dp</string>
+    <string name="link_setting_studio_for_videos">Lire la version studio des clips vidéo</string>
+    <string name="link_setting_data_saver">Économiseur de données</string>
+    <string name="link_setting_player_style">Apparence du lecteur</string>
+    <string name="link_section_now_playing">En cours de lecture</string>
+    <string name="link_setting_pause_on_mute">Mettre en pause lorsque le son est coupé</string>
+    <string name="link_setting_remember_state">Mémoriser la file d\'attente</string>
+    <string name="link_setting_keep_shuffle">Garder la lecture aléatoire activée</string>
+    <string name="link_setting_hide_explicit">Masquer les titres explicites</string>
+    <string name="link_setting_lyrics_blur">Flouter les paroles éloignées</string>
+    <string name="link_setting_animated_covers">Pochettes animées</string>
+    <string name="link_setting_animated_covers_best">Pochettes animées haute netteté</string>
+    <string name="link_setting_video_background">Clip vidéo en arrière-plan du lecteur</string>
+    <string name="remote_menu_song_details">Détails du titre</string>
+    <string name="remote_menu_youtube_video">Vidéo YouTube</string>
+    <string name="remote_menu_high_quality_covers">Pochettes haute qualité</string>
+</resources>

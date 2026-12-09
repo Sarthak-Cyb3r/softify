@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- le panneau de modification du titre, l'invite d'ajout à la bibliothèque et la sélection de vidéo -->
+<resources>
+    <!-- le panneau de modification -->
+    <string name="song_edit_menu">Modifier les infos du titre</string>
+    <string name="song_edit_cover_custom">Personnalisée</string>
+    <string name="song_edit_cover_current">Actuelle</string>
+    <string name="song_edit_cover_looking">Recherche d\'autres pochettes…</string>
+    <string name="song_edit_cover_pick">Choisir une image</string>
+    <string name="song_edit_name">Nom du titre</string>
+    <string name="song_edit_name_hint">Comment s\'appelle ce titre ?</string>
+    <string name="song_edit_lyrics">Paroles personnalisées</string>
+    <string name="song_edit_lyrics_add">Ajouter des paroles</string>
+    <string name="song_edit_lyrics_add_hint">Un fichier .lrc, .ttml ou .txt</string>
+    <plurals name="song_edit_lyrics_lines">
+        <item quantity="one">%1$s · %2$d ligne</item>
+        <item quantity="other">%1$s · %2$d lignes</item>
+    </plurals>
+    <string name="song_edit_lyrics_remove">Supprimer ces paroles</string>
+    <string name="lyrics_file_added">Votre fichier de paroles est maintenant utilisé</string>
+    <string name="song_edit_lyrics_unreadable">Impossible de lire ce fichier. Essayez un fichier .lrc ou .txt.</string>
+    <string name="song_edit_lyrics_keep">Conserver les paroles actuelles</string>
+    <string name="song_edit_lyrics_source">%1$s · %2$s</string>
+    <string name="song_edit_lyrics_word">synchro par mot</string>
+    <string name="song_edit_lyrics_line">synchro par ligne</string>
+    <string name="song_edit_lyrics_plain">texte brut</string>
+    <string name="song_edit_lyrics_source_desc">Provenance des paroles</string>
+    <string name="song_edit_offset">Définir le décalage des paroles</string>
+    <string name="song_edit_offset_value">%1$s s</string>
+    <string name="song_edit_offset_reset">Remettre le décalage des paroles à zéro</string>
+    <string name="song_edit_offset_min">-2 minutes</string>
+    <string name="song_edit_offset_max">+3 minutes</string>
+    <string name="song_edit_speed">Définir la vitesse de lecture</string>
+    <string name="song_edit_speed_value">%1$s×</string>
+    <string name="song_edit_speed_min">0,25×</string>
+    <string name="song_edit_speed_max">5×</string>
+    <string name="song_edit_speed_hint">Enregistrée avec ce titre, pour qu\'il soit lu à cette vitesse à chaque fois.</string>
+    <string name="song_edit_eq">Définir le préréglage d\'égaliseur</string>
+    <string name="song_edit_eq_none">Identique aux autres titres</string>
+    <string name="song_edit_eq_desc">Préréglage d\'égaliseur pour ce titre</string>
+    <string name="song_edit_artist">Définir l\'artiste</string>
+    <string name="song_edit_artist_search">Rechercher des artistes</string>
+    <string name="song_edit_artist_new">Ajouter « %1$s »</string>
+    <string name="song_edit_artist_pick_one">Choisissez au moins un artiste.</string>
+    <string name="song_edit_more">Plus de détails</string>
+    <string name="song_edit_album">Album</string>
+    <string name="song_edit_album_hint">Nom de l\'album</string>
+    <string name="song_edit_year">Année</string>
+    <string name="song_edit_year_hint">Année de sortie</string>
+    <string name="song_edit_video">Vidéo</string>
+    <string name="song_edit_video_auto">Trouvée par Mochy</string>
+    <string name="song_edit_video_picked">Choisie par vous</string>
+    <string name="song_edit_video_none">Aucune vidéo</string>
+    <string name="song_edit_saving">Enregistrement…</string>
+    <string name="song_edit_failed">Impossible d\'enregistrer vos modifications. Réessayez.</string>
+
+    <!-- affiché d'abord lorsque le titre n'est pas encore dans la bibliothèque -->
+    <string name="song_edit_need_library">Vous devez ajouter ce titre à votre bibliothèque pour le modifier.</string>
+    <string name="song_edit_add_to_library">Ajouter à la bibliothèque</string>
+    <string name="song_edit_not_now">Pas maintenant</string>
+
+    <!-- sélection de la vidéo -->
+    <string name="video_pick_title">Choisir la vidéo</string>
+    <string name="video_pick_subtitle">Mauvaise vidéo ? Ou aucune ?</string>
+    <string name="video_pick_search">Rechercher des vidéos YouTube</string>
+    <string name="video_pick_auto">Laisser Mochy la trouver</string>
+    <string name="video_pick_auto_desc">Le clip officiel, lorsqu\'il en existe un</string>
+    <string name="video_pick_none">Aucune vidéo</string>
+    <string name="video_pick_none_desc">Ce titre n\'affiche que sa pochette</string>
+    <string name="video_pick_nothing">Aucun résultat. Essayez d\'autres mots.</string>
+    <string name="video_pick_next">Suivant</string>
+    <string name="video_wrong">Mauvaise vidéo ?</string>
+    <string name="video_find">Trouver une vidéo</string>
+</resources>

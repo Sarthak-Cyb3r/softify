@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stage_title_first">Simulation</string>
+    <string name="stage_title_second">3D</string>
+
+    <string name="stage_card_title">Simulation 3D</string>
+    <string name="stage_open">Ouvrir la pièce</string>
+    <string name="stage_room_hint">Faites glisser un point pour le déplacer, deux doigts pour le soulever, glissez sur la pièce pour la tourner</string>
+    <string name="stage_reset_view">Réinitialiser la vue</string>
+
+    <string name="stage_source_vocal">Voix</string>
+    <string name="stage_source_center">Centre</string>
+    <string name="stage_source_left">Gauche</string>
+    <string name="stage_source_right">Droite</string>
+    <string name="stage_source_ambience">Ambiance</string>
+    <string name="stage_source_sub">Sub</string>
+    <string name="stage_source_numbered">%1$s %2$d</string>
+    <string name="stage_you">Vous</string>
+    <string name="stage_add">Ajouter un son</string>
+    <string name="stage_add_title">Ajouter à la pièce</string>
+    <string name="stage_add_count">%1$d sur %2$d dans la pièce</string>
+    <string name="stage_add_full">Tous les %1$d sont dans la pièce</string>
+    <string name="stage_remove">Supprimer</string>
+    <string name="stage_mute">Muet</string>
+    <string name="stage_solo">Solo</string>
+
+    <string name="stage_axis_side">Gauche à droite</string>
+    <string name="stage_axis_height">Hauteur</string>
+    <string name="stage_axis_depth">Arrière vers avant</string>
+    <string name="stage_level">Niveau</string>
+    <string name="stage_width">Largeur</string>
+    <string name="stage_facing">Orientation</string>
+    <string name="stage_middle">Milieu</string>
+    <string name="stage_meters_left">%1$s m à gauche</string>
+    <string name="stage_meters_right">%1$s m à droite</string>
+    <string name="stage_meters_up">%1$s m en hauteur</string>
+    <string name="stage_meters_front">%1$s m vers l\'avant</string>
+    <string name="stage_meters_back">%1$s m vers l\'arrière</string>
+    <string name="stage_facing_ahead">Droit devant</string>
+    <string name="stage_facing_left">%1$d° à gauche</string>
+    <string name="stage_facing_right">%1$d° à droite</string>
+
+    <string name="stage_presets">Pièces</string>
+    <string name="stage_preset_studio">Studio</string>
+    <string name="stage_preset_living">Salon</string>
+    <string name="stage_preset_front_row">Premier rang</string>
+    <string name="stage_preset_on_stage">Sur scène</string>
+    <string name="stage_preset_around">Tout autour</string>
+    <string name="stage_preset_hall">Grande salle</string>
+
+    <string name="stage_room">Pièce</string>
+    <string name="stage_room_size">Taille</string>
+    <string name="stage_room_size_value">%1$s × %2$s m</string>
+    <string name="stage_walls_soft">Feutré</string>
+    <string name="stage_walls_wood">Bois</string>
+    <string name="stage_walls_concrete">Béton</string>
+    <string name="stage_room_amount">Son de la pièce</string>
+    <string name="stage_output_level">Niveau de sortie</string>
+
+    <string name="stage_output">Lecture sur</string>
+    <string name="stage_output_phone">Haut-parleur du téléphone</string>
+    <string name="stage_output_wired">Casque filaire</string>
+    <string name="stage_output_usb">Audio USB</string>
+    <string name="stage_output_bluetooth">Bluetooth</string>
+    <string name="stage_output_hdmi">TV ou HDMI</string>
+    <string name="stage_kind_headphones">Casque</string>
+    <string name="stage_kind_speaker">Haut-parleur</string>
+    <string name="stage_output_guessed">Mochy a deviné cela d\'après l\'appareil. Erreur ? Choisissez le bon.</string>
+    <string name="stage_output_set">Vous avez choisi cela pour cet appareil.</string>
+    <string name="stage_output_reset">Laisser Mochy deviner</string>
+    <string name="stage_on_speakers">Sur haut-parleurs</string>
+    <string name="stage_speakers_off">Désactivé</string>
+    <string name="stage_speakers_stereo">Stéréo simple</string>
+    <string name="stage_speakers_3d">Garder la 3D</string>
+    <string name="stage_speakers_note">Le son 3D est conçu pour deux oreilles. Sur haut-parleur, la stéréo simple conserve votre disposition gauche/droite, ainsi que la pièce.</string>
+
+    <string name="stage_surround_note">Les titres surround et Atmos utilisent leurs propres canaux comme sources sonores, dès le titre suivant.</string>
+    <string name="stage_credit">Mesures auriculaires issues du jeu de données KEMAR du MIT Media Lab par Bill Gardner et Keith Martin.</string>
+    <string name="stage_spatial_note">Simulation 3D est activée et positionne donc le son à la place.</string>
+</resources>

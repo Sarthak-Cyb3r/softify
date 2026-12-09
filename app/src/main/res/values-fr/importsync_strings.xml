@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Écran Importation et synchronisation -->
+    <string name="import_sync_title">Importation &amp; synchro</string>
+    <string name="import_sync_progress_resyncing">Resynchronisation de « %1$s »…</string>
+    <string name="import_sync_progress_importing_count">Importation… %1$d sur %2$d</string>
+    <string name="import_sync_progress_stopped">Importation arrêtée</string>
+    <string name="import_sync_progress_resynced_single">« %1$s » resynchronisée : %2$s</string>
+    <string name="import_sync_progress_resynced_multiple">%1$d playlists resynchronisées : %2$s</string>
+    <string name="import_sync_progress_new_songs_single">1 nouveau titre</string>
+    <string name="import_sync_progress_new_songs_multiple">%1$d nouveaux titres</string>
+    <string name="import_sync_progress_failed">Échec de l\'importation</string>
+    <string name="import_sync_progress_finished_count">Importation terminée : %1$d sur %2$d titres</string>
+    <string name="import_sync_see_progress">Voir la progression</string>
+    <string name="import_sync_see_results">Voir les résultats</string>
+    <string name="import_sync_import_title">Importation</string>
+    <string name="import_sync_sync_title">Synchronisation</string>
+    <string name="import_sync_sync_desc_connected">Compte YouTube connecté : playlists, J\'aime et historique</string>
+    <string name="import_sync_tunemymusic_title">CSV TuneMyMusic</string>
+    <string name="import_sync_backup_title">Sauvegarde</string>
+    <string name="import_sync_export_csv_title">Exporter en CSV Mochy</string>
+    <string name="import_sync_exporting">Exportation…</string>
+    <string name="import_sync_btn_ok">OK</string>
+
+    <!-- Écran Synchronisation YouTube -->
+    <string name="yt_sync_account_header">Compte YouTube</string>
+    <string name="yt_sync_signed_in">Connecté</string>
+    <string name="yt_sync_sign_out">Se déconnecter</string>
+    <string name="yt_sync_sign_in_title">Se connecter à YouTube</string>
+    <string name="yt_sync_keep_in_sync_header">Maintenir synchronisé</string>
+    <string name="yt_sync_auto_sync_title">Synchroniser la bibliothèque au démarrage</string>
+    <string name="yt_sync_new_playlists_title">Envoyer les nouvelles playlists sur YouTube</string>
+    <string name="yt_sync_report_plays_title">Envoyer les écoutes vers l\'historique YouTube</string>
+    <string name="yt_sync_pull_history_title">Copier l\'historique YouTube ici</string>
+    <string name="yt_sync_other_apps_header">Autres applications</string>
+    <string name="yt_sync_now_header">Maintenant</string>
+    <string name="yt_sync_now_title">Synchroniser maintenant</string>
+    <string name="yt_sync_pull_history_now_title">Copier l\'historique YouTube maintenant</string>
+    <string name="yt_sync_upload_playlists_title">Envoyer les playlists locales sur YouTube</string>
+    <string name="yt_sync_no_account_hint">L\'importation depuis un lien de playlist YouTube ne nécessite aucun compte. Utilisez Importation → YouTube Music.</string>
+    <string name="yt_sync_dialog_sign_out_title">Se déconnecter de YouTube ?</string>
+    <string name="yt_sync_dialog_sign_out_body">Tout ce qui se trouve déjà dans votre bibliothèque est conservé. La synchronisation s\'arrête jusqu\'à votre prochaine connexion.</string>
+    <string name="yt_sync_dialog_upload_title">Envoyer les playlists locales sur YouTube ?</string>
+    <string name="yt_sync_dialog_upload_create">Créer</string>
+    <string name="yt_sync_dialog_upload_body">Chaque playlist qui n\'existe que dans Mochy reçoit une copie privée sur votre compte YouTube. Ensuite, les modifications sont synchronisées des deux côtés.</string>
+    <string name="yt_sync_cancel">Annuler</string>
+
+    <!-- Écran Connexion YouTube -->
+    <string name="yt_login_title">Se connecter à YouTube</string>
+    <string name="yt_login_signed_in_as">Connecté en tant que %1$s</string>
+    <string name="yt_login_signed_in_general">Connecté à YouTube</string>
+    <string name="yt_login_failed">Impossible de terminer la connexion. Réessayez.</string>
+
+    <!-- Écran Importation TuneMyMusic -->
+    <string name="tunemymusic_info_intro">Fonctionne avec tous les services pris en charge par TuneMyMusic, y compris les playlists privées et les titres favoris.</string>
+    <string name="tunemymusic_step_1">Ouvrez TuneMyMusic et choisissez votre service d\'origine (Spotify, Apple Music, Tidal, Amazon Music…).</string>
+    <string name="tunemymusic_step_2">Connectez-vous et sélectionnez les playlists et titres favoris à transférer.</string>
+    <string name="tunemymusic_step_3">Pour la destination, choisissez « Exporter vers un fichier », puis CSV.</string>
+    <string name="tunemymusic_step_4">Revenez ici et sélectionnez le fichier .csv téléchargé.</string>
+    <string name="tunemymusic_open_site">Ouvrir TuneMyMusic</string>
+    <string name="tunemymusic_no_browser">Aucun navigateur trouvé</string>
+    <string name="tunemymusic_choose_file">Choisir un fichier CSV</string>
+
+    <!-- Écran Fournisseurs d'importation -->
+    <string name="import_providers_signin_header">Se connecter et choisir</string>
+    <string name="import_providers_link_header">Ou coller un lien public</string>
+    <string name="import_providers_file_header">Depuis un fichier</string>
+    <string name="import_mochy_backup_title">Sauvegarde Mochy</string>
+    <string name="import_providers_other_header">Autres services</string>
+    <string name="import_other_services_title">Amazon Music, SoundCloud, Pandora…</string>
+
+    <!-- Écran Importation depuis un compte -->
+    <string name="account_resync_looking">Recherche de nouveaux titres sur %1$s…</string>
+    <string name="account_resync_missing"> Impossible d\'y trouver %1$s.</string>
+    <string name="account_import_signin_title">Se connecter à %1$s</string>
+    <string name="account_import_resync_subtitle">Sur la page officielle de %1$s. Mochy lit uniquement la playlist que vous resynchronisez</string>
+    <string name="account_import_signin_subtitle">Sur la page officielle de %1$s. Mochy lit uniquement vos playlists</string>
+    <string name="account_import_ytm_needs_signin">L\'importation YouTube Music utilise le compte YouTube de l\'application. Connectez-vous, puis choisissez vos playlists.</string>
+    <string name="account_import_reading_count">(%1$d sur %2$d)</string>
+    <string name="account_import_stop">Arrêter</string>
+    <string name="account_import_try_again">Réessayer</string>
+    <string name="account_import_signin_again">Se reconnecter</string>
+    <string name="account_import_pick_resync_prompt">Impossible de trouver « %1$s » par son nom dans votre bibliothèque %2$s. Laquelle est-ce ?</string>
+    <string name="account_import_not_in_account">Elle n\'est pas dans ce compte</string>
+    <string name="account_import_in_library_count">%1$d dans votre bibliothèque</string>
+    <string name="account_import_song_single">1 titre</string>
+    <string name="account_import_songs_multiple">%1$d titres</string>
+    <string name="account_import_signed_in_service">Connecté à %1$s</string>
+    <string name="account_import_choose_what">Choisissez quoi importer</string>
+    <string name="account_import_btn_single">Importer 1 sélectionné</string>
+    <string name="account_import_btn_multiple">Importer %1$d sélectionnés</string>
+    <string name="account_import_select_all">Tout sélectionner</string>
+    <string name="account_import_select_none">Tout désélectionner</string>
+    <string name="account_import_ytm_sync_on_notice">La synchronisation de la bibliothèque est activée : vos playlists YouTube enregistrées sont déjà dans votre bibliothèque. L\'importation en crée des copies locales distinctes.</string>
+    <string name="account_import_no_playlists">Aucune playlist dans ce compte.</string>
+
+    <!-- Écran Progression de l'importation -->
+    <string name="import_progress_title_resync">Resynchronisation</string>
+    <string name="import_progress_title_importing">Importation</string>
+    <string name="import_progress_songs_count">%1$d sur %2$d titres</string>
+    <string name="import_progress_status_stopped">Arrêté</string>
+    <string name="import_progress_status_resync_failed">Échec de la resynchronisation</string>
+    <string name="import_progress_status_done">Terminé</string>
+    <string name="import_progress_status_no_import">Aucune importation en cours</string>
+    <string name="import_progress_starting">Démarrage…</string>
+    <string name="import_progress_background_hint">Vous pouvez quitter cette page ; l\'importation continue et vous enverra une notification une fois terminée.</string>
+    <string name="import_progress_found_ytm">Trouvés sur YouTube Music</string>
+    <string name="import_progress_fraction">%1$d sur %2$d</string>
+    <string name="import_progress_added_to">Ajoutés à « %1$s »</string>
+    <string name="import_progress_new_playlists">Nouvelles playlists</string>
+    <string name="import_progress_songs_liked">Titres aimés</string>
+    <string name="import_progress_not_found">Introuvables</string>
+    <string name="import_progress_youtube_failures">Importés ici mais pas entièrement sur YouTube : %1$s</string>
+    <string name="import_progress_stop_import">Arrêter l\'importation</string>
+    <string name="import_progress_done_btn">Terminé</string>
+    <string name="import_progress_copy_not_found">Copier les titres introuvables</string>
+    <string name="import_progress_copied_toast">%1$d titres copiés</string>
+    <string name="import_progress_liked_songs_fallback">Titres favoris</string>
+    <string name="import_progress_unmatched_more">et %1$d de plus. Copiez la liste pour tout voir.</string>
+
+    <!-- Composants d'importation et de synchronisation -->
+    <string name="import_component_from_source">Importer depuis %1$s</string>
+    <string name="import_component_paste">Coller</string>
+    <string name="import_component_continue">Continuer</string>
+    <string name="import_component_link_prompt">Collez le lien d\'une playlist ou d\'un album public. Partagez-le depuis %1$s avec « Copier le lien ».</string>
+    <string name="import_component_failed_title">Importation impossible</string>
+    <string name="import_component_already_running">Une importation est déjà en cours</string>
+    <string name="import_component_liked_songs_count">%1$d titres favoris</string>
+    <string name="import_component_playlists_summary_single">1 playlist · %1$d titres</string>
+    <string name="import_component_playlists_summary_multiple">%1$d playlists · %2$d titres</string>
+    <string name="import_component_and_more"> et %1$d de plus</string>
+    <string name="import_component_search_notice">Chaque titre est recherché sur YouTube Music. Les grandes bibliothèques prennent quelques minutes ; vous pouvez quitter cette page pendant le traitement.</string>
+    <string name="import_component_mirror_yt_title">Créer aussi sur YouTube</string>
+    <string name="import_component_mirror_yt_desc">Les playlists et les J\'aime sont aussi ajoutés à votre compte YouTube.</string>
+    <string name="import_component_mirror_yt_sync_likes">La synchronisation YouTube garde vos J\'aime identiques des deux côtés ; ces titres seront donc tout de même ajoutés à YouTube lors de la prochaine synchronisation.</string>
+</resources>

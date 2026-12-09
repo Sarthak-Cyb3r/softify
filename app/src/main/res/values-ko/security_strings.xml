@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="security_settings">보안 및 개인정보</string>
+    <string name="security_section_lock">잠금</string>
+    <string name="security_passcode_lock">암호 잠금</string>
+    <string name="security_passcode_lock_desc">Mochy를 시작할 때마다 프로필 암호를 물어봐요. 음악은 알림에서 계속 재생돼요.</string>
+    <string name="security_section_privacy">개인정보</string>
+    <string name="security_block_audio">오디오 녹음 차단</string>
+    <string name="security_block_audio_desc">화면 녹화 앱 등 다른 앱에는 음악 대신 무음이 전달돼요. 실시간 자막은 계속 작동해요.</string>
+    <string name="security_section_network">네트워크</string>
+    <string name="security_allow_http">HTTP 허용</string>
+    <string name="security_allow_http_desc">모듈이 이 휴대폰(예: Termux)이나 홈 네트워크, Tailscale에 있는 서버에 일반 http로 접속할 수 있게 해요. 인터넷 연결은 항상 https를 사용하며, 이 휴대폰의 모듈은 추가할 때 지정한 포트 하나에만 접속할 수 있어요.</string>
+</resources>

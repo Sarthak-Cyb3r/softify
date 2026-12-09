@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lab_back">Retour</string>
+    <string name="lab_equalizer">Égaliseur</string>
+    <string name="lab_audio_effect">Effets audio</string>
+    <string name="lab_audio_quality">Qualité audio</string>
+    <string name="lab_transition">Transition</string>
+    <string name="lab_status_off">DÉSACTIVÉ</string>
+    <string name="lab_status_all_off">TOUT DÉSACTIVÉ</string>
+    <string name="lab_status_custom">Personnalisé</string>
+    <string name="lab_transition_off">Désactivée</string>
+    <string name="lab_transition_auto">Auto</string>
+    <string name="lab_transition_manual">Manuelle</string>
+    <string name="lab_transition_crossmix">CrossMix</string>
+    <string name="lab_quality_monochrome">Monochrome · Sans perte</string>
+    <string name="lab_quality_apple_music">Apple Music · AAC</string>
+    <string name="lab_quality_youtube">YouTube · %1$s</string>
+    <string name="lab_quality_low">Faible</string>
+    <string name="lab_quality_medium">Moyenne</string>
+    <string name="lab_quality_high">Élevée</string>
+    <string name="lab_quality_auto">Auto</string>
+    <string name="lab_effects_and_more">%1$s et %2$d de plus</string>
+    <string name="lab_effect_reverb">Réverb</string>
+    <string name="lab_effect_loudness">Loudness</string>
+    <string name="lab_effect_spatial">Spatial</string>
+    <string name="lab_effect_surround">Surround</string>
+    <string name="lab_effect_mono">Mono</string>
+    <string name="lab_effect_playback">Lecture</string>
+    <string name="lab_effect_volume">Volume</string>
+    <string name="lab_effect_stage">Sims 3D</string>
+    <string name="lab_fx_on">ACTIF</string>
+    <string name="lab_fx_position">%1$d sur %2$d</string>
+    <string name="lab_fx_and_other">et %1$d de plus</string>
+    <!-- feuille de création ou de modification d'un préréglage dans l'égaliseur et effets audio -->
+    <string name="preset_sheet_new">Nouveau préréglage</string>
+    <string name="preset_sheet_edit">Modifier le préréglage</string>
+    <string name="preset_sheet_name">Nom du préréglage</string>
+    <string name="preset_sheet_ok">OK</string>
+    <string name="preset_sheet_taken">Vous avez déjà un préréglage portant ce nom</string>
+    <string name="preset_sheet_delete">Supprimer le préréglage</string>
+    <string name="preset_delete_body">Il est supprimé définitivement, mais le son actuel reste tel quel.</string>
+</resources>

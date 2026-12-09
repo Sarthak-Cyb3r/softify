@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Libellés partagés -->
+    <string name="lib_artist">Artiste</string>
+    <string name="lib_album">Album</string>
+    <string name="lib_playlist">Playlist</string>
+    <string name="lib_nothing_to_show">Rien à afficher ici</string>
+    <string name="lib_no_results">Rien dans votre bibliothèque ne correspond à « %1$s »</string>
+    <plurals name="lib_song_count">
+        <item quantity="one">%1$d titre</item>
+        <item quantity="other">%1$d titres</item>
+    </plurals>
+    <string name="lib_count_on_device">%1$s sur cet appareil</string>
+    <string name="lib_count_cached">%1$s en cache</string>
+
+    <!-- Écrans Albums / Artistes / Playlists / Titres -->
+    <string name="lib_albums_local_subtitle">Albums contenant de la musique sur cet appareil.</string>
+    <string name="lib_albums_cached_subtitle">Albums ayant des titres en cache.</string>
+    <string name="lib_artists_local_subtitle">Artistes présents dans la musique de cet appareil.</string>
+    <string name="lib_artists_cached_subtitle">Artistes ayant des titres en cache.</string>
+    <string name="lib_artists_all_subtitle">Tous les artistes de votre bibliothèque sont listés ici.</string>
+    <string name="lib_artists_search">Rechercher un artiste par nom</string>
+    <string name="lib_playlists_imported_subtitle">Playlists importées depuis %1$s.</string>
+    <string name="lib_playlists_local_subtitle">Playlists contenant de la musique sur cet appareil.</string>
+    <string name="lib_playlists_cached_subtitle">Playlists ayant des titres en cache.</string>
+    <string name="lib_playlists_all_subtitle">Toutes les playlists de votre bibliothèque sont listées ici.</string>
+    <string name="lib_playlists_search">Rechercher une playlist par nom</string>
+    <string name="lib_songs_subtitle">Tous les titres de votre bibliothèque sont listés ici.</string>
+    <string name="lib_songs_search">Rechercher un titre par nom ou artiste</string>
+    <string name="lib_recent_title">Ajoutés</string>
+    <string name="lib_recent_subtitle">Récemment</string>
+    <string name="lib_recent_search">Rechercher un titre ici, par ses paroles ou son artiste</string>
+
+    <!-- Écran Importés -->
+    <string name="lib_imported_unknown_source">une source inconnue</string>
+    <plurals name="lib_imported_songs_subtitle">
+        <item quantity="one">%1$d titre importé depuis %2$s.</item>
+        <item quantity="other">%1$d titres importés depuis %2$s.</item>
+    </plurals>
+    <string name="lib_imported_search">Rechercher un titre importé depuis %1$s</string>
+    <string name="lib_imported_queue_title">Importés depuis %1$s</string>
+
+    <!-- Onglets -->
+    <string name="lib_cached_empty">Rien en cache pour l\'instant. Les titres que vous écoutez apparaissent ici.</string>
+    <string name="lib_manage_cache_pill">Gérer le cache</string>
+    <string name="lib_cached_all_music">Toute la musique en cache</string>
+    <string name="lib_all_music">Toute la musique</string>
+    <string name="lib_manage_imports_pill">Gérer les importations</string>
+    <string name="lib_manage_local_pill">Gérer les fichiers locaux</string>
+    <string name="lib_local_or">Ou</string>
+    <string name="lib_local_let_read">Autorisez Mochy à lire votre stockage pour trouver tous vos titres</string>
+    <string name="lib_local_import_here">Importez votre musique locale ici</string>
+    <string name="lib_local_imported_from_local">Importés en local</string>
+
+    <!-- Bannière d'importation -->
+    <string name="lib_import_banner_title">Importez votre musique ici !</string>
+    <string name="lib_import_checking_resync">Recherche de nouveaux titres dans « %1$s »…</string>
+    <string name="lib_import_adding_resync">Ajout de %1$d sur %2$d nouveaux titres à « %3$s »</string>
+    <string name="lib_import_getting_ready">Préparation de vos titres…</string>
+    <string name="lib_import_adding_from">Ajout de %1$d sur %2$d titres depuis %3$s</string>
+    <string name="lib_import_adding">Ajout de %1$d sur %2$d titres</string>
+    <string name="lib_import_still_running">Une importation est encore en cours. Réessayez une fois terminée.</string>
+
+    <!-- Importation locale -->
+    <string name="lib_local_no_access">Mochy ne peut pas voir votre musique sans autorisation d\'accès</string>
+    <string name="lib_local_no_new_songs">Aucun nouveau titre dans vos dossiers musicaux</string>
+    <plurals name="lib_local_repaired">
+        <item quantity="one">Nom, paroles ou pochette corrigés pour %1$d titre</item>
+        <item quantity="other">Noms, paroles ou pochettes corrigés pour %1$d titres</item>
+    </plurals>
+
+    <!-- Progression des transferts -->
+    <string name="lib_transfer_download_title">Progression des téléchargements</string>
+    <string name="lib_transfer_download_idle">Aucun téléchargement en cours.</string>
+    <string name="lib_transfer_import_title">Progression de l\'importation</string>
+    <string name="lib_transfer_import_idle">Aucune importation en cours.</string>
+    <string name="lib_transfer_n_of_m">%1$d sur %2$d</string>
+    <string name="lib_transfer_failed">Impossible d\'ajouter celui-ci</string>
+    <string name="lib_transfer_cancel_all">Annuler tous les téléchargements</string>
+    <string name="lib_transfer_create_playlist">Créer une playlist</string>
+
+    <!-- Panneaux de sélection de titres -->
+    <string name="lib_picker_done">Terminé</string>
+    <plurals name="lib_picker_add_songs">
+        <item quantity="one">Ajouter %1$d titre</item>
+        <item quantity="other">Ajouter %1$d titres</item>
+    </plurals>
+    <plurals name="lib_picker_remove_songs">
+        <item quantity="one">Retirer %1$d titre</item>
+        <item quantity="other">Retirer %1$d titres</item>
+    </plurals>
+    <string name="lib_picker_add_music">Ajouter de la musique</string>
+    <string name="lib_picker_looking">Recherche de musique sur votre téléphone…</string>
+    <string name="lib_picker_all_in_library">Tous les titres de votre téléphone sont déjà dans votre bibliothèque.</string>
+    <string name="lib_picker_remove_from_list">Retirer de la liste</string>
+    <string name="lib_picker_no_local_files">Aucun fichier de votre téléphone dans votre bibliothèque pour l\'instant.</string>
+    <string name="lib_picker_files_stay">Les fichiers restent sur votre téléphone.</string>
+    <string name="lib_picker_remove_from_cache">Supprimer du cache</string>
+    <string name="lib_picker_nothing_cached">Rien en cache pour l\'instant.</string>
+    <string name="lib_picker_cache_hint">Ils seront de nouveau diffusés en streaming à la prochaine écoute.</string>
+    <string name="lib_picker_pick_to_remove">Choisissez les titres à retirer</string>
+    <string name="lib_picker_select_none">Tout désélectionner</string>
+    <string name="lib_picker_select_all">Tout sélectionner</string>
+    <string name="lib_picker_nothing_matches">Rien ne correspond à « %1$s »</string>
+
+    <!-- Panneaux de gestion -->
+    <string name="lib_manage_delete_all_imports">Supprimer toutes les importations</string>
+    <string name="lib_manage_delete_all_imports_title">Supprimer toutes les importations ?</string>
+    <string name="lib_manage_delete_all_imports_msg">Chaque titre, « J\'aime » et playlist importé quitte votre bibliothèque. Les titres qui y étaient déjà restent, tout comme la musique maintenue à jour par la synchronisation YouTube.</string>
+    <string name="lib_manage_undo_session">Annuler la session d\'importation</string>
+    <string name="lib_manage_undo_last_title">Annuler votre dernière importation ?</string>
+    <string name="lib_manage_undo_last_msg">Les titres, « J\'aime » et playlists apportés par votre dernière importation quittent votre bibliothèque. Tout ce qui s\'y trouvait avant reste.</string>
+    <string name="lib_manage_undo_import">Annuler l\'importation</string>
+    <string name="lib_manage_resync_all">Tout resynchroniser</string>
+    <string name="lib_manage_delete_source">Supprimer les importations %1$s</string>
+    <string name="lib_manage_delete_source_title">Supprimer les importations %1$s ?</string>
+    <string name="lib_manage_delete_source_msg">Tout ce que vous avez importé depuis %1$s quitte votre bibliothèque, playlists incluses.</string>
+    <string name="lib_manage_delete_source_msg_youtube">Tout ce que vous avez importé depuis %1$s quitte votre bibliothèque, playlists incluses. La musique maintenue à jour par la synchronisation YouTube reste.</string>
+    <string name="lib_manage_delete">Supprimer</string>
+    <string name="lib_manage_rescan_local">Réanalyser les fichiers locaux</string>
+    <string name="lib_manage_delete_from_list">Supprimer de la liste</string>
+    <string name="lib_manage_add_folder">Ajouter un dossier musical</string>
+    <string name="lib_manage_undo_local_title">Annuler votre dernière importation locale ?</string>
+    <string name="lib_manage_undo_local_msg">Les titres qu\'elle a ajoutés quittent votre bibliothèque. Les fichiers restent sur votre téléphone.</string>
+    <string name="lib_manage_clear_cache">Vider le cache</string>
+    <string name="lib_manage_clear_cache_title">Vider votre cache ?</string>
+    <string name="lib_manage_clear_cache_msg">Tous les titres en cache sont supprimés de ce téléphone et seront diffusés en streaming à la prochaine écoute. Votre bibliothèque et vos téléchargements restent intacts.</string>
+    <string name="lib_manage_remove_songs">Retirer des titres</string>
+    <string name="library_tab_genres">Genres</string>
+    <string name="lib_all_songs_title">Tous les titres</string>
+    <string name="lib_stats_in_library">Dans votre bibliothèque · %1$s</string>
+    <string name="lib_stats_in_library_time">Dans votre bibliothèque · %1$s · %2$s d\'écoute</string>
+    <string name="lib_time_hours_minutes">%1$d h %2$d min</string>
+    <string name="lib_time_minutes">%1$d min</string>
+    <string name="lib_view_grid">Afficher en grille</string>
+    <string name="lib_view_list">Afficher en liste</string>
+    <string name="lib_see_all">Tout voir</string>
+    <string name="lib_history_empty">Aucune lecture pour l\'instant. Les titres apparaissent ici au fil de vos écoutes.</string>
+    <string name="lib_history_all">Tout l\'historique</string>
+    <string name="lib_genres_local_empty">Aucun genre pour l\'instant. Enregistrez, aimez ou écoutez quelques titres et ils se classeront ici.</string>
+    <string name="lib_genre_search">Rechercher un titre dans ce genre</string>
+    <string name="lib_added_when">Ajouté %1$s</string>
+    <string name="lib_added_earlier">Plus tôt</string>
+    <string name="lib_nothing_matches">Rien ici ne correspond à « %1$s »</string>
+</resources>

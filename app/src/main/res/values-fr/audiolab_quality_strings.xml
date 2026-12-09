@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="aq_title_first">Qualité</string>
+    <string name="aq_title_second">Audio</string>
+    <string name="aq_nothing_on">Rien n\'est activé</string>
+    <string name="aq_turn_provider_on">Activez un fournisseur</string>
+    <string name="aq_youtube_tier">YouTube · %1$s</string>
+    <string name="aq_section_streaming">Streaming</string>
+    <string name="aq_section_download">Téléchargement</string>
+    <string name="aq_section_provider">Fournisseur</string>
+    <string name="aq_youtube_status_on">Lit ce que les autres n\'ont pas</string>
+    <string name="aq_youtube_status_off_none">Désactivé, et rien d\'autre n\'est activé : les titres ne seront pas lus</string>
+    <string name="aq_youtube_status_off">Désactivé : les titres absents des autres sources sont ignorés</string>
+    <string name="aq_quality_auto">Auto</string>
+    <string name="aq_quality_high">Élevée</string>
+    <string name="aq_quality_medium">Moyenne</string>
+    <string name="aq_quality_low">Faible</string>
+    <string name="aq_quality_lossless">Lossless</string>
+    <string name="aq_desc_auto">Élevée en Wi-Fi, Moyenne en données mobiles</string>
+    <string name="aq_desc_high">La meilleure qualité du flux : moins de compression, plus de données</string>
+    <string name="aq_desc_medium">Environ 128 kbps, économe en données</string>
+    <string name="aq_desc_low">Les plus petits flux, pour les connexions lentes</string>
+    <string name="aq_fmt_adaptive">Adaptatif</string>
+    <string name="aq_fmt_high">~160 kbps · Opus</string>
+    <string name="aq_fmt_medium">~128 kbps · AAC</string>
+    <string name="aq_fmt_low">~50–70 kbps · Opus</string>
+    <string name="aq_desc_monochrome_lossless">FLAC, tel que proposé par Monochrome : qualité CD ou supérieure</string>
+    <string name="aq_module_settings">Paramètres de %1$s</string>
+    <string name="aq_dl_desc_high">Le meilleur de YouTube : ~160 kbps Opus</string>
+    <string name="aq_dl_desc_medium">Environ 128 kbps, moitié moins d\'espace</string>
+    <string name="aq_dl_desc_low">Les fichiers les plus légers, ~50–70 kbps</string>
+    <string name="aq_status_sign_in">Connectez-vous pour lire depuis cette source</string>
+    <string name="aq_status_sign_in_again">Se reconnecter</string>
+    <string name="aq_status_on">Activé</string>
+    <string name="aq_status_off_tap">Désactivé, appuyez pour activer</string>
+    <string name="aq_status_not_installed">Non installé</string>
+</resources>

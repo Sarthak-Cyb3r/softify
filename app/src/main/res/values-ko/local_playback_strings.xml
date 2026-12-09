@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_already_on_phone">이미 폰에 있는 곡이에요</string>
+    <string name="local_error_file_gone">이 곡 파일이 더 이상 폰에 없어요. 옮겨졌거나 지워졌을 수 있어요.</string>
+    <string name="local_error_access_lost">Mochy가 이 파일을 더 이상 열 수 없어요. 보관함에서 폴더를 다시 추가해 주세요.</string>
+    <string name="local_error_permission">이 곡을 재생하려면 음악 파일 읽기 권한이 필요해요</string>
+    <string name="local_error_format">아직 재생할 수 없는 파일 형식이에요</string>
+    <string name="local_error_damaged">파일이 손상된 것 같아서 재생할 수 없어요</string>
+    <plurals name="local_import_skipped_formats">
+        <item quantity="one">Skipped %1$d file Mochy can\'t play yet (WMA, AIFF, APE, WavPack or DSD)</item>
+        <item quantity="other">아직 재생할 수 없는 파일 %1$d개를 건너뛰었어요 (WMA, AIFF, APE, WavPack, DSD)</item>
+    </plurals>
+    <string name="local_import_folder_cap">폴더에 곡이 %1$d개보다 많아서 처음 %1$d개만 가져왔어요. 나머지는 하위 폴더를 하나씩 추가해 주세요.</string>
+    <string name="local_import_pick_folder_hint">곡이 이렇게 많으면 폴더째로 추가해 주세요. 안드로이드는 낱개 파일을 500개 정도만 기억해서, 넘으면 오래된 것부터 재생이 안 돼요.</string>
+    <plurals name="local_missing_files">
+        <item quantity="one">%1$d song\'s file is gone from your phone</item>
+        <item quantity="other">%1$d곡의 파일이 폰에서 사라졌어요</item>
+    </plurals>
+    <string name="local_missing_remove">삭제</string>
+</resources>

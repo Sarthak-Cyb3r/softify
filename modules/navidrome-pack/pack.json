@@ -1,0 +1,22 @@
+{
+  "packId": "com.mochyy.pack.navidrome",
+  "name": "Navidrome",
+  "version": "1.0.0",
+  "versionCode": 1,
+  "description": "Standalone Navidrome / OpenSubsonic module: bit-perfect lossless FLAC & transcoded streaming, Home & Search replacement, playlists, Starred Songs, albums, genres, similar-song mixes, and two-way sync.",
+  "author": "Mochy",
+  "moduleApiVersion": 4,
+  "providers": [
+    {
+      "id": "navidrome",
+      "name": "Navidrome",
+      "displayName": "Navidrome",
+      "description": "Streams your self-hosted Navidrome / OpenSubsonic server in lossless quality and integrates your playlists, albums, genres, and starred songs",
+      "entryClass": "com.mochyy.mochymusic.module.navidrome.NavidromeModule",
+      "capabilities": ["audio", "search", "playlist", "album", "radio", "account_sync", "integration"],
+      "defaultPriority": 75,
+      "requiresAccount": true,
+      "enabledByDefault": false
+    }
+  ]
+}

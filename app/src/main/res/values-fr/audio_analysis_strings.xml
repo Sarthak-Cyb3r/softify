@@ -1,0 +1,193 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- stream info's banner and the sheet around the report -->
+    <string name="aa_banner_title">Infos du fichier audio</string>
+    <string name="aa_banner_desc">Spectrogramme, volume sonore, crête réelle et contrôle sans perte, lus sur tout le titre</string>
+    <string name="aa_title">Analyse audio</string>
+    <string name="aa_reading">Analyse de tout le titre</string>
+    <string name="aa_reading_progress">%1$s sur %2$s</string>
+    <string name="aa_reading_speed">%1$s× plus rapide que la lecture</string>
+    <string name="aa_reading_hint">L\'analyse s\'exécute uniquement tant que cette page est ouverte. Le résultat est conservé pour s\'ouvrir instantanément la prochaine fois.</string>
+    <string name="aa_failed">Impossible d\'analyser ce titre. Vérifiez votre connexion et réessayez.</string>
+    <string name="aa_try_again">Réessayer</string>
+    <string name="aa_read_again">Réanalyser</string>
+    <string name="aa_read_in">Analysé en %1$s s</string>
+    <string name="aa_unknown">Inconnu</string>
+
+    <!-- units, with the number in front -->
+    <string name="aa_db">%1$s dB</string>
+    <string name="aa_dbfs">%1$s dBFS</string>
+    <string name="aa_dbtp">%1$s dBTP</string>
+    <string name="aa_lufs">%1$s LUFS</string>
+    <string name="aa_lufs_unit">LUFS</string>
+    <string name="aa_lu">%1$s LU</string>
+    <string name="aa_khz">%1$s kHz</string>
+    <string name="aa_hz">%1$s Hz</string>
+    <string name="aa_bpm">%1$s BPM</string>
+    <string name="aa_kbps">%1$s kbps</string>
+    <string name="aa_mb">%1$s Mo</string>
+    <string name="aa_seconds">%1$s s</string>
+    <string name="aa_percent">%1$s%%</string>
+    <string name="aa_at">à %1$s</string>
+
+    <!-- the lossless check -->
+    <string name="aa_check_title">Contrôle sans perte</string>
+    <string name="aa_expected">Attendu : %1$s</string>
+    <string name="aa_expected_lossless">%1$s · %2$s / %3$d bits</string>
+    <string name="aa_expected_lossy">%1$s · %2$s</string>
+    <string name="aa_codec_unknown">Format inconnu</string>
+    <string name="aa_chip_genuine">Authentique · %1$d%%</string>
+    <string name="aa_chip_flagged">Signalé · %1$d%%</string>
+    <string name="aa_chip_expected">Comme prévu</string>
+    <string name="aa_chip_unclear">Incertain</string>
+    <string name="aa_verdict_lossless">Véritable sans perte</string>
+    <string name="aa_verdict_lossless_detail">Aucune coupure de codec détectée. Le son monte jusqu\'à %1$s, comme un vrai master sans perte.</string>
+    <string name="aa_verdict_transcode">Source avec perte dans un fichier sans perte</string>
+    <string name="aa_verdict_transcode_detail">Un filtre passe-bas net dû à un codec coupe tout au-dessus de %1$s. Ce fichier était compressé avec perte avant d\'être enregistré sans perte ; il ne sonnera donc pas mieux que l\'original.</string>
+    <string name="aa_verdict_upsampled">Suréchantillonné, pas de la vraie hi-res</string>
+    <string name="aa_verdict_upsampled_detail">Le son s\'arrête à %1$s : ce fichier hi-res provient donc d\'un master en 44,1 ou 48 kHz.</string>
+    <string name="aa_verdict_stream">Flux avec perte</string>
+    <string name="aa_verdict_stream_detail">Le format %1$s est compressé avec perte par conception et son encodeur coupe les hautes fréquences à %2$s. C\'est normal pour ce format.</string>
+    <string name="aa_verdict_stream_detail_full">Le format %1$s est compressé avec perte par conception, et celui-ci conserve le son jusqu\'à %2$s.</string>
+    <string name="aa_verdict_unclear">Indéterminé</string>
+    <string name="aa_verdict_unclear_detail">Le son n\'atteint que %1$s, ce qui laisse trop peu d\'informations dans les aigus pour juger le fichier.</string>
+    <string name="aa_bit_depth">Profondeur de bits</string>
+    <string name="aa_bits">%1$d bits</string>
+    <string name="aa_bits_used">Chaque bit contient du signal</string>
+    <string name="aa_bits_padded">Son %1$d bits dans un fichier %2$d bits</string>
+    <string name="aa_bits_lossy">Aucune, avec perte</string>
+    <string name="aa_bits_lossy_sub">L\'audio avec perte n\'a pas de profondeur fixe</string>
+    <string name="aa_bits_float">Flottant</string>
+    <string name="aa_bits_decoder16">Le décodeur de ce téléphone ne fournit que du 16 bits ; les bits les plus faibles du fichier n\'ont donc pas pu être lus.</string>
+    <string name="aa_bandwidth">Bande passante</string>
+    <string name="aa_bandwidth_sub">Où le son s\'arrête</string>
+    <string name="aa_bandwidth_cut">Coupure à %1$s</string>
+    <string name="aa_stereo">Stéréo</string>
+    <string name="aa_stereo_sub">Corrélation de phase</string>
+    <string name="aa_mono">Mono</string>
+
+    <!-- spectrogram and spectrum -->
+    <string name="aa_spectrogram">Spectrogramme</string>
+    <string name="aa_scale_log">Log</string>
+    <string name="aa_scale_linear">Linéaire</string>
+    <string name="aa_channel_all">Tous</string>
+    <string name="aa_channel_left">G</string>
+    <string name="aa_channel_right">D</string>
+    <string name="aa_inspect_hint">Appuyez sur l\'image, ou maintenez et faites glisser, pour lire un point</string>
+    <string name="aa_probe">%1$s · %2$s · %3$s</string>
+    <string name="aa_spectrum">Spectre</string>
+    <string name="aa_spectrum_peak">Maintien de crête</string>
+    <string name="aa_spectrum_average">Moyenne</string>
+    <string name="aa_floor_16">Plancher 16 bits</string>
+    <string name="aa_floor_24">Plancher 24 bits</string>
+    <string name="aa_inspect_spectrum_hint">Appuyez sur le graphique, ou maintenez et faites glisser, pour lire une fréquence</string>
+    <string name="aa_probe_spectrum">%1$s · moyenne %2$s · crête %3$s</string>
+    <string name="aa_tone">Équilibre tonal</string>
+    <string name="aa_tone_sub">Infra</string>
+    <string name="aa_tone_sub_range">Moins de 20 Hz</string>
+    <string name="aa_tone_bass">Graves</string>
+    <string name="aa_tone_bass_range">20 à 250 Hz</string>
+    <string name="aa_tone_mid">Médiums</string>
+    <string name="aa_tone_mid_range">250 Hz à 4 kHz</string>
+    <string name="aa_tone_treble">Aigus</string>
+    <string name="aa_tone_treble_range">4 à 12 kHz</string>
+    <string name="aa_tone_air">Air</string>
+    <string name="aa_tone_air_range">Plus de 12 kHz</string>
+
+    <!-- loudness, dynamics and stereo -->
+    <string name="aa_loudness">Volume sonore</string>
+    <string name="aa_integrated">Intégré, EBU R128</string>
+    <string name="aa_range">Plage</string>
+    <string name="aa_max_momentary">Max momentané</string>
+    <string name="aa_max_short">Max court terme</string>
+    <string name="aa_true_peak">Crête réelle</string>
+    <string name="aa_plr">Crête / volume</string>
+    <string name="aa_suggested_gain">Gain suggéré</string>
+    <string name="aa_suggested_gain_sub">Vers -18 LUFS</string>
+    <string name="aa_hot_master">Master saturé : les crêtes inter-échantillons dépassent 0 dBFS et peuvent écrêter dans le DAC ou après le volume et les effets.</string>
+    <string name="aa_dynamics">Dynamique</string>
+    <string name="aa_dr">DR%1$d</string>
+    <string name="aa_dr_great">Très dynamique</string>
+    <string name="aa_dr_good">Bonne dynamique</string>
+    <string name="aa_dr_fair">Un peu compressé</string>
+    <string name="aa_dr_compressed">Compressé</string>
+    <string name="aa_dr_crushed">Écrasé</string>
+    <string name="aa_per_channel">G %1$s · D %2$s</string>
+    <string name="aa_peak">Crête</string>
+    <string name="aa_rms">RMS</string>
+    <string name="aa_crest">Facteur de crête</string>
+    <string name="aa_clipping">Écrêtage</string>
+    <string name="aa_clipping_none">Aucun</string>
+    <plurals name="aa_clipped_runs">
+        <item quantity="one">%1$s séquence écrêtée</item>
+        <item quantity="other">%1$s séquences écrêtées</item>
+    </plurals>
+    <plurals name="aa_decoder_overs">
+        <item quantity="one">%1$s échantillon au-dessus de la pleine échelle</item>
+        <item quantity="other">%1$s échantillons au-dessus de la pleine échelle</item>
+    </plurals>
+    <string name="aa_overs">Dépassements inter-échantillons</string>
+    <string name="aa_dc">Décalage CC</string>
+    <string name="aa_channel_line_left">Gauche : crête %1$s dBFS, RMS %2$s dBFS, facteur de crête %3$s dB, DR %4$s</string>
+    <string name="aa_channel_line_right">Droite : crête %1$s dBFS, RMS %2$s dBFS, facteur de crête %3$s dB, DR %4$s</string>
+    <string name="aa_stereo_image">Image stéréo</string>
+    <string name="aa_corr_mono">Quasi mono</string>
+    <string name="aa_corr_safe">Large et sûr sur une seule enceinte</string>
+    <string name="aa_corr_wide">Très large, une partie s\'atténue sur une seule enceinte</string>
+    <string name="aa_corr_phase">Hors phase, le son s\'atténue sur une seule enceinte</string>
+    <string name="aa_balance">Balance</string>
+    <string name="aa_balance_centre">Centrée</string>
+    <string name="aa_balance_left">G +%1$s dB</string>
+    <string name="aa_balance_right">D +%1$s dB</string>
+    <string name="aa_side_mid">Latéral / central</string>
+    <string name="aa_out_of_phase">Hors phase</string>
+
+    <!-- mastering score -->
+    <string name="aa_mastering">Score de mastering</string>
+    <string name="aa_out_of_100">sur 100</string>
+    <string name="aa_grade_excellent">Excellent</string>
+    <string name="aa_grade_good">Bon</string>
+    <string name="aa_grade_average">Moyen</string>
+    <string name="aa_grade_loud">Fort</string>
+    <string name="aa_grade_crushed">Écrasé</string>
+    <string name="aa_score_dynamics">Dynamique</string>
+    <string name="aa_score_peaks">Crêtes</string>
+    <string name="aa_score_clipping">Écrêtage</string>
+    <string name="aa_score_part">%1$d/%2$d</string>
+    <string name="aa_mastering_note">Ceci évalue le mastering du titre, pas la qualité intrinsèque du fichier.</string>
+
+    <!-- the file -->
+    <string name="aa_file">Fichier</string>
+    <string name="aa_codec">Codec</string>
+    <string name="aa_codec_lossless">%1$s, sans perte</string>
+    <string name="aa_codec_lossy">%1$s, avec perte</string>
+    <string name="aa_sample_rate">Fréquence d\'échantillonnage</string>
+    <string name="aa_nyquist">Nyquist</string>
+    <string name="aa_file_bits">Profondeur du fichier</string>
+    <string name="aa_decoded_as">Décodé en</string>
+    <string name="aa_decoded_8">Entier 8 bits</string>
+    <string name="aa_decoded_16">Entier 16 bits</string>
+    <string name="aa_decoded_24">Entier 24 bits</string>
+    <string name="aa_decoded_32">Entier 32 bits</string>
+    <string name="aa_decoded_float">Flottant 32 bits</string>
+    <string name="aa_bitrate">Débit binaire</string>
+    <string name="aa_channels">Canaux</string>
+    <string name="aa_channels_stereo">Stéréo</string>
+    <string name="aa_channels_n">%1$d canaux</string>
+    <string name="aa_duration">Durée</string>
+    <string name="aa_size">Taille</string>
+    <string name="aa_samples">Échantillons</string>
+    <string name="aa_leading">Silence initial</string>
+    <string name="aa_trailing">Silence final</string>
+    <string name="aa_gaps">Coupures</string>
+    <string name="aa_gaps_none">Aucune</string>
+    <plurals name="aa_gaps_count">
+        <item quantity="one">%1$d coupure, %2$s s</item>
+        <item quantity="other">%1$d coupures, %2$s s</item>
+    </plurals>
+    <string name="aa_tempo">Tempo</string>
+    <string name="aa_key">Tonalité</string>
+
+    <string name="aa_how_title">Comment c\'est mesuré</string>
+    <string name="aa_how_body">Chaque échantillon du titre est décodé sur ce téléphone et lu une seule fois, à la pleine résolution du décodeur. Le spectrogramme est une STFT de Blackman-Harris avec chaque canal dans sa propre FFT, calibrée pour qu\'une sinusoïde pleine échelle indique 0 dB. Le volume sonore suit la norme ITU-R BS.1770-4 avec fenêtrage EBU R128, la plage dynamique suit EBU Tech 3342, et la crête réelle utilise le filtre de suréchantillonnage 4× de la norme. Le DR provient du mesureur de plage dynamique de la Pleasurize Music Foundation. Le contrôle sans perte recherche un filtre passe-bas net de codec dans le spectre à long terme du titre, et la profondeur de bits est lue à partir du bit le plus faible utilisé par un échantillon.</string>
+</resources>

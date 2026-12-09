@@ -1,0 +1,103 @@
+# Built application & library files
+*.apk
+*.aar
+*.ap_
+*.aab
+*.dex
+*.dm
+*.class
+bin/
+gen/
+out/
+app/release
+app/universal*/
+app/arm64*/
+app/armeabi*/
+app/x86*/
+
+# Gradle files & caches
+.gradle/
+.gradle-home/
+.gradle-codex/
+build/
+local.properties
+
+# IDE & Editor files
+.idea/
+*.iml
+.navigation/
+captures/
+.vscode/
+.DS_Store
+
+# Tool & AI Caches - yes im using ai please contribute so were not like alone at doing these things :3
+# got any problem with this? wel wel well sorry son i cant help you :3
+.claude/
+CLAUDE.md
+.agents/
+AGENTS.md
+# the root rule files are public on purpose, so every fork's AI reads them
+!/CLAUDE.md
+!/AGENTS.md
+.kotlin/
+assetscon/
+apk-generated/
+.build_number
+
+# Notes & plans
+plan.md
+implementation_plan.md
+transcript_*.txt
+docs/*
+!docs/index.html
+!docs/download.html
+!docs/download-desktop.html
+!docs/changelog.html
+!docs/.nojekyll
+!docs/CNAME
+!docs/robots.txt
+!docs/sitemap.xml
+!docs/assets/
+!docs/wiki/
+!docs/modules/
+
+# Logs, crash dumps & API response dumps
+*.log
+logcat*.txt
+*_log.txt
+*_logs.txt
+crash*.txt
+app/*.json
+
+# Keystores
+app/persistent-debug.keystore
+
+# Native & C++ build outputs
+.externalNativeBuild
+.cxx/
+*.so
+*.bin
+# the ear measurements 3d sims places sounds with, built by tools/stage/make_hrtf.py
+!app/src/main/assets/stage_hrtf.bin
+
+# Scratch files in the repo root (not part of the build)
+/test_*
+/Test*.kt
+/fix_*
+/get_*.py
+/*.svg
+/app_src_*
+/NEW-UI/
+/old-player/
+/jadx/
+/jadx.zip
+
+# Misc
+*.py
+!scripts/*.py
+!tools/stage/*.py
+!tools/fx/*.py
+.env
+output-metadata.json
+vcs.xml
+lint/
