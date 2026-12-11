@@ -526,7 +526,10 @@ private fun HomeScreen(
                 Text("Recently Played", style = MaterialTheme.typography.titleLarge, color = SoftifyTokens.OnSurface)
                 Spacer(Modifier.height(12.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(state.history.take(12), key = { "hist-${it.provider}-${it.id}" }) { track ->
+                    itemsIndexed(
+                        state.history.distinctBy { "${it.provider}:${it.id}" }.take(12),
+                        key = { idx, t -> "hist-$idx-${t.provider}-${t.id}" }
+                    ) { _, track ->
                         Column(
                             modifier = Modifier
                                 .width(148.dp)
@@ -663,7 +666,7 @@ private fun SearchScreen(state: UiState, client: CoreClient) {
         }
 
         LazyColumn(modifier = Modifier.fillMaxSize()) {
-            items(filtered, key = { "${it.provider}:${it.id}" }) { track ->
+            itemsIndexed(filtered, key = { idx, t -> "sr-$idx-${t.provider}:${t.id}" }) { _, track ->
                 TrackRow(
                     track = track,
                     isFavorite = "${track.provider}:${track.id}" in favIds,
