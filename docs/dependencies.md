@@ -18,7 +18,7 @@
 | `cpal` | `0.15` (feature `cpal-out`) | Apache-2.0 | Yes (Oboe / ALSA / PipeWire) | `sfy-audio` | Cross-platform audio output backend | Active |
 | `reqwest` | `0.12` (`rustls-tls`) | MIT / Apache-2.0 | Yes | `sfy-audio`, `sfy-prov-*` | Async & blocking HTTP Range/API client | Active |
 | `des` / `ecb` / `cipher` / `base64` | `0.8` / `0.1` / `0.4` / `0.22` | MIT / Apache-2.0 | Yes | `sfy-prov-saavn` | DES-ECB decryption for JioSaavn media URLs | Active |
-| `rusqlite` | `0.32` (bundled + FTS5) | MIT | Yes | `sfy-store` | Embedded SQLite database with WAL & FTS5 | Active |
+| `rusqlite` | `0.43` (bundled + FTS5) | MIT | Yes | `sfy-store` | Embedded SQLite database with WAL & FTS5 | Active |
 | `serde` / `serde_json` | `1.0` | MIT / Apache-2.0 | Yes | Workspace | Serialization for domain types, APIs & DB JSON columns | Active |
 | `thiserror` | `2.0` | MIT / Apache-2.0 | Yes | `sfy-domain`, `sfy-audio`, `sfy-ffi` | Typed error enums | Active |
 | `async-trait` | `0.1` | MIT / Apache-2.0 | Yes | `sfy-ports`, `sfy-prov-*`, `sfy-testkit` | Async trait support for provider/lyrics/importer ports | Active |
