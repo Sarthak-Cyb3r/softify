@@ -6,7 +6,7 @@ use rusqlite::{params, Connection, OpenFlags};
 use sfy_domain::{
     ArtistRef, PlaylistId, ProviderId, ProviderTrackId, StoreError, TrackId, TrackMeta,
 };
-use sfy_ports::{PlaylistSummary, SavedPlaybackState, Store};
+use sfy_ports::{CachedLyrics, PlaylistSummary, SavedPlaybackState, Store};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -603,6 +603,65 @@ impl Store for SqliteStore {
         .map_err(|e| StoreError::Backend(e.to_string()))?;
         Ok(())
     }
+
+    fn get_lyrics(&self, track_id: &TrackId) -> Result<Option<CachedLyrics>, StoreError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| StoreError::Backend(e.to_string()))?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT track_id, source, synced_lrc, plain_text, offset_ms, user_corrected FROM lyrics WHERE track_id = ?1",
+            )
+            .map_err(|e| StoreError::Backend(e.to_string()))?;
+        let mut rows = stmt
+            .query(params![track_id.0])
+            .map_err(|e| StoreError::Backend(e.to_string()))?;
+        if let Some(row) = rows
+            .next()
+            .map_err(|e| StoreError::Backend(e.to_string()))?
+        {
+            let uc: i64 = row.get(5).map_err(|e| StoreError::Backend(e.to_string()))?;
+            Ok(Some(CachedLyrics {
+                track_id: TrackId(row.get(0).map_err(|e| StoreError::Backend(e.to_string()))?),
+                source: row.get(1).map_err(|e| StoreError::Backend(e.to_string()))?,
+                synced_lrc: row.get(2).map_err(|e| StoreError::Backend(e.to_string()))?,
+                plain_text: row.get(3).map_err(|e| StoreError::Backend(e.to_string()))?,
+                offset_ms: row.get(4).map_err(|e| StoreError::Backend(e.to_string()))?,
+                user_corrected: uc != 0,
+            }))
+        } else {
+            Ok(None)
+        }
+    }
+
+    fn save_lyrics(&self, entry: &CachedLyrics) -> Result<(), StoreError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| StoreError::Backend(e.to_string()))?;
+        conn.execute(
+            "INSERT INTO lyrics (track_id, source, synced_lrc, plain_text, offset_ms, user_corrected, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, strftime('%s','now'))
+             ON CONFLICT(track_id) DO UPDATE SET
+                source = CASE WHEN lyrics.user_corrected = 1 AND excluded.user_corrected = 0 THEN lyrics.source ELSE excluded.source END,
+                synced_lrc = CASE WHEN lyrics.user_corrected = 1 AND excluded.user_corrected = 0 THEN lyrics.synced_lrc ELSE excluded.synced_lrc END,
+                plain_text = CASE WHEN lyrics.user_corrected = 1 AND excluded.user_corrected = 0 THEN lyrics.plain_text ELSE excluded.plain_text END,
+                offset_ms = CASE WHEN lyrics.user_corrected = 1 AND excluded.user_corrected = 0 THEN lyrics.offset_ms ELSE excluded.offset_ms END,
+                user_corrected = CASE WHEN lyrics.user_corrected = 1 THEN 1 ELSE excluded.user_corrected END,
+                updated_at = strftime('%s','now')",
+            params![
+                entry.track_id.0,
+                entry.source,
+                entry.synced_lrc,
+                entry.plain_text,
+                entry.offset_ms,
+                if entry.user_corrected { 1i64 } else { 0i64 },
+            ],
+        )
+        .map_err(|e| StoreError::Backend(e.to_string()))?;
+        Ok(())
+    }
 }
 
 fn row_to_track_meta(row: &rusqlite::Row<'_>) -> rusqlite::Result<TrackMeta> {
@@ -730,5 +789,52 @@ mod tests {
         }
         let metas = store.list_playlist_track_metas(&pid).unwrap();
         assert_eq!(metas.len(), 5000);
+    }
+
+    #[test]
+    fn lyrics_cache_persists_user_corrected_and_offset() {
+        let store = SqliteStore::open_in_memory().unwrap();
+        assert_eq!(store.schema_version().unwrap(), 3);
+        let tid = TrackId("track-lyrics-1".into());
+        store
+            .save_lyrics(&CachedLyrics {
+                track_id: tid.clone(),
+                source: "lrclib".into(),
+                synced_lrc: Some("[00:01.00] First".into()),
+                plain_text: Some("First".into()),
+                offset_ms: 0,
+                user_corrected: false,
+            })
+            .unwrap();
+
+        // User corrects lyrics and sets offset
+        store
+            .save_lyrics(&CachedLyrics {
+                track_id: tid.clone(),
+                source: "user".into(),
+                synced_lrc: Some("[00:01.20] User First".into()),
+                plain_text: Some("User First".into()),
+                offset_ms: -500,
+                user_corrected: true,
+            })
+            .unwrap();
+
+        // Subsequent non-user refetch must NOT overwrite user_corrected or offset_ms
+        store
+            .save_lyrics(&CachedLyrics {
+                track_id: tid.clone(),
+                source: "betterlyrics".into(),
+                synced_lrc: Some("[00:01.00] Refetched".into()),
+                plain_text: Some("Refetched".into()),
+                offset_ms: 0,
+                user_corrected: false,
+            })
+            .unwrap();
+
+        let loaded = store.get_lyrics(&tid).unwrap().unwrap();
+        assert!(loaded.user_corrected);
+        assert_eq!(loaded.offset_ms, -500);
+        assert_eq!(loaded.source, "user");
+        assert_eq!(loaded.synced_lrc.as_deref(), Some("[00:01.20] User First"));
     }
 }

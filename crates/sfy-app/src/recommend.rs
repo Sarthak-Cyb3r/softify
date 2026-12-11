@@ -1,0 +1,299 @@
+//! Multi-stage local Recommendation & Autoplay Radio engine (`sfy-app`).
+//! Modeled after Spotify's multi-stage funnel (Candidate Generation -> Scoring ->
+//! Diversity & Exploration Re-ranking -> Autoplay), running 100% locally with zero telemetry.
+
+use crate::router::{normalize_text, ProviderRouter};
+use sfy_domain::TrackMeta;
+use std::collections::{HashMap, HashSet};
+
+const VARIANT_PENALTY_TOKENS: &[&str] = &[
+    "live",
+    "remix",
+    "karaoke",
+    "slowed",
+    "sped up",
+    "lofi",
+    "lo-fi",
+    "instrumental",
+    "cover",
+];
+
+pub struct RecommendationEngine;
+
+impl RecommendationEngine {
+    /// Stage 1–3: Retrieve candidates from session context + user taste, score, and apply
+    /// artist-diversity & anti-repeat re-ranking.
+    pub async fn generate_up_next(
+        router: &ProviderRouter,
+        seed: &TrackMeta,
+        session_history: &[TrackMeta],
+        favorites: &[TrackMeta],
+        existing_queue: &[TrackMeta],
+        desired_count: usize,
+    ) -> Vec<TrackMeta> {
+        let queries = Self::build_retrieval_queries(seed, session_history, favorites);
+        let mut raw_candidates = Vec::new();
+        for (q_idx, query) in queries.into_iter().enumerate() {
+            let (items, _) = router.search(&query, 8).await;
+            for item in items {
+                raw_candidates.push((q_idx, item));
+            }
+        }
+
+        let ranked = Self::score_and_rerank(
+            seed,
+            session_history,
+            favorites,
+            existing_queue,
+            raw_candidates,
+        );
+        ranked.into_iter().take(desired_count).collect()
+    }
+
+    /// Stage 1: Multi-source candidate retrieval queries:
+    /// 1. Seed artist (+ album context)
+    /// 2. Recent session momentum (distinct artists from last 3–5 tracks)
+    /// 3. User taste anchor (top favorite artist for exploration)
+    fn build_retrieval_queries(
+        seed: &TrackMeta,
+        session_history: &[TrackMeta],
+        favorites: &[TrackMeta],
+    ) -> Vec<String> {
+        let mut queries = Vec::new();
+        let mut seen_q = HashSet::new();
+
+        let seed_artist = seed
+            .artists
+            .first()
+            .map(|a| a.name.trim())
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&seed.title);
+
+        let primary_q = seed_artist.to_string();
+        if seen_q.insert(normalize_text(&primary_q)) {
+            queries.push(primary_q);
+        }
+
+        if let Some(album) = &seed.album {
+            let album_q = format!("{seed_artist} {album}");
+            if seen_q.insert(normalize_text(&album_q)) {
+                queries.push(album_q);
+            }
+        }
+
+        // Session momentum: pull from up to 2 distinct recent artists
+        for h in session_history.iter().take(5) {
+            if let Some(a) = h
+                .artists
+                .first()
+                .map(|x| x.name.trim())
+                .filter(|s| !s.is_empty())
+            {
+                if seen_q.insert(normalize_text(a)) {
+                    queries.push(a.to_string());
+                    if queries.len() >= 4 {
+                        break;
+                    }
+                }
+            }
+        }
+
+        // Exploration anchor from favorites
+        for f in favorites.iter().take(5) {
+            if let Some(a) = f
+                .artists
+                .first()
+                .map(|x| x.name.trim())
+                .filter(|s| !s.is_empty())
+            {
+                if seen_q.insert(normalize_text(a)) {
+                    queries.push(a.to_string());
+                    break;
+                }
+            }
+        }
+
+        queries
+    }
+
+    /// Stage 2 & 3: Score candidates by affinity, penalize duplicates/variants,
+    /// and re-rank with artist-diversity constraints (avoid consecutive same-artist runs).
+    pub fn score_and_rerank(
+        seed: &TrackMeta,
+        session_history: &[TrackMeta],
+        favorites: &[TrackMeta],
+        existing_queue: &[TrackMeta],
+        candidates: Vec<(usize, TrackMeta)>,
+    ) -> Vec<TrackMeta> {
+        let mut blocked_keys: HashSet<String> = HashSet::new();
+        for t in existing_queue.iter().chain(std::iter::once(seed)) {
+            blocked_keys.insert(track_dedup_key(t));
+        }
+        let recent_history_keys: HashSet<String> = session_history
+            .iter()
+            .take(12)
+            .map(track_dedup_key)
+            .collect();
+
+        let fav_artists: HashSet<String> = favorites
+            .iter()
+            .flat_map(|t| t.artists.iter().map(|a| normalize_text(&a.name)))
+            .collect();
+        let session_artists: HashSet<String> = session_history
+            .iter()
+            .take(5)
+            .flat_map(|t| t.artists.iter().map(|a| normalize_text(&a.name)))
+            .collect();
+        let seed_artists: HashSet<String> = seed
+            .artists
+            .iter()
+            .map(|a| normalize_text(&a.name))
+            .collect();
+        let seed_has_variant = has_variant_token(&seed.title);
+
+        let mut deduped: HashMap<String, (i32, TrackMeta)> = HashMap::new();
+
+        for (query_rank, cand) in candidates {
+            let key = track_dedup_key(&cand);
+            if blocked_keys.contains(&key) {
+                continue;
+            }
+
+            let mut score: i32 = match query_rank {
+                0 => 50,
+                1 => 40,
+                2 => 35,
+                _ => 25,
+            };
+
+            let cand_artists: Vec<String> = cand
+                .artists
+                .iter()
+                .map(|a| normalize_text(&a.name))
+                .collect();
+
+            if cand_artists.iter().any(|a| seed_artists.contains(a)) {
+                score += 20;
+            }
+            if cand_artists.iter().any(|a| session_artists.contains(a)) {
+                score += 15;
+            }
+            if cand_artists.iter().any(|a| fav_artists.contains(a)) {
+                score += 18;
+            }
+            if recent_history_keys.contains(&key) {
+                score -= 35; // Anti-repeat penalty
+            }
+            if !seed_has_variant && has_variant_token(&cand.title) {
+                score -= 40; // Avoid unintended slowed/remix/karaoke
+            }
+            if cand.provider.0 == "jiosaavn" {
+                score += 5; // Reliable primary stream resolution
+            }
+
+            deduped
+                .entry(key)
+                .and_modify(|(best_s, best_t)| {
+                    if score > *best_s {
+                        *best_s = score;
+                        *best_t = cand.clone();
+                    }
+                })
+                .or_insert((score, cand));
+        }
+
+        let mut pool: Vec<(i32, TrackMeta)> = deduped.into_values().collect();
+        pool.sort_by_key(|a| std::cmp::Reverse(a.0));
+
+        // BaRT-style diversity re-ranking: avoid playing the same primary artist back-to-back
+        // when another candidate is available within a reasonable score window.
+        let mut result = Vec::with_capacity(pool.len());
+        let mut last_artist = seed
+            .artists
+            .first()
+            .map(|a| normalize_text(&a.name))
+            .unwrap_or_default();
+
+        while !pool.is_empty() {
+            let pick_idx = pool
+                .iter()
+                .position(|(_, t)| {
+                    let a = t
+                        .artists
+                        .first()
+                        .map(|x| normalize_text(&x.name))
+                        .unwrap_or_default();
+                    a != last_artist || pool.len() == 1
+                })
+                .unwrap_or(0);
+            let (_, chosen) = pool.remove(pick_idx);
+            last_artist = chosen
+                .artists
+                .first()
+                .map(|a| normalize_text(&a.name))
+                .unwrap_or_default();
+            result.push(chosen);
+        }
+
+        result
+    }
+}
+
+fn track_dedup_key(t: &TrackMeta) -> String {
+    let artist = t
+        .artists
+        .first()
+        .map(|a| normalize_text(&a.name))
+        .unwrap_or_default();
+    format!("{}::{}", normalize_text(&t.title), artist)
+}
+
+fn has_variant_token(title: &str) -> bool {
+    let lower = normalize_text(title);
+    VARIANT_PENALTY_TOKENS
+        .iter()
+        .any(|tok| lower.split_whitespace().any(|w| w == *tok) || lower.contains(tok))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sfy_domain::{ArtistRef, ProviderId, ProviderTrackId};
+
+    fn track(id: &str, title: &str, artist: &str) -> TrackMeta {
+        TrackMeta {
+            provider: ProviderId("jiosaavn".into()),
+            provider_track_id: ProviderTrackId(id.into()),
+            title: title.into(),
+            artists: vec![ArtistRef {
+                id: None,
+                name: artist.into(),
+            }],
+            album: None,
+            album_id: None,
+            duration_ms: Some(210_000),
+            artwork_url: None,
+            explicit: false,
+            isrc: None,
+        }
+    }
+
+    #[test]
+    fn reranker_enforces_artist_diversity_and_filters_variants() {
+        let seed = track("1", "Kesariya", "Arijit Singh");
+        let candidates = vec![
+            (0, track("1", "Kesariya", "Arijit Singh")), // duplicate of seed -> filtered
+            (0, track("2", "Apna Bana Le", "Arijit Singh")),
+            (0, track("3", "Tum Hi Ho", "Arijit Singh")),
+            (0, track("4", "Kesariya (Slowed + Reverb)", "Arijit Singh")), // variant penalty
+            (1, track("5", "Pasoori", "Ali Sethi")),
+        ];
+
+        let ranked = RecommendationEngine::score_and_rerank(&seed, &[], &[], &[], candidates);
+        assert!(!ranked.iter().any(|t| t.title == "Kesariya"));
+        // First item should NOT be Arijit Singh when Ali Sethi is available (diversity after seed)
+        assert_eq!(ranked[0].artists[0].name, "Ali Sethi");
+        // Variant should be pushed to the bottom
+        assert_eq!(ranked.last().unwrap().title, "Kesariya (Slowed + Reverb)");
+    }
+}

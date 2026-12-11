@@ -25,6 +25,16 @@ pub struct SavedPlaybackState {
     pub shuffle: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CachedLyrics {
+    pub track_id: TrackId,
+    pub source: String,
+    pub synced_lrc: Option<String>,
+    pub plain_text: Option<String>,
+    pub offset_ms: i64,
+    pub user_corrected: bool,
+}
+
 #[async_trait]
 pub trait MusicProvider: Send + Sync {
     fn id(&self) -> ProviderId;
@@ -106,6 +116,9 @@ pub trait Store: Send + Sync {
 
     fn get_setting(&self, key: &str) -> Result<Option<String>, StoreError>;
     fn set_setting(&self, key: &str, value: &str) -> Result<(), StoreError>;
+
+    fn get_lyrics(&self, track_id: &TrackId) -> Result<Option<CachedLyrics>, StoreError>;
+    fn save_lyrics(&self, entry: &CachedLyrics) -> Result<(), StoreError>;
 }
 
 pub trait AudioOutput: Send + Sync {

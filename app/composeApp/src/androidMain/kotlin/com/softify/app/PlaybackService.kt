@@ -54,6 +54,8 @@ class AndroidCoreBridge(context: Context) : CoreBridge {
 
     override fun playTrack(track: UiTrack) = core.playTrack(track.toFfiTrack())
     override fun enqueue(track: UiTrack) = core.enqueue(track.toFfiTrack())
+    override fun playNext(track: UiTrack) = core.playNext(track.toFfiTrack())
+    override fun clearQueue() = core.clearQueue()
     override fun pause() = core.pause()
     override fun resume() = core.resume()
     override fun seek(positionMs: Long) = core.seek(positionMs.toULong())
@@ -67,6 +69,8 @@ class AndroidCoreBridge(context: Context) : CoreBridge {
     override fun toggleShuffle() = core.toggleShuffle()
     override fun cycleRepeat() = core.cycleRepeat()
     override fun setReduceEffects(enabled: Boolean) = core.setReduceEffects(enabled)
+    override fun adjustLyricsOffset(deltaMs: Long) = core.adjustLyricsOffset(deltaMs)
+    override fun saveUserLyrics(syncedLrc: String?, plainText: String?) = core.saveUserLyrics(syncedLrc, plainText)
 }
 
 private fun FfiTrack.toUiTrack() = UiTrack(provider, id, title, artist, album, durationMs?.toLong(), artworkUrl)
@@ -92,6 +96,16 @@ private fun FfiStateSnapshot.toUiState() = UiState(
     favorites = favorites.map { it.toUiTrack() },
     history = history.map { it.toUiTrack() },
     playlists = playlists.map { UiPlaylistSummary(it.id, it.name, it.trackCount.toInt()) },
+    lyrics = lyrics?.let { l ->
+        UiLyrics(
+            source = l.source,
+            isSynced = l.isSynced,
+            offsetMs = l.offsetMs,
+            userCorrected = l.userCorrected,
+            lines = l.lines.map { UiLyricsLine(it.startMs.toLong(), it.endMs?.toLong(), it.text) },
+            plainText = l.plainText,
+        )
+    },
 )
 
 class PlaybackService : Service() {

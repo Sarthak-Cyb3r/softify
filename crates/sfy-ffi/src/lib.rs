@@ -80,6 +80,24 @@ pub struct FfiStateSnapshot {
     pub favorites: Vec<FfiTrack>,
     pub history: Vec<FfiTrack>,
     pub playlists: Vec<FfiPlaylistSummary>,
+    pub lyrics: Option<FfiLyrics>,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FfiLyricsLine {
+    pub start_ms: u64,
+    pub end_ms: Option<u64>,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FfiLyrics {
+    pub source: String,
+    pub is_synced: bool,
+    pub offset_ms: i64,
+    pub user_corrected: bool,
+    pub lines: Vec<FfiLyricsLine>,
+    pub plain_text: Option<String>,
 }
 
 #[derive(Debug, Clone, uniffi::Error, thiserror::Error)]
@@ -194,6 +212,22 @@ fn to_ffi_snapshot(s: &AppStateSnapshot) -> FfiStateSnapshot {
                 track_count: p.track_count,
             })
             .collect(),
+        lyrics: s.lyrics.as_ref().map(|l| FfiLyrics {
+            source: l.source.clone(),
+            is_synced: l.is_synced(),
+            offset_ms: l.offset_ms,
+            user_corrected: l.user_corrected,
+            lines: l
+                .lines
+                .iter()
+                .map(|line| FfiLyricsLine {
+                    start_ms: line.start_ms,
+                    end_ms: line.end_ms,
+                    text: line.text.clone(),
+                })
+                .collect(),
+            plain_text: l.plain_text.clone(),
+        }),
     }
 }
 
@@ -359,6 +393,40 @@ impl SoftifyCore {
             self.runtime
                 .block_on(self.app.enqueue(from_ffi_track(track)));
             Ok(())
+        })
+    }
+
+    pub fn play_next(&self, track: FfiTrack) -> Result<(), FfiError> {
+        guard_ffi(|| {
+            self.runtime
+                .block_on(self.app.play_next(from_ffi_track(track)));
+            Ok(())
+        })
+    }
+
+    pub fn clear_queue(&self) -> Result<(), FfiError> {
+        guard_ffi(|| {
+            self.runtime.block_on(self.app.clear_queue());
+            Ok(())
+        })
+    }
+
+    pub fn adjust_lyrics_offset(&self, delta_ms: i64) -> Result<(), FfiError> {
+        guard_ffi(|| {
+            self.app.adjust_lyrics_offset(delta_ms);
+            Ok(())
+        })
+    }
+
+    pub fn save_user_lyrics(
+        &self,
+        synced_lrc: Option<String>,
+        plain_text: Option<String>,
+    ) -> Result<(), FfiError> {
+        guard_ffi(|| {
+            self.app
+                .save_user_lyrics(synced_lrc, plain_text)
+                .map_err(|reason| FfiError::Command { reason })
         })
     }
 

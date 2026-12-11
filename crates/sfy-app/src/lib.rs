@@ -1,13 +1,16 @@
 //! Softify application layer: command bus, event bus, state projections, diagnostics log.
 
+pub mod recommend;
 pub mod router;
 
+use crate::recommend::RecommendationEngine;
 use crate::router::{ProviderDiagnostic, ProviderRouter};
 use serde::{Deserialize, Serialize};
 use sfy_audio::{AudioFormatReport, EngineCommand, EngineHandle, PlaybackSnapshot, PlaybackStatus};
-use sfy_domain::{PlaylistId, QualityPreference, TrackMeta};
+use sfy_domain::{PlaylistId, QualityPreference, TrackId, TrackMeta};
 use sfy_library::LibraryService;
-use sfy_ports::{MusicProvider, PlaylistSummary, SavedPlaybackState, Store};
+use sfy_lyrics::{parse_lrc, LyricsDocument, LyricsService};
+use sfy_ports::{CachedLyrics, MusicProvider, PlaylistSummary, SavedPlaybackState, Store};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use tokio::sync::broadcast;
@@ -32,6 +35,7 @@ pub struct AppStateSnapshot {
     pub favorites: Vec<TrackMeta>,
     pub history: Vec<TrackMeta>,
     pub playlists: Vec<PlaylistSummaryDto>,
+    pub lyrics: Option<LyricsDocument>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -62,6 +66,7 @@ impl Default for AppStateSnapshot {
             favorites: Vec::new(),
             history: Vec::new(),
             playlists: Vec::new(),
+            lyrics: None,
         }
     }
 }
@@ -96,10 +101,18 @@ pub struct SoftifyApp {
     engine: EngineHandle,
     store: Arc<dyn Store>,
     library: LibraryService,
+    lyrics_service: Arc<LyricsService>,
     state: Arc<Mutex<AppStateSnapshot>>,
     logs: Arc<Mutex<DiagnosticsRing>>,
     quality_pref: Arc<Mutex<QualityPreference>>,
     events_tx: broadcast::Sender<AppStateSnapshot>,
+}
+
+fn track_id_for_meta(track: &TrackMeta) -> TrackId {
+    TrackId(format!(
+        "{}:{}",
+        track.provider.0, track.provider_track_id.0
+    ))
 }
 
 fn to_playlist_dto(p: PlaylistSummary) -> PlaylistSummaryDto {
@@ -144,6 +157,10 @@ impl SoftifyApp {
             .into_iter()
             .map(to_playlist_dto)
             .collect();
+        let initial_lyrics = current_track
+            .as_ref()
+            .and_then(|t| store.get_lyrics(&track_id_for_meta(t)).ok().flatten())
+            .map(|c| LyricsDocument::from_cached(&c));
 
         let initial = AppStateSnapshot {
             restored_from_backup,
@@ -162,6 +179,7 @@ impl SoftifyApp {
             favorites,
             history,
             playlists,
+            lyrics: initial_lyrics,
             ..Default::default()
         };
 
@@ -170,6 +188,7 @@ impl SoftifyApp {
             engine: engine.clone(),
             store,
             library,
+            lyrics_service: Arc::new(LyricsService::default()),
             state: Arc::new(Mutex::new(initial)),
             logs,
             quality_pref: Arc::new(Mutex::new(QualityPreference::Prefer320)),
@@ -352,7 +371,7 @@ impl SoftifyApp {
     }
 
     pub async fn play_track(&self, track: TrackMeta) -> Result<(), String> {
-        {
+        let needs_recs = {
             let mut st = self.state.lock().unwrap();
             if let Some(pos) = st.queue.iter().position(|t| {
                 t.provider_track_id == track.provider_track_id && t.provider == track.provider
@@ -364,8 +383,15 @@ impl SoftifyApp {
             }
             st.current_track = Some(track.clone());
             let _ = self.events_tx.send(st.clone());
+            st.queue_index
+                .map(|i| i + 1 >= st.queue.len())
+                .unwrap_or(true)
+        };
+        let res = self.play_resolved(&track).await;
+        if needs_recs {
+            self.populate_recommendations(&track).await;
         }
-        self.play_resolved(&track).await
+        res
     }
 
     pub async fn enqueue(&self, track: TrackMeta) {
@@ -378,25 +404,149 @@ impl SoftifyApp {
         self.log(format!("Enqueued '{}'", track.title));
     }
 
-    pub async fn next(&self) -> Result<(), String> {
-        let next_track = {
+    pub async fn play_next(&self, track: TrackMeta) {
+        {
             let mut st = self.state.lock().unwrap();
-            let next_idx = st.queue_index.map(|i| i + 1).unwrap_or(0);
-            if next_idx < st.queue.len() {
-                st.queue_index = Some(next_idx);
-                let t = st.queue[next_idx].clone();
-                st.current_track = Some(t.clone());
-                let _ = self.events_tx.send(st.clone());
-                Some(t)
+            let insert_at = st
+                .queue_index
+                .map(|i| (i + 1).min(st.queue.len()))
+                .unwrap_or(0);
+            st.queue.insert(insert_at, track.clone());
+            let _ = self.events_tx.send(st.clone());
+        }
+        self.persist_playback_snapshot();
+        self.log(format!("Queued next: '{}'", track.title));
+    }
+
+    pub async fn clear_queue(&self) {
+        {
+            let mut st = self.state.lock().unwrap();
+            if let Some(idx) = st.queue_index {
+                if idx < st.queue.len() {
+                    let current = st.queue[idx].clone();
+                    st.queue = vec![current];
+                    st.queue_index = Some(0);
+                } else {
+                    st.queue.clear();
+                    st.queue_index = None;
+                }
             } else {
-                None
+                st.queue.clear();
+            }
+            let _ = self.events_tx.send(st.clone());
+        }
+        self.persist_playback_snapshot();
+        self.log("Cleared upcoming queue");
+    }
+
+    async fn populate_recommendations(&self, seed: &TrackMeta) {
+        let (history, favorites, queue) = {
+            let st = self.state.lock().unwrap();
+            (st.history.clone(), st.favorites.clone(), st.queue.clone())
+        };
+        let recs = RecommendationEngine::generate_up_next(
+            &self.router,
+            seed,
+            &history,
+            &favorites,
+            &queue,
+            8,
+        )
+        .await;
+        let added = recs.len();
+        if added > 0 {
+            {
+                let mut st = self.state.lock().unwrap();
+                st.queue.extend(recs);
+                let _ = self.events_tx.send(st.clone());
+            }
+            self.persist_playback_snapshot();
+            self.log(format!("Auto-queued {added} recommended tracks"));
+        }
+    }
+
+    pub async fn next(&self) -> Result<(), String> {
+        let (at_end_seed, next_track) = {
+            let mut st = self.state.lock().unwrap();
+            if st.queue.is_empty() {
+                return Ok(());
+            }
+            if st.repeat_mode == "one" {
+                if let Some(idx) = st.queue_index {
+                    if let Some(t) = st.queue.get(idx).cloned() {
+                        (None, Some(t))
+                    } else {
+                        (None, None)
+                    }
+                } else {
+                    (None, None)
+                }
+            } else {
+                let next_idx = if st.shuffle && st.queue.len() > 1 {
+                    let cur = st.queue_index.unwrap_or(0);
+                    let nanos = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.subsec_nanos() as usize)
+                        .unwrap_or(1);
+                    let pick = (cur + 1 + (nanos % (st.queue.len() - 1))) % st.queue.len();
+                    Some(pick)
+                } else {
+                    let cand = st.queue_index.map(|i| i + 1).unwrap_or(0);
+                    if cand < st.queue.len() {
+                        Some(cand)
+                    } else if st.repeat_mode == "all" {
+                        Some(0)
+                    } else {
+                        None
+                    }
+                };
+
+                if let Some(idx) = next_idx {
+                    st.queue_index = Some(idx);
+                    let t = st.queue[idx].clone();
+                    st.current_track = Some(t.clone());
+                    let _ = self.events_tx.send(st.clone());
+                    (None, Some(t))
+                } else {
+                    (st.current_track.clone(), None)
+                }
             }
         };
+
         if let Some(t) = next_track {
-            self.play_resolved(&t).await
-        } else {
-            Ok(())
+            let res = self.play_resolved(&t).await;
+            let need_more = {
+                let st = self.state.lock().unwrap();
+                st.queue_index
+                    .map(|i| i + 1 >= st.queue.len())
+                    .unwrap_or(false)
+            };
+            if need_more {
+                self.populate_recommendations(&t).await;
+            }
+            return res;
         }
+
+        if let Some(seed) = at_end_seed {
+            self.populate_recommendations(&seed).await;
+            let retry_track = {
+                let mut st = self.state.lock().unwrap();
+                let cand = st.queue_index.map(|i| i + 1).unwrap_or(0);
+                if cand < st.queue.len() {
+                    st.queue_index = Some(cand);
+                    let t = st.queue[cand].clone();
+                    st.current_track = Some(t.clone());
+                    let _ = self.events_tx.send(st.clone());
+                    Some(t)
+                } else {
+                    None
+                }
+            };
+            if let Some(t) = retry_track {
+                return self.play_resolved(&t).await;
+            }
+        }
+        Ok(())
     }
 
     pub async fn prev(&self) -> Result<(), String> {
@@ -437,15 +587,47 @@ impl SoftifyApp {
                 ));
                 let _ = self.library.record_play(&res.track);
                 let history = self.library.history(200).unwrap_or_default();
+                let tid = track_id_for_meta(&res.track);
+                let cached_lyrics = self
+                    .store
+                    .get_lyrics(&tid)
+                    .ok()
+                    .flatten()
+                    .map(|c| LyricsDocument::from_cached(&c));
                 {
                     let mut st = self.state.lock().unwrap();
                     st.active_provider = Some(res.provider_id.clone());
                     st.last_error = None;
                     st.history = history;
+                    st.lyrics = cached_lyrics.clone();
                     let saved = Self::to_saved_state(&st);
                     let _ = self.events_tx.send(st.clone());
                     drop(st);
                     let _ = self.library.save_playback_state(&saved);
+                }
+                if cached_lyrics.is_none() {
+                    let lyrics_service = self.lyrics_service.clone();
+                    let store = self.store.clone();
+                    let state = self.state.clone();
+                    let events_tx = self.events_tx.clone();
+                    let track_meta = res.track.clone();
+                    let expected_tid = tid.clone();
+                    tokio::spawn(async move {
+                        if let Some(doc) = lyrics_service
+                            .get_or_fetch(&*store, &expected_tid, &track_meta)
+                            .await
+                        {
+                            let mut st = state.lock().unwrap();
+                            let still_current = st
+                                .current_track
+                                .as_ref()
+                                .is_some_and(|cur| track_id_for_meta(cur) == expected_tid);
+                            if still_current {
+                                st.lyrics = Some(doc);
+                                let _ = events_tx.send(st.clone());
+                            }
+                        }
+                    });
                 }
                 self.engine
                     .send(EngineCommand::LoadAndPlay {
@@ -478,6 +660,60 @@ impl SoftifyApp {
 
     pub async fn seek(&self, position_ms: u64) {
         self.engine.send(EngineCommand::Seek(position_ms)).await;
+    }
+
+    pub fn adjust_lyrics_offset(&self, delta_ms: i64) {
+        let mut st = self.state.lock().unwrap();
+        let Some(track) = st.current_track.clone() else {
+            return;
+        };
+        let Some(mut doc) = st.lyrics.clone() else {
+            return;
+        };
+        doc.offset_ms = doc.offset_ms.saturating_add(delta_ms);
+        let tid = track_id_for_meta(&track);
+        let _ = self.store.save_lyrics(&CachedLyrics {
+            track_id: tid,
+            source: doc.source.clone(),
+            synced_lrc: doc.synced_lrc.clone(),
+            plain_text: doc.plain_text.clone(),
+            offset_ms: doc.offset_ms,
+            user_corrected: doc.user_corrected,
+        });
+        st.lyrics = Some(doc);
+        let _ = self.events_tx.send(st.clone());
+    }
+
+    pub fn save_user_lyrics(
+        &self,
+        synced_lrc: Option<String>,
+        plain_text: Option<String>,
+    ) -> Result<(), String> {
+        let mut st = self.state.lock().unwrap();
+        let track = st
+            .current_track
+            .clone()
+            .ok_or_else(|| "No active track".to_string())?;
+        let tid = track_id_for_meta(&track);
+        let offset_ms = st.lyrics.as_ref().map(|l| l.offset_ms).unwrap_or(0);
+        let entry = CachedLyrics {
+            track_id: tid,
+            source: "user".into(),
+            synced_lrc: synced_lrc.clone(),
+            plain_text: plain_text.clone(),
+            offset_ms,
+            user_corrected: true,
+        };
+        self.store.save_lyrics(&entry).map_err(|e| e.to_string())?;
+        let mut doc = LyricsDocument::from_cached(&entry);
+        if doc.lines.is_empty() {
+            if let Some(lrc) = &synced_lrc {
+                doc.lines = parse_lrc(lrc);
+            }
+        }
+        st.lyrics = Some(doc);
+        let _ = self.events_tx.send(st.clone());
+        Ok(())
     }
 }
 
@@ -687,6 +923,15 @@ mod tests {
             Ok(None)
         }
         fn set_setting(&self, _: &str, _: &str) -> Result<(), sfy_domain::StoreError> {
+            Ok(())
+        }
+        fn get_lyrics(
+            &self,
+            _: &sfy_domain::TrackId,
+        ) -> Result<Option<sfy_ports::CachedLyrics>, sfy_domain::StoreError> {
+            Ok(None)
+        }
+        fn save_lyrics(&self, _: &sfy_ports::CachedLyrics) -> Result<(), sfy_domain::StoreError> {
             Ok(())
         }
     }

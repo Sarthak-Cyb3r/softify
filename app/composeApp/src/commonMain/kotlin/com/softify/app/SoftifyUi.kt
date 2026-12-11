@@ -1,5 +1,12 @@
 package com.softify.app
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -31,13 +39,17 @@ import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QueuePlayNext
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Search
@@ -45,6 +57,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -63,7 +76,9 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,11 +87,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -102,6 +119,7 @@ fun SoftifyUi(client: CoreClient) {
     var selectedPlaylist by remember { mutableStateOf<UiPlaylistSummary?>(null) }
     var showNowPlaying by remember { mutableStateOf(false) }
     var showQueueSheet by remember { mutableStateOf(false) }
+    var showLyrics by remember { mutableStateOf(false) }
 
     SoftifyTheme {
         BoxWithConstraints(
@@ -138,6 +156,7 @@ fun SoftifyUi(client: CoreClient) {
                         client = client,
                         onOpenNowPlaying = { showNowPlaying = true },
                         onOpenQueue = { showQueueSheet = true },
+                        onOpenLyrics = { showLyrics = true },
                     )
                 }
             } else {
@@ -186,6 +205,15 @@ fun SoftifyUi(client: CoreClient) {
                     client = client,
                     onDismiss = { showNowPlaying = false },
                     onOpenQueue = { showQueueSheet = true },
+                    onOpenLyrics = { showLyrics = true },
+                )
+            }
+
+            if (showLyrics) {
+                LyricsOverlay(
+                    state = state,
+                    client = client,
+                    onDismiss = { showLyrics = false },
                 )
             }
 
@@ -302,7 +330,12 @@ private fun HomeScreen(state: UiState, client: CoreClient) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(20.dp)
                 ) {
-                    ArtworkPlaceholder(size = 88.dp, seed = heroTrack?.title?.hashCode() ?: 1)
+                    ArtworkImage(
+                        url = heroTrack?.artworkUrl,
+                        seed = heroTrack?.title ?: "Softify",
+                        size = 88.dp,
+                        cornerRadius = SoftifyTokens.RadiusLg
+                    )
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             heroTrack?.title ?: "Ready to stream",
@@ -354,7 +387,48 @@ private fun HomeScreen(state: UiState, client: CoreClient) {
                                 .padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            ArtworkPlaceholder(size = 124.dp, seed = track.title.hashCode())
+                            ArtworkImage(
+                                url = track.artworkUrl,
+                                seed = track.title,
+                                size = 124.dp,
+                                cornerRadius = SoftifyTokens.RadiusMd
+                            )
+                            Text(track.title, style = MaterialTheme.typography.titleMedium, color = SoftifyTokens.OnSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(track.artist, style = MaterialTheme.typography.bodySmall, color = SoftifyTokens.OnSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+
+        val upcoming = state.queue.drop((state.queueIndex ?: -1) + 1)
+        val recommended = remember(upcoming, state.favorites, state.history) {
+            (upcoming + state.favorites + state.history)
+                .distinctBy { "${it.provider}:${it.id}" }
+                .take(12)
+        }
+        if (recommended.isNotEmpty()) {
+            item {
+                Text("Recommended For You", style = MaterialTheme.typography.titleLarge, color = SoftifyTokens.OnSurface)
+                Spacer(Modifier.height(12.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(recommended, key = { "rec-${it.provider}-${it.id}" }) { track ->
+                        Column(
+                            modifier = Modifier
+                                .width(148.dp)
+                                .clip(RoundedCornerShape(SoftifyTokens.RadiusLg))
+                                .background(SoftifyTokens.SurfaceContainer)
+                                .border(1.dp, SoftifyTokens.OutlineVariant, RoundedCornerShape(SoftifyTokens.RadiusLg))
+                                .clickable { scope.launch(Dispatchers.IO) { client.play(track) } }
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ArtworkImage(
+                                url = track.artworkUrl,
+                                seed = track.title,
+                                size = 124.dp,
+                                cornerRadius = SoftifyTokens.RadiusMd
+                            )
                             Text(track.title, style = MaterialTheme.typography.titleMedium, color = SoftifyTokens.OnSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(track.artist, style = MaterialTheme.typography.bodySmall, color = SoftifyTokens.OnSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -612,7 +686,7 @@ private fun TrackRow(track: UiTrack, isFavorite: Boolean, client: CoreClient) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        ArtworkPlaceholder(size = 44.dp, seed = track.title.hashCode())
+        ArtworkImage(url = track.artworkUrl, seed = track.title, size = 44.dp, cornerRadius = SoftifyTokens.RadiusMd)
         Column(modifier = Modifier.weight(1f)) {
             Text(track.title, style = MaterialTheme.typography.titleMedium, color = SoftifyTokens.OnSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(track.artist, style = MaterialTheme.typography.bodySmall, color = SoftifyTokens.OnSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -627,6 +701,22 @@ private fun TrackRow(track: UiTrack, isFavorite: Boolean, client: CoreClient) {
                 style = MaterialTheme.typography.labelMedium,
                 color = SoftifyTokens.OnPrimaryContainer,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+        }
+        IconButton(onClick = { scope.launch(Dispatchers.IO) { client.playNext(track) } }) {
+            Icon(
+                Icons.Default.QueuePlayNext,
+                contentDescription = "Play Next",
+                tint = SoftifyTokens.OnSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        IconButton(onClick = { scope.launch(Dispatchers.IO) { client.enqueue(track) } }) {
+            Icon(
+                Icons.Default.PlaylistAdd,
+                contentDescription = "Add to Queue",
+                tint = SoftifyTokens.OnSurfaceVariant,
+                modifier = Modifier.size(18.dp)
             )
         }
         IconButton(onClick = { scope.launch(Dispatchers.IO) { client.toggleFavorite(track) } }) {
@@ -658,7 +748,7 @@ private fun MobileFloatingMiniPlayer(state: UiState, client: CoreClient, onClick
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            ArtworkPlaceholder(size = 40.dp, seed = track.title.hashCode())
+            ArtworkImage(url = track.artworkUrl, seed = track.title, size = 40.dp, cornerRadius = SoftifyTokens.RadiusMd)
             Column(modifier = Modifier.weight(1f)) {
                 Text(track.title, style = MaterialTheme.typography.titleMedium, color = SoftifyTokens.OnSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(track.artist, style = MaterialTheme.typography.bodySmall, color = SoftifyTokens.OnSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -684,6 +774,7 @@ private fun DesktopPlayerBar(
     client: CoreClient,
     onOpenNowPlaying: () -> Unit,
     onOpenQueue: () -> Unit,
+    onOpenLyrics: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val track = state.currentTrack
@@ -704,7 +795,7 @@ private fun DesktopPlayerBar(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.width(280.dp).clickable(enabled = track != null) { onOpenNowPlaying() }
             ) {
-                ArtworkPlaceholder(size = 48.dp, seed = track?.title?.hashCode() ?: 0)
+                ArtworkImage(url = track?.artworkUrl, seed = track?.title ?: "Softify", size = 48.dp, cornerRadius = SoftifyTokens.RadiusMd)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(track?.title ?: "Nothing playing", style = MaterialTheme.typography.titleMedium, color = SoftifyTokens.OnSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(track?.artist ?: state.status, style = MaterialTheme.typography.bodySmall, color = SoftifyTokens.OnSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -762,6 +853,13 @@ private fun DesktopPlayerBar(
                         Text(badge, style = MaterialTheme.typography.labelMedium, color = SoftifyTokens.OnPrimaryContainer, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
                     }
                 }
+                IconButton(onClick = onOpenLyrics, enabled = track != null) {
+                    Icon(
+                        Icons.Default.Lyrics,
+                        contentDescription = "Lyrics",
+                        tint = if (state.lyrics != null) SoftifyTokens.Primary else SoftifyTokens.OnSurfaceVariant
+                    )
+                }
                 IconButton(onClick = onOpenQueue) {
                     Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = "Queue", tint = SoftifyTokens.OnSurfaceVariant)
                 }
@@ -776,26 +874,19 @@ private fun NowPlayingOverlay(
     client: CoreClient,
     onDismiss: () -> Unit,
     onOpenQueue: () -> Unit,
+    onOpenLyrics: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val track = state.currentTrack
 
     Surface(color = SoftifyTokens.Surface, modifier = Modifier.fillMaxSize()) {
         Box(modifier = Modifier.fillMaxSize()) {
-            if (!state.reduceEffects) {
-                Canvas(modifier = Modifier.fillMaxSize().blur(64.dp)) {
-                    drawCircle(
-                        color = SoftifyTokens.PrimaryContainer.copy(alpha = 0.85f),
-                        radius = size.minDimension * 0.6f,
-                        center = Offset(size.width * 0.3f, size.height * 0.25f)
-                    )
-                    drawCircle(
-                        color = Color(0xFF28344E).copy(alpha = 0.5f),
-                        radius = size.minDimension * 0.55f,
-                        center = Offset(size.width * 0.75f, size.height * 0.6f)
-                    )
-                }
-            }
+            ArtworkBackdrop(
+                url = track?.artworkUrl,
+                seed = track?.title ?: "Softify",
+                reduceEffects = state.reduceEffects,
+                modifier = Modifier.fillMaxSize()
+            )
 
             Column(
                 modifier = Modifier.fillMaxSize().padding(24.dp),
@@ -820,12 +911,21 @@ private fun NowPlayingOverlay(
                             )
                         }
                     }
-                    IconButton(onClick = onOpenQueue) {
-                        Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = "Queue", tint = SoftifyTokens.OnSurface)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onOpenLyrics, enabled = track != null) {
+                            Icon(
+                                Icons.Default.Lyrics,
+                                contentDescription = "Lyrics",
+                                tint = if (state.lyrics != null) SoftifyTokens.Primary else SoftifyTokens.OnSurface
+                            )
+                        }
+                        IconButton(onClick = onOpenQueue) {
+                            Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = "Queue", tint = SoftifyTokens.OnSurface)
+                        }
                     }
                 }
 
-                ArtworkPlaceholder(size = 280.dp, seed = track?.title?.hashCode() ?: 1)
+                ArtworkImage(url = track?.artworkUrl, seed = track?.title ?: "Softify", size = 280.dp, cornerRadius = SoftifyTokens.RadiusLg)
 
                 Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(track?.title ?: "Nothing playing", style = MaterialTheme.typography.headlineMedium, color = SoftifyTokens.OnSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -899,9 +999,17 @@ private fun QueueOverlay(state: UiState, client: CoreClient, onDismiss: () -> Un
     Surface(color = SoftifyTokens.Surface, modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Queue", style = MaterialTheme.typography.headlineMedium, color = SoftifyTokens.OnSurface)
-                OutlinedButton(onClick = onDismiss, shape = CircleShape) {
-                    Text("Close")
+                Text("Queue (${state.queue.size})", style = MaterialTheme.typography.headlineMedium, color = SoftifyTokens.OnSurface)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { scope.launch(Dispatchers.IO) { client.clearQueue() } },
+                        shape = CircleShape
+                    ) {
+                        Text("Clear")
+                    }
+                    OutlinedButton(onClick = onDismiss, shape = CircleShape) {
+                        Text("Close")
+                    }
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -1075,24 +1183,303 @@ private fun DiagnosticsScreen(state: UiState) {
 }
 
 @Composable
-private fun ArtworkPlaceholder(size: androidx.compose.ui.unit.Dp, seed: Int) {
-    val hue = ((seed and 0x7FFF) % 360).toFloat()
-    val c1 = Color.hsl(hue, 0.45f, 0.32f)
-    val c2 = Color.hsl((hue + 48f) % 360f, 0.50f, 0.16f)
-    Box(
-        modifier = Modifier
-            .size(size)
-            .aspectRatio(1f)
-            .clip(RoundedCornerShape(SoftifyTokens.RadiusLg))
-            .background(Brush.linearGradient(listOf(c1, c2)))
-            .border(1.dp, SoftifyTokens.OutlineVariant, RoundedCornerShape(SoftifyTokens.RadiusLg)),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            Icons.Default.Album,
-            contentDescription = null,
-            tint = SoftifyTokens.OnSurface.copy(alpha = 0.6f),
-            modifier = Modifier.size(size * 0.35f)
+private fun LyricsOverlay(
+    state: UiState,
+    client: CoreClient,
+    onDismiss: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val track = state.currentTrack
+    val lyrics = state.lyrics
+    val listState = rememberLazyListState()
+    var showEditor by remember { mutableStateOf(false) }
+
+    val activeIndex = remember(lyrics, state.positionMs) {
+        if (lyrics == null || !lyrics.isSynced || lyrics.lines.isEmpty()) {
+            -1
+        } else {
+            val effective = (state.positionMs + lyrics.offsetMs).coerceAtLeast(0L)
+            var idx = -1
+            for (i in lyrics.lines.indices) {
+                if (lyrics.lines[i].startMs <= effective) {
+                    idx = i
+                } else {
+                    break
+                }
+            }
+            idx
+        }
+    }
+
+    LaunchedEffect(activeIndex) {
+        if (activeIndex >= 0) {
+            listState.animateScrollToItem((activeIndex - 2).coerceAtLeast(0))
+        }
+    }
+
+    val shineProgress = if (!state.reduceEffects) {
+        val transition = rememberInfiniteTransition()
+        val anim by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2600, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            )
+        )
+        anim
+    } else {
+        0f
+    }
+
+    Surface(color = SoftifyTokens.Surface, modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            ArtworkBackdrop(
+                url = track?.artworkUrl,
+                seed = track?.title ?: "Softify",
+                reduceEffects = state.reduceEffects,
+                modifier = Modifier.fillMaxSize()
+            )
+
+            Column(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Close Lyrics", tint = SoftifyTokens.OnSurface)
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            track?.title ?: "Lyrics",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = SoftifyTokens.OnSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            track?.artist ?: "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SoftifyTokens.OnSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        lyrics?.let { l ->
+                            Surface(
+                                color = SoftifyTokens.PrimaryContainer,
+                                shape = CircleShape,
+                                modifier = Modifier.border(1.dp, SoftifyTokens.Outline, CircleShape)
+                            ) {
+                                Text(
+                                    l.source.uppercase(),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = SoftifyTokens.OnPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                        IconButton(onClick = { showEditor = true }, enabled = track != null) {
+                            Icon(Icons.Default.Edit, contentDescription = "Edit Lyrics", tint = SoftifyTokens.OnSurfaceVariant)
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    if (lyrics == null || lyrics.lines.isEmpty()) {
+                        Column(
+                            modifier = Modifier.align(Alignment.Center),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                "No lyrics found for this track",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = SoftifyTokens.OnSurfaceVariant
+                            )
+                            OutlinedButton(
+                                onClick = { showEditor = true },
+                                shape = CircleShape,
+                                enabled = track != null
+                            ) {
+                                Text("Add or Paste Lyrics", color = SoftifyTokens.OnSurface)
+                            }
+                        }
+                    } else {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(vertical = 48.dp),
+                            verticalArrangement = Arrangement.spacedBy(18.dp)
+                        ) {
+                            itemsIndexed(lyrics.lines, key = { i, line -> "lyr-$i-${line.startMs}" }) { index, line ->
+                                val isActive = lyrics.isSynced && index == activeIndex
+                                val scale by animateFloatAsState(
+                                    targetValue = if (isActive) 1.03f else 1.0f,
+                                    animationSpec = tween(durationMillis = 220)
+                                )
+                                val textColor = when {
+                                    !lyrics.isSynced -> SoftifyTokens.OnSurface.copy(alpha = 0.9f)
+                                    isActive -> SoftifyTokens.OnSurface
+                                    else -> SoftifyTokens.OnSurfaceMuted
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(SoftifyTokens.RadiusMd))
+                                        .clickable(enabled = lyrics.isSynced) {
+                                            scope.launch(Dispatchers.IO) { client.seek(line.startMs) }
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                                        .graphicsLayer {
+                                            scaleX = scale
+                                            scaleY = scale
+                                        }
+                                ) {
+                                    if (isActive && !state.reduceEffects) {
+                                        val sweepX = shineProgress * 900f
+                                        Box(
+                                            modifier = Modifier
+                                                .matchParentSize()
+                                                .clip(RoundedCornerShape(SoftifyTokens.RadiusMd))
+                                                .background(
+                                                    Brush.linearGradient(
+                                                        colors = listOf(
+                                                            Color.Transparent,
+                                                            SoftifyTokens.Primary.copy(alpha = 0.14f),
+                                                            Color.Transparent
+                                                        ),
+                                                        start = Offset(sweepX - 240f, 0f),
+                                                        end = Offset(sweepX, 80f)
+                                                    )
+                                                )
+                                        )
+                                    }
+                                    Text(
+                                        text = line.text.ifBlank { "..." },
+                                        fontSize = if (isActive) 26.sp else 21.sp,
+                                        lineHeight = if (isActive) 34.sp else 29.sp,
+                                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = textColor,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        color = SoftifyTokens.SurfaceContainerHigh,
+                        shape = CircleShape,
+                        modifier = Modifier.border(1.dp, SoftifyTokens.Outline, CircleShape)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            TextButton(
+                                onClick = { scope.launch(Dispatchers.IO) { client.adjustLyricsOffset(-500L) } },
+                                enabled = lyrics != null
+                            ) {
+                                Text("-0.5s", color = SoftifyTokens.OnSurface, style = MaterialTheme.typography.labelMedium)
+                            }
+                            val offsetSec = (lyrics?.offsetMs ?: 0L) / 1000.0
+                            Text(
+                                text = if (offsetSec >= 0) "+${offsetSec}s" else "${offsetSec}s",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = SoftifyTokens.Primary,
+                                modifier = Modifier.padding(horizontal = 6.dp)
+                            )
+                            TextButton(
+                                onClick = { scope.launch(Dispatchers.IO) { client.adjustLyricsOffset(500L) } },
+                                enabled = lyrics != null
+                            ) {
+                                Text("+0.5s", color = SoftifyTokens.OnSurface, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+
+                    Surface(
+                        color = SoftifyTokens.Primary,
+                        shape = CircleShape,
+                        modifier = Modifier.size(48.dp).clickable {
+                            scope.launch(Dispatchers.IO) {
+                                if (state.status == "Playing") client.pause() else client.resume()
+                            }
+                        }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                if (state.status == "Playing") Icons.Default.Pause else Icons.Default.PlayArrow,
+                                contentDescription = "Play or Pause",
+                                tint = SoftifyTokens.OnPrimary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showEditor) {
+        var draft by remember(lyrics) {
+            mutableStateOf(
+                lyrics?.plainText
+                    ?: lyrics?.lines?.joinToString("\n") { it.text }
+                    ?: ""
+            )
+        }
+        AlertDialog(
+            onDismissRequest = { showEditor = false },
+            containerColor = SoftifyTokens.SurfaceContainer,
+            title = { Text("Edit Lyrics", color = SoftifyTokens.OnSurface) },
+            text = {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    placeholder = { Text("Paste LRC ([00:12.00] Line) or plain lyrics") },
+                    modifier = Modifier.fillMaxWidth().height(220.dp)
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val trimmed = draft.trim()
+                        val hasLrc = trimmed.contains(Regex("""\[\d{1,2}:\d{2}"""))
+                        scope.launch(Dispatchers.IO) {
+                            client.saveUserLyrics(
+                                syncedLrc = if (hasLrc) trimmed else null,
+                                plainText = if (hasLrc) null else trimmed,
+                            )
+                        }
+                        showEditor = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = SoftifyTokens.Primary, contentColor = SoftifyTokens.OnPrimary)
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditor = false }) {
+                    Text("Cancel", color = SoftifyTokens.OnSurfaceVariant)
+                }
+            }
         )
     }
 }

@@ -38,6 +38,21 @@ data class UiFormatInfo(
     val resampled: Boolean,
 )
 
+data class UiLyricsLine(
+    val startMs: Long,
+    val endMs: Long?,
+    val text: String,
+)
+
+data class UiLyrics(
+    val source: String,
+    val isSynced: Boolean,
+    val offsetMs: Long,
+    val userCorrected: Boolean,
+    val lines: List<UiLyricsLine>,
+    val plainText: String?,
+)
+
 data class UiState(
     val status: String = "Stopped",
     val positionMs: Long = 0L,
@@ -57,6 +72,7 @@ data class UiState(
     val favorites: List<UiTrack> = emptyList(),
     val history: List<UiTrack> = emptyList(),
     val playlists: List<UiPlaylistSummary> = emptyList(),
+    val lyrics: UiLyrics? = null,
 )
 
 interface CoreBridge {
@@ -64,6 +80,8 @@ interface CoreBridge {
     fun search(query: String, limit: Int): List<UiTrack>
     fun playTrack(track: UiTrack)
     fun enqueue(track: UiTrack)
+    fun playNext(track: UiTrack)
+    fun clearQueue()
     fun pause()
     fun resume()
     fun seek(positionMs: Long)
@@ -77,6 +95,8 @@ interface CoreBridge {
     fun toggleShuffle()
     fun cycleRepeat()
     fun setReduceEffects(enabled: Boolean)
+    fun adjustLyricsOffset(deltaMs: Long)
+    fun saveUserLyrics(syncedLrc: String?, plainText: String?)
 }
 
 class CoreClient(private val bridge: CoreBridge) {
@@ -96,6 +116,8 @@ class CoreClient(private val bridge: CoreBridge) {
     fun search(query: String, limit: Int = 20): List<UiTrack> = bridge.search(query, limit)
     fun play(track: UiTrack) = bridge.playTrack(track)
     fun enqueue(track: UiTrack) = bridge.enqueue(track)
+    fun playNext(track: UiTrack) = bridge.playNext(track)
+    fun clearQueue() = bridge.clearQueue()
     fun pause() = bridge.pause()
     fun resume() = bridge.resume()
     fun seek(ms: Long) = bridge.seek(ms)
@@ -109,4 +131,6 @@ class CoreClient(private val bridge: CoreBridge) {
     fun toggleShuffle() = bridge.toggleShuffle()
     fun cycleRepeat() = bridge.cycleRepeat()
     fun setReduceEffects(enabled: Boolean) = bridge.setReduceEffects(enabled)
+    fun adjustLyricsOffset(deltaMs: Long) = bridge.adjustLyricsOffset(deltaMs)
+    fun saveUserLyrics(syncedLrc: String?, plainText: String?) = bridge.saveUserLyrics(syncedLrc, plainText)
 }

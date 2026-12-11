@@ -4,7 +4,7 @@
 use rusqlite::Connection;
 use sfy_domain::StoreError;
 
-pub const LATEST_VERSION: u32 = 2;
+pub const LATEST_VERSION: u32 = 3;
 
 pub struct Migration {
     pub version: u32,
@@ -117,6 +117,20 @@ pub const MIGRATIONS: &[Migration] = &[
             INSERT INTO track_fts (track_id, title, artists, album)
             SELECT id, title, artists_json, COALESCE(album, '') FROM track
             WHERE id NOT IN (SELECT track_id FROM track_fts);
+        "#,
+    },
+    Migration {
+        version: 3,
+        sql: r#"
+            CREATE TABLE IF NOT EXISTS lyrics (
+                track_id TEXT PRIMARY KEY,
+                source TEXT NOT NULL,
+                synced_lrc TEXT,
+                plain_text TEXT,
+                offset_ms INTEGER NOT NULL DEFAULT 0,
+                user_corrected INTEGER NOT NULL DEFAULT 0,
+                updated_at INTEGER NOT NULL DEFAULT (strftime('%s','now'))
+            );
         "#,
     },
 ];
