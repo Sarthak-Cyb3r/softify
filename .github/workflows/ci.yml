@@ -49,14 +49,17 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
       - name: Install NDK & cargo-ndk
         run: |
-          sdkmanager --install "ndk;27.2.12479018"
+          NDK_PATH=$(ls -d "${ANDROID_HOME}/ndk/"* 2>/dev/null | tail -n 1 || true)
+          if [ -z "$NDK_PATH" ]; then
+            yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.2.12479018" || \
+            yes | "${ANDROID_HOME}/cmdline-tools/16.0/bin/sdkmanager" --install "ndk;27.2.12479018"
+            NDK_PATH="${ANDROID_HOME}/ndk/27.2.12479018"
+          fi
+          echo "ANDROID_NDK_HOME=${NDK_PATH}" >> "$GITHUB_ENV"
           cargo install cargo-ndk --locked
       - name: Build Rust UniFFI libs & generate Kotlin bindings
-        env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
         run: |
           cargo build --release -p sfy-ffi --features cpal-out
           mkdir -p app/composeApp/src/desktopMain/resources/linux-x86-64

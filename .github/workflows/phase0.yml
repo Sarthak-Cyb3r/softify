@@ -1,9 +1,6 @@
 name: Phase 0 Spikes CI
 
 on:
-  push:
-    branches: [main, master]
-  pull_request:
   workflow_dispatch:
 
 jobs:

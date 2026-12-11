@@ -169,7 +169,7 @@ pub struct CpalSink {
     device_name: String,
     sample_rate: u32,
     channels: u16,
-    stream: Option<cpal::Stream>,
+    stop_tx: Option<std::sync::mpsc::Sender<()>>,
 }
 
 #[cfg(feature = "cpal-out")]
@@ -188,7 +188,7 @@ impl CpalSink {
             device_name,
             sample_rate: cfg.sample_rate().0,
             channels: cfg.channels(),
-            stream: None,
+            stop_tx: None,
         })
     }
 }
@@ -210,49 +210,75 @@ impl AudioSink for CpalSink {
         delivered_samples: Arc<AtomicU64>,
         paused: Arc<AtomicBool>,
     ) -> Result<(), EngineError> {
-        use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-        let host = cpal::default_host();
-        let device = host
-            .default_output_device()
-            .ok_or_else(|| EngineError::Output("no default output device".into()))?;
-        let config = cpal::StreamConfig {
-            channels: self.channels,
-            sample_rate: cpal::SampleRate(self.sample_rate),
-            buffer_size: cpal::BufferSize::Default,
-        };
-        let stream = device
-            .build_output_stream(
-                &config,
-                move |data: &mut [f32], _| {
-                    // Real-time safe callback: zero allocations, zero locks, zero IO.
-                    if paused.load(Ordering::Relaxed) {
-                        data.fill(0.0);
-                        return;
-                    }
-                    let mut count = 0u64;
-                    for sample in data.iter_mut() {
-                        match consumer.pop() {
-                            Ok(v) => {
-                                *sample = v;
-                                count += 1;
+        let (stop_tx, stop_rx) = std::sync::mpsc::channel::<()>();
+        let (init_tx, init_rx) = std::sync::mpsc::channel::<Result<(), EngineError>>();
+        let channels = self.channels;
+        let sample_rate = self.sample_rate;
+
+        std::thread::spawn(move || {
+            use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+            let res = (|| -> Result<cpal::Stream, EngineError> {
+                let host = cpal::default_host();
+                let device = host
+                    .default_output_device()
+                    .ok_or_else(|| EngineError::Output("no default output device".into()))?;
+                let config = cpal::StreamConfig {
+                    channels,
+                    sample_rate: cpal::SampleRate(sample_rate),
+                    buffer_size: cpal::BufferSize::Default,
+                };
+                let stream = device
+                    .build_output_stream(
+                        &config,
+                        move |data: &mut [f32], _| {
+                            // Real-time safe callback: zero allocations, zero locks, zero IO.
+                            if paused.load(Ordering::Relaxed) {
+                                data.fill(0.0);
+                                return;
                             }
-                            Err(_) => *sample = 0.0,
-                        }
-                    }
-                    delivered_samples.fetch_add(count, Ordering::Relaxed);
-                },
-                |err| tracing::error!(error = %err, "cpal output stream error"),
-                None,
-            )
-            .map_err(|e| EngineError::Output(e.to_string()))?;
-        stream
-            .play()
-            .map_err(|e| EngineError::Output(e.to_string()))?;
-        self.stream = Some(stream);
+                            let mut count = 0u64;
+                            for sample in data.iter_mut() {
+                                match consumer.pop() {
+                                    Ok(v) => {
+                                        *sample = v;
+                                        count += 1;
+                                    }
+                                    Err(_) => *sample = 0.0,
+                                }
+                            }
+                            delivered_samples.fetch_add(count, Ordering::Relaxed);
+                        },
+                        |err| tracing::error!(error = %err, "cpal output stream error"),
+                        None,
+                    )
+                    .map_err(|e| EngineError::Output(e.to_string()))?;
+                stream
+                    .play()
+                    .map_err(|e| EngineError::Output(e.to_string()))?;
+                Ok(stream)
+            })();
+
+            match res {
+                Ok(_stream) => {
+                    let _ = init_tx.send(Ok(()));
+                    let _ = stop_rx.recv();
+                }
+                Err(e) => {
+                    let _ = init_tx.send(Err(e));
+                }
+            }
+        });
+
+        init_rx
+            .recv()
+            .map_err(|_| EngineError::Output("cpal thread exited".into()))??;
+        self.stop_tx = Some(stop_tx);
         Ok(())
     }
     fn stop(&mut self) {
-        self.stream = None;
+        if let Some(tx) = self.stop_tx.take() {
+            let _ = tx.send(());
+        }
     }
 }
 
