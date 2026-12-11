@@ -21,10 +21,10 @@ const VARIANT_PENALTY_TOKENS: &[&str] = &[
 pub struct RecommendationEngine;
 
 impl RecommendationEngine {
-    /// Stage 1–3: Retrieve candidates from session context + user taste, score, and apply
-    /// artist-diversity & anti-repeat re-ranking.
+    /// Stage 1–3: Retrieve candidates from session context + user taste in parallel,
+    /// score, and apply artist-diversity & anti-repeat re-ranking.
     pub async fn generate_up_next(
-        router: &ProviderRouter,
+        router: &std::sync::Arc<ProviderRouter>,
         seed: &TrackMeta,
         session_history: &[TrackMeta],
         favorites: &[TrackMeta],
@@ -32,11 +32,20 @@ impl RecommendationEngine {
         desired_count: usize,
     ) -> Vec<TrackMeta> {
         let queries = Self::build_retrieval_queries(seed, session_history, favorites);
-        let mut raw_candidates = Vec::new();
+        let mut set = tokio::task::JoinSet::new();
         for (q_idx, query) in queries.into_iter().enumerate() {
-            let (items, _) = router.search(&query, 8).await;
-            for item in items {
-                raw_candidates.push((q_idx, item));
+            let r = router.clone();
+            set.spawn(async move {
+                let (items, _) = r.search(&query, 10).await;
+                (q_idx, items)
+            });
+        }
+        let mut raw_candidates = Vec::new();
+        while let Some(res) = set.join_next().await {
+            if let Ok((q_idx, items)) = res {
+                for item in items {
+                    raw_candidates.push((q_idx, item));
+                }
             }
         }
 
@@ -50,14 +59,15 @@ impl RecommendationEngine {
         ranked.into_iter().take(desired_count).collect()
     }
 
-    /// Stage 1: Multi-source candidate retrieval queries:
-    /// 1. Seed artist (+ album context)
-    /// 2. Recent session momentum (distinct artists from last 3–5 tracks)
-    /// 3. User taste anchor (top favorite artist for exploration)
+    /// Stage 1: Seed-focused candidate retrieval queries (keeps language/mood coherent):
+    /// 1. Seed title + artist (finds soundtrack/mood/era neighbors)
+    /// 2. Seed album (if present, finds album/movie siblings)
+    /// 3. Seed primary artist (catalog)
+    /// 4. Featured/collaborating artist on seed, or most recent session artist
     fn build_retrieval_queries(
         seed: &TrackMeta,
         session_history: &[TrackMeta],
-        favorites: &[TrackMeta],
+        _favorites: &[TrackMeta],
     ) -> Vec<String> {
         let mut queries = Vec::new();
         let mut seen_q = HashSet::new();
@@ -67,49 +77,45 @@ impl RecommendationEngine {
             .first()
             .map(|a| a.name.trim())
             .filter(|s| !s.is_empty())
-            .unwrap_or(&seed.title);
+            .unwrap_or("");
 
-        let primary_q = seed_artist.to_string();
-        if seen_q.insert(normalize_text(&primary_q)) {
-            queries.push(primary_q);
+        let title_artist_q = if seed_artist.is_empty() {
+            seed.title.clone()
+        } else {
+            format!("{} {}", seed.title, seed_artist)
+        };
+        if seen_q.insert(normalize_text(&title_artist_q)) {
+            queries.push(title_artist_q);
         }
 
         if let Some(album) = &seed.album {
-            let album_q = format!("{seed_artist} {album}");
-            if seen_q.insert(normalize_text(&album_q)) {
-                queries.push(album_q);
+            let trimmed = album.trim();
+            if !trimmed.is_empty() && seen_q.insert(normalize_text(trimmed)) {
+                queries.push(trimmed.to_string());
             }
         }
 
-        // Session momentum: pull from up to 2 distinct recent artists
-        for h in session_history.iter().take(5) {
-            if let Some(a) = h
-                .artists
-                .first()
-                .map(|x| x.name.trim())
-                .filter(|s| !s.is_empty())
-            {
-                if seen_q.insert(normalize_text(a)) {
-                    queries.push(a.to_string());
-                    if queries.len() >= 4 {
-                        break;
-                    }
-                }
-            }
+        if !seed_artist.is_empty() && seen_q.insert(normalize_text(seed_artist)) {
+            queries.push(seed_artist.to_string());
         }
 
-        // Exploration anchor from favorites
-        for f in favorites.iter().take(5) {
-            if let Some(a) = f
-                .artists
-                .first()
-                .map(|x| x.name.trim())
-                .filter(|s| !s.is_empty())
-            {
-                if seen_q.insert(normalize_text(a)) {
-                    queries.push(a.to_string());
-                    break;
-                }
+        if let Some(collab) = seed
+            .artists
+            .get(1)
+            .map(|a| a.name.trim())
+            .filter(|s| !s.is_empty())
+        {
+            if seen_q.insert(normalize_text(collab)) {
+                queries.push(collab.to_string());
+            }
+        } else if let Some(prev_artist) = session_history
+            .first()
+            .and_then(|h| h.artists.first())
+            .map(|a| a.name.trim())
+            .filter(|s| !s.is_empty())
+        {
+            if seen_q.insert(normalize_text(prev_artist)) {
+                queries.push(prev_artist.to_string());
             }
         }
 
@@ -239,13 +245,23 @@ impl RecommendationEngine {
     }
 }
 
+fn strip_title_suffixes(title: &str) -> &str {
+    let base = title.split('(').next().unwrap_or(title);
+    let base = base.split('[').next().unwrap_or(base);
+    base.split(" - ").next().unwrap_or(base).trim()
+}
+
 fn track_dedup_key(t: &TrackMeta) -> String {
     let artist = t
         .artists
         .first()
         .map(|a| normalize_text(&a.name))
         .unwrap_or_default();
-    format!("{}::{}", normalize_text(&t.title), artist)
+    format!(
+        "{}::{}",
+        normalize_text(strip_title_suffixes(&t.title)),
+        artist
+    )
 }
 
 fn has_variant_token(title: &str) -> bool {
@@ -285,15 +301,25 @@ mod tests {
             (0, track("1", "Kesariya", "Arijit Singh")), // duplicate of seed -> filtered
             (0, track("2", "Apna Bana Le", "Arijit Singh")),
             (0, track("3", "Tum Hi Ho", "Arijit Singh")),
-            (0, track("4", "Kesariya (Slowed + Reverb)", "Arijit Singh")), // variant penalty
+            (0, track("4", "Kesariya (Slowed + Reverb)", "Arijit Singh")), // same base title as seed -> filtered
+            (
+                0,
+                track("6", "Channa Mereya (Slowed + Reverb)", "Arijit Singh"),
+            ), // variant penalty
             (1, track("5", "Pasoori", "Ali Sethi")),
         ];
 
         let ranked = RecommendationEngine::score_and_rerank(&seed, &[], &[], &[], candidates);
         assert!(!ranked.iter().any(|t| t.title == "Kesariya"));
+        assert!(!ranked
+            .iter()
+            .any(|t| t.title == "Kesariya (Slowed + Reverb)"));
         // First item should NOT be Arijit Singh when Ali Sethi is available (diversity after seed)
         assert_eq!(ranked[0].artists[0].name, "Ali Sethi");
-        // Variant should be pushed to the bottom
-        assert_eq!(ranked.last().unwrap().title, "Kesariya (Slowed + Reverb)");
+        // Variant of another song should be pushed to the bottom
+        assert_eq!(
+            ranked.last().unwrap().title,
+            "Channa Mereya (Slowed + Reverb)"
+        );
     }
 }

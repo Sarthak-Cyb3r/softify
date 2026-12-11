@@ -1505,15 +1505,52 @@ private fun QueueOverlay(state: UiState, client: CoreClient, onDismiss: () -> Un
                             .clip(RoundedCornerShape(SoftifyTokens.RadiusMd))
                             .background(if (isCurrent) SoftifyTokens.SurfaceContainerHigh else Color.Transparent)
                             .clickable { scope.launch(Dispatchers.IO) { client.play(track) } }
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        ArtworkImage(
+                            url = track.artworkUrl,
+                            seed = track.title,
+                            size = 44.dp,
+                            cornerRadius = SoftifyTokens.RadiusMd
+                        )
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(track.title, style = MaterialTheme.typography.titleMedium, color = SoftifyTokens.OnSurface)
-                            Text(track.artist, style = MaterialTheme.typography.bodySmall, color = SoftifyTokens.OnSurfaceVariant)
+                            Text(
+                                track.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (isCurrent) SoftifyTokens.Primary else SoftifyTokens.OnSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                track.artist,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SoftifyTokens.OnSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                         if (isCurrent) {
-                            Text("ACTIVE", style = MaterialTheme.typography.labelMedium, color = SoftifyTokens.Primary)
+                            Surface(
+                                color = SoftifyTokens.PrimaryContainer,
+                                shape = CircleShape,
+                                modifier = Modifier.border(1.dp, SoftifyTokens.Outline, CircleShape)
+                            ) {
+                                Text(
+                                    "NOW PLAYING",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = SoftifyTokens.OnPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        } else if (state.queueIndex != null && idx > state.queueIndex) {
+                            Text(
+                                "#${idx - state.queueIndex}",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                color = SoftifyTokens.OnSurfaceMuted
+                            )
                         }
                     }
                     HorizontalDivider(color = SoftifyTokens.OutlineVariant)

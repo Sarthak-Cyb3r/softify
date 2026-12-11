@@ -203,7 +203,12 @@ impl SoftifyApp {
                     break;
                 };
                 let eng_snap: PlaybackSnapshot = snap_rx.borrow().clone();
-                app.apply_engine_snapshot(eng_snap);
+                if app.apply_engine_snapshot(eng_snap) {
+                    let next_app = app.clone();
+                    tokio::spawn(async move {
+                        let _ = next_app.next().await;
+                    });
+                }
             }
         });
 
@@ -334,8 +339,10 @@ impl SoftifyApp {
         let _ = self.events_tx.send(st.clone());
     }
 
-    fn apply_engine_snapshot(&self, eng: PlaybackSnapshot) {
+    fn apply_engine_snapshot(&self, eng: PlaybackSnapshot) -> bool {
         let mut st = self.state.lock().unwrap();
+        let finished_naturally =
+            st.playback_status == PlaybackStatus::Playing && eng.status == PlaybackStatus::Stopped;
         st.playback_status = eng.status;
         st.position_ms = eng.position_ms;
         if eng.duration_ms.is_some() {
@@ -348,6 +355,7 @@ impl SoftifyApp {
             st.last_error = eng.last_error.clone();
         }
         let _ = self.events_tx.send(st.clone());
+        finished_naturally
     }
 
     pub async fn search(&self, query: &str, limit: u32) -> Vec<TrackMeta> {
@@ -370,7 +378,7 @@ impl SoftifyApp {
         items
     }
 
-    pub async fn play_track(&self, track: TrackMeta) -> Result<(), String> {
+    pub async fn play_track(self: &Arc<Self>, track: TrackMeta) -> Result<(), String> {
         let needs_recs = {
             let mut st = self.state.lock().unwrap();
             if let Some(pos) = st.queue.iter().position(|t| {
@@ -378,18 +386,20 @@ impl SoftifyApp {
             }) {
                 st.queue_index = Some(pos);
             } else {
-                st.queue.push(track.clone());
-                st.queue_index = Some(st.queue.len() - 1);
+                st.queue = vec![track.clone()];
+                st.queue_index = Some(0);
             }
             st.current_track = Some(track.clone());
             let _ = self.events_tx.send(st.clone());
-            st.queue_index
-                .map(|i| i + 1 >= st.queue.len())
-                .unwrap_or(true)
+            let remaining = st
+                .queue_index
+                .map(|i| st.queue.len().saturating_sub(i + 1))
+                .unwrap_or(0);
+            remaining < 3
         };
         let res = self.play_resolved(&track).await;
         if needs_recs {
-            self.populate_recommendations(&track).await;
+            self.spawn_recommendations(track);
         }
         res
     }
@@ -397,8 +407,14 @@ impl SoftifyApp {
     pub async fn enqueue(&self, track: TrackMeta) {
         {
             let mut st = self.state.lock().unwrap();
-            st.queue.push(track.clone());
-            let _ = self.events_tx.send(st.clone());
+            let start = st.queue_index.map(|i| i + 1).unwrap_or(0);
+            let already_upcoming = st.queue.iter().skip(start).any(|t| {
+                t.provider_track_id == track.provider_track_id && t.provider == track.provider
+            });
+            if !already_upcoming {
+                st.queue.push(track.clone());
+                let _ = self.events_tx.send(st.clone());
+            }
         }
         self.persist_playback_snapshot();
         self.log(format!("Enqueued '{}'", track.title));
@@ -411,7 +427,19 @@ impl SoftifyApp {
                 .queue_index
                 .map(|i| (i + 1).min(st.queue.len()))
                 .unwrap_or(0);
-            st.queue.insert(insert_at, track.clone());
+            // Remove any duplicate in the upcoming portion before inserting next
+            let mut idx = insert_at;
+            while idx < st.queue.len() {
+                if st.queue[idx].provider_track_id == track.provider_track_id
+                    && st.queue[idx].provider == track.provider
+                {
+                    st.queue.remove(idx);
+                } else {
+                    idx += 1;
+                }
+            }
+            let pos = insert_at.min(st.queue.len());
+            st.queue.insert(pos, track.clone());
             let _ = self.events_tx.send(st.clone());
         }
         self.persist_playback_snapshot();
@@ -439,6 +467,13 @@ impl SoftifyApp {
         self.log("Cleared upcoming queue");
     }
 
+    fn spawn_recommendations(self: &Arc<Self>, seed: TrackMeta) {
+        let app = self.clone();
+        tokio::spawn(async move {
+            app.populate_recommendations(&seed).await;
+        });
+    }
+
     async fn populate_recommendations(&self, seed: &TrackMeta) {
         let (history, favorites, queue) = {
             let st = self.state.lock().unwrap();
@@ -457,6 +492,12 @@ impl SoftifyApp {
         if added > 0 {
             {
                 let mut st = self.state.lock().unwrap();
+                let still_same_seed = st.current_track.as_ref().is_some_and(|c| {
+                    c.provider == seed.provider && c.provider_track_id == seed.provider_track_id
+                });
+                if !still_same_seed {
+                    return;
+                }
                 st.queue.extend(recs);
                 let _ = self.events_tx.send(st.clone());
             }
@@ -465,7 +506,7 @@ impl SoftifyApp {
         }
     }
 
-    pub async fn next(&self) -> Result<(), String> {
+    pub async fn next(self: &Arc<Self>) -> Result<(), String> {
         let (at_end_seed, next_track) = {
             let mut st = self.state.lock().unwrap();
             if st.queue.is_empty() {
@@ -518,11 +559,11 @@ impl SoftifyApp {
             let need_more = {
                 let st = self.state.lock().unwrap();
                 st.queue_index
-                    .map(|i| i + 1 >= st.queue.len())
+                    .map(|i| st.queue.len().saturating_sub(i + 1) < 3)
                     .unwrap_or(false)
             };
             if need_more {
-                self.populate_recommendations(&t).await;
+                self.spawn_recommendations(t);
             }
             return res;
         }
