@@ -1,0 +1,303 @@
+//! `ProviderRouter`: parallel search, confident-match validation, and automatic fallback.
+
+use serde::{Deserialize, Serialize};
+use sfy_domain::{
+    Cursor, ProviderError, QualityPreference, SearchQuery, StreamCandidate, TrackMeta,
+};
+use sfy_ports::MusicProvider;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+const VARIANT_MARKERS: &[&str] = &[
+    "live",
+    "remix",
+    "karaoke",
+    "slowed",
+    "sped up",
+    "speed up",
+    "reverb",
+    "lofi",
+    "lo-fi",
+    "acoustic",
+    "instrumental",
+    "cover",
+];
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProviderDiagnostic {
+    pub provider_id: String,
+    pub status: String,
+    pub result_count: usize,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ResolvedPlayback {
+    pub provider_id: String,
+    pub track: TrackMeta,
+    pub candidates: Vec<StreamCandidate>,
+    pub selected: StreamCandidate,
+    pub fallback_notes: Vec<String>,
+}
+
+pub fn normalize_text(s: &str) -> String {
+    s.to_lowercase()
+        .replace('&', " and ")
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || c.is_whitespace() {
+                c
+            } else {
+                ' '
+            }
+        })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn variant_tags(title: &str) -> HashSet<&'static str> {
+    let lower = normalize_text(title);
+    VARIANT_MARKERS
+        .iter()
+        .copied()
+        .filter(|m| lower.split_whitespace().any(|w| w == *m) || lower.contains(m))
+        .collect()
+}
+
+/// Confident match (`PLAN.md` Section 4.2):
+/// normalized title + artist agree AND duration within ~3s,
+/// AND never silently play a different version (live, remix, karaoke, slowed/sped up)
+/// unless the requested track also has that version tag.
+pub fn is_confident_match(target: &TrackMeta, candidate: &TrackMeta) -> bool {
+    let t_title = normalize_text(&target.title);
+    let c_title = normalize_text(&candidate.title);
+    if !(c_title.contains(&t_title) || t_title.contains(&c_title)) {
+        return false;
+    }
+
+    let t_tags = variant_tags(&target.title);
+    let c_tags = variant_tags(&candidate.title);
+    if t_tags != c_tags {
+        return false;
+    }
+
+    let t_artists: Vec<String> = target
+        .artists
+        .iter()
+        .map(|a| normalize_text(&a.name))
+        .collect();
+    let c_artists: Vec<String> = candidate
+        .artists
+        .iter()
+        .map(|a| normalize_text(&a.name))
+        .collect();
+    if !t_artists.is_empty() && !c_artists.is_empty() {
+        let artist_overlap = t_artists.iter().any(|ta| {
+            c_artists
+                .iter()
+                .any(|ca| !ta.is_empty() && !ca.is_empty() && (ca.contains(ta) || ta.contains(ca)))
+        });
+        if !artist_overlap {
+            return false;
+        }
+    }
+
+    if let (Some(td), Some(cd)) = (target.duration_ms, candidate.duration_ms) {
+        if td.abs_diff(cd) > 3500 {
+            return false;
+        }
+    }
+
+    true
+}
+
+pub struct ProviderRouter {
+    providers: Vec<Arc<dyn MusicProvider>>,
+    priority: Vec<String>,
+    pub prefer_highest_quality_across_providers: bool,
+}
+
+impl ProviderRouter {
+    pub fn new(providers: Vec<Arc<dyn MusicProvider>>, priority: Vec<String>) -> Self {
+        Self {
+            providers,
+            priority,
+            prefer_highest_quality_across_providers: false,
+        }
+    }
+
+    fn ordered_providers(&self) -> Vec<Arc<dyn MusicProvider>> {
+        let mut by_id: HashMap<String, Arc<dyn MusicProvider>> = self
+            .providers
+            .iter()
+            .map(|p| (p.id().0, p.clone()))
+            .collect();
+        let mut ordered = Vec::new();
+        for id in &self.priority {
+            if let Some(p) = by_id.remove(id) {
+                ordered.push(p);
+            }
+        }
+        for (_, p) in by_id {
+            ordered.push(p);
+        }
+        ordered
+    }
+
+    pub async fn search(
+        &self,
+        query: &str,
+        limit: u32,
+    ) -> (Vec<TrackMeta>, Vec<ProviderDiagnostic>) {
+        let providers = self.ordered_providers();
+        let q = SearchQuery {
+            text: query.to_string(),
+            limit,
+            cursor: Cursor(None),
+        };
+
+        let mut handles = Vec::new();
+        for (idx, p) in providers.into_iter().enumerate() {
+            let q_clone = q.clone();
+            handles.push(tokio::spawn(async move {
+                let id = p.id().0;
+                let res = p.search(&q_clone).await;
+                (idx, id, res)
+            }));
+        }
+
+        let mut per_provider = Vec::new();
+        for h in handles {
+            if let Ok(item) = h.await {
+                per_provider.push(item);
+            }
+        }
+        per_provider.sort_by_key(|(idx, _, _)| *idx);
+
+        let mut merged = Vec::new();
+        let mut seen = HashSet::new();
+        let mut diags = Vec::new();
+
+        for (_, id, res) in per_provider {
+            match res {
+                Ok(page) => {
+                    diags.push(ProviderDiagnostic {
+                        provider_id: id,
+                        status: "ok".into(),
+                        result_count: page.items.len(),
+                        error: None,
+                    });
+                    for t in page.items {
+                        let artist_key = t
+                            .artists
+                            .first()
+                            .map(|a| normalize_text(&a.name))
+                            .unwrap_or_default();
+                        let key = format!("{}::{}", normalize_text(&t.title), artist_key);
+                        if seen.insert(key) {
+                            merged.push(t);
+                        }
+                    }
+                }
+                Err(err) => {
+                    diags.push(ProviderDiagnostic {
+                        provider_id: id,
+                        status: "error".into(),
+                        result_count: 0,
+                        error: Some(err.to_string()),
+                    });
+                }
+            }
+        }
+
+        (merged, diags)
+    }
+
+    pub async fn resolve_for_playback(
+        &self,
+        track: &TrackMeta,
+        quality_pref: QualityPreference,
+    ) -> Result<ResolvedPlayback, ProviderError> {
+        let ordered = self.ordered_providers();
+        let mut fallback_notes = Vec::new();
+        let mut best_across: Option<ResolvedPlayback> = None;
+
+        for p in ordered {
+            let pid = p.id().0;
+            let (matched_track, candidates) = if pid == track.provider.0 {
+                match p.resolve_streams(&track.provider_track_id).await {
+                    Ok(c) => (track.clone(), c),
+                    Err(e) => {
+                        fallback_notes.push(format!("{pid} failed resolve_streams: {e}"));
+                        continue;
+                    }
+                }
+            } else {
+                let artist_q = track.artists.first().map(|a| a.name.as_str()).unwrap_or("");
+                let q_text = format!("{} {}", track.title, artist_q).trim().to_string();
+                let page = match p
+                    .search(&SearchQuery {
+                        text: q_text,
+                        limit: 5,
+                        cursor: Cursor(None),
+                    })
+                    .await
+                {
+                    Ok(page) => page,
+                    Err(e) => {
+                        fallback_notes.push(format!("{pid} search failed: {e}"));
+                        continue;
+                    }
+                };
+                let Some(m) = page
+                    .items
+                    .into_iter()
+                    .find(|c| is_confident_match(track, c))
+                else {
+                    fallback_notes.push(format!("{pid} no confident match for '{}'", track.title));
+                    continue;
+                };
+                match p.resolve_streams(&m.provider_track_id).await {
+                    Ok(c) => (m, c),
+                    Err(e) => {
+                        fallback_notes.push(format!("{pid} stream resolve failed: {e}"));
+                        continue;
+                    }
+                }
+            };
+
+            let Some(selected) = sfy_quality::select_best(&candidates, quality_pref) else {
+                fallback_notes.push(format!("{pid} returned zero stream candidates"));
+                continue;
+            };
+
+            let resolved = ResolvedPlayback {
+                provider_id: pid,
+                track: matched_track,
+                candidates,
+                selected,
+                fallback_notes: fallback_notes.clone(),
+            };
+
+            if !self.prefer_highest_quality_across_providers {
+                return Ok(resolved);
+            }
+
+            let replace = match &best_across {
+                None => true,
+                Some(curr) => {
+                    let pair = [curr.selected.clone(), resolved.selected.clone()];
+                    let top = sfy_quality::select_best(&pair, quality_pref);
+                    top.as_ref() == Some(&resolved.selected) && curr.selected != resolved.selected
+                }
+            };
+            if replace {
+                best_across = Some(resolved);
+            }
+        }
+
+        best_across.ok_or(ProviderError::NotFound)
+    }
+}

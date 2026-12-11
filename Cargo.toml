@@ -1,0 +1,35 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/sfy-domain",
+    "crates/sfy-ports",
+    "crates/sfy-quality",
+    "crates/sfy-audio",
+    "crates/sfy-dsp",
+    "crates/sfy-lyrics",
+    "crates/sfy-store",
+    "crates/sfy-library",
+    "crates/sfy-import",
+    "crates/sfy-app",
+    "crates/sfy-ffi",
+    "crates/providers/sfy-prov-saavn",
+    "crates/providers/sfy-prov-ytmusic",
+    "crates/platform/sfy-plat-linux",
+    "crates/testing/sfy-testkit",
+]
+
+[workspace.package]
+version = "5.0.0"
+edition = "2021"
+license = "GPL-3.0-only"
+
+[workspace.dependencies]
+async-trait = "0.1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "macros", "time"] }
+tracing = "0.1"
+uniffi = { version = "0.28", features = ["cli"] }

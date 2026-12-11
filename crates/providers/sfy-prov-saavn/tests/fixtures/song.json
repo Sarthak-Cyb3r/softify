@@ -1,0 +1,118 @@
+{
+  "songs": [
+    {
+      "id": "rjkrTnma",
+      "title": "Kesariya",
+      "subtitle": "Pritam, Arijit Singh, Amitabh Bhattacharya - Brahmastra",
+      "header_desc": "",
+      "type": "song",
+      "perma_url": "https://www.jiosaavn.com/song/kesariya/AgIAQyBeWlI",
+      "image": "https://c.saavncdn.com/871/Brahmastra-Original-Motion-Picture-Soundtrack-Hindi-2022-20221006155213-150x150.jpg",
+      "language": "hindi",
+      "year": "2022",
+      "play_count": "214994101",
+      "explicit_content": "0",
+      "list_count": "0",
+      "list_type": "",
+      "list": "",
+      "more_info": {
+        "music": "Pritam",
+        "album_id": "38845390",
+        "album": "Brahmastra",
+        "label": "Sony Music Entertainment India Pvt. Ltd.",
+        "label_id": "1070109",
+        "origin": "none",
+        "is_dolby_content": false,
+        "320kbps": "true",
+        "encrypted_media_url": "ID2ieOjCrwfgWvL5sXl4B1ImC5QfbsDyryhkSYK5IH2E7FCO52VR6yhNbcEbes5iCcja4+W8xhE0SwtCJToN4Bw7tS9a8Gtq",
+        "album_url": "https://www.jiosaavn.com/album/brahmastra/xq4v9ZFC9iA_",
+        "duration": "268",
+        "rights": {
+          "code": "0",
+          "cacheable": "true",
+          "delete_cached_object": "false",
+          "reason": ""
+        },
+        "cache_state": "false",
+        "has_lyrics": "false",
+        "lyrics_snippet": "",
+        "starred": "false",
+        "copyright_text": "(P) 2022 Sony Music Entertainment India Pvt. Ltd.",
+        "artistMap": {
+          "primary_artists": [
+            {
+              "id": "456323",
+              "name": "Pritam",
+              "role": "primary_artists",
+              "image": "https://c.saavncdn.com/artists/Pritam_Chakraborty-20170711073326_150x150.jpg",
+              "type": "artist",
+              "perma_url": "https://www.jiosaavn.com/artist/pritam-songs/OaFg9HPZgq8_"
+            },
+            {
+              "id": "459320",
+              "name": "Arijit Singh",
+              "role": "primary_artists",
+              "image": "https://c.saavncdn.com/artists/Arijit_Singh_004_20241118063717_150x150.jpg",
+              "type": "artist",
+              "perma_url": "https://www.jiosaavn.com/artist/arijit-singh-songs/LlRWpHzy3Hk_"
+            },
+            {
+              "id": "458681",
+              "name": "Amitabh Bhattacharya",
+              "role": "primary_artists",
+              "image": "https://c.saavncdn.com/artists/Amitabh_Bhattacharya_003_20241118063351_150x150.jpg",
+              "type": "artist",
+              "perma_url": "https://www.jiosaavn.com/artist/amitabh-bhattacharya-songs/hsNRL6ZmJmo_"
+            }
+          ],
+          "featured_artists": [],
+          "artists": [
+            {
+              "id": "456323",
+              "name": "Pritam",
+              "role": "music",
+              "image": "https://c.saavncdn.com/artists/Pritam_Chakraborty-20170711073326_150x150.jpg",
+              "type": "artist",
+              "perma_url": "https://www.jiosaavn.com/artist/pritam-songs/OaFg9HPZgq8_"
+            },
+            {
+              "id": "458681",
+              "name": "Amitabh Bhattacharya",
+              "role": "lyricist",
+              "image": "https://c.saavncdn.com/artists/Amitabh_Bhattacharya_003_20241118063351_150x150.jpg",
+              "type": "artist",
+              "perma_url": "https://www.jiosaavn.com/artist/amitabh-bhattacharya-songs/hsNRL6ZmJmo_"
+            },
+            {
+              "id": "459632",
+              "name": "Ranbir Kapoor",
+              "role": "starring",
+              "image": "https://c.saavncdn.com/artists/Ranbir_Kapoor_150x150.jpg",
+              "type": "artist",
+              "perma_url": "https://www.jiosaavn.com/artist/ranbir-kapoor-songs/nqAfNmNB5II_"
+            },
+            {
+              "id": "511658",
+              "name": "Alia Bhatt",
+              "role": "starring",
+              "image": "https://c.saavncdn.com/artists/Alia_Bhatt_150x150.jpg",
+              "type": "artist",
+              "perma_url": "https://www.jiosaavn.com/artist/alia-bhatt-songs/,henzzVDXDQ_"
+            },
+            {
+              "id": "456117",
+              "name": "Amitabh Bachchan",
+              "role": "starring",
+              "image": "https://c.saavncdn.com/artists/Amitabh_Bachchan_150x150.jpg",
+              "type": "artist",
+              "perma_url": "https://www.jiosaavn.com/artist/amitabh-bachchan-songs/X6Dce0iJ7y0_"
+            }
+          ]
+        },
+        "release_date": "2022-10-06",
+        "label_url": "/label/sony-music-entertainment-india-pvt.-ltd.-albums/LaFAA6h1q2U_",
+        "webp": "true"
+      }
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+# Rust / Cargo
+target/
+spikes/*/target/
+Cargo.lock
+
+# Gradle / Android / Compose
+app/.gradle/
+app/build/
+app/*/build/
+spikes/s2-bridge/.gradle/
+spikes/s2-bridge/build/
+spikes/s2-bridge/*/build/
+*.apk
+*.aab
+*.ap_
+*.dex
+local.properties
+
+# Generated UniFFI / NDK binaries
+app/composeApp/src/androidMain/jniLibs/
+app/composeApp/src/androidMain/kotlin/uniffi/
+app/composeApp/src/desktopMain/kotlin/uniffi/
+app/composeApp/src/desktopMain/resources/linux-x86-64/
+spikes/s2-bridge/composeApp/src/androidMain/jniLibs/
+spikes/s2-bridge/composeApp/src/androidMain/kotlin/uniffi/
+spikes/s2-bridge/composeApp/src/desktopMain/kotlin/uniffi/
+spikes/s2-bridge/composeApp/src/desktopMain/resources/linux-x86-64/
+
+# Runtime / DB / OS
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+.DS_Store
+.idea/

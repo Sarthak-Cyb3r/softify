@@ -1,0 +1,66 @@
+name: Phase 0 Spikes CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  rust-spikes-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux audio dev deps
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build and test Rust spikes
+        run: |
+          cargo test --manifest-path spikes/s2-bridge/rust/Cargo.toml
+          cargo build --release --manifest-path spikes/s1-audio/Cargo.toml
+          cargo build --release --manifest-path spikes/s3-saavn/Cargo.toml
+          cargo build --release --manifest-path spikes/s4-ytmusic/Cargo.toml
+
+  android-and-desktop-spike:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - name: Install NDK & cargo-ndk
+        run: |
+          sdkmanager --install "ndk;27.2.12479018"
+          cargo install cargo-ndk --locked
+      - name: Build Rust UniFFI libs & generate Kotlin bindings
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
+        run: |
+          cd spikes/s2-bridge/rust
+          cargo build --release
+          mkdir -p ../composeApp/src/desktopMain/resources/linux-x86-64
+          cp target/release/libsoftify_spike.so ../composeApp/src/desktopMain/resources/linux-x86-64/
+          cargo ndk -t arm64-v8a -t x86_64 -o ../composeApp/src/androidMain/jniLibs build --release
+          cargo run --bin uniffi-bindgen -- generate --library target/release/libsoftify_spike.so --language kotlin --out-dir ../composeApp/src/androidMain/kotlin
+          cp -r ../composeApp/src/androidMain/kotlin/uniffi ../composeApp/src/desktopMain/kotlin/
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+      - name: Build Android Debug APK & Desktop Jar
+        working-directory: spikes/s2-bridge
+        run: gradle :composeApp:assembleDebug :composeApp:packageUberJarForCurrentOS
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: softify-phase0-spike-apk
+          path: spikes/s2-bridge/composeApp/build/outputs/apk/debug/*.apk
+      - name: Upload Desktop UberJar
+        uses: actions/upload-artifact@v4
+        with:
+          name: softify-phase0-spike-desktop
+          path: spikes/s2-bridge/composeApp/build/compose/jars/*.jar

@@ -1,0 +1,14 @@
+[package]
+name = "s1-audio"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+default = ["cpal-out"]
+cpal-out = ["dep:cpal"]
+
+[dependencies]
+cpal = { version = "0.15", optional = true }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
+rtrb = "0.3"
+symphonia = { version = "0.5", features = ["aac", "flac", "isomp4", "mp3", "ogg", "vorbis"] }

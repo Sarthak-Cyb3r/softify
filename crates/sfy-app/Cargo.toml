@@ -1,0 +1,20 @@
+[package]
+name = "sfy-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+sfy-audio = { path = "../sfy-audio" }
+sfy-domain = { path = "../sfy-domain" }
+sfy-library = { path = "../sfy-library" }
+sfy-ports = { path = "../sfy-ports" }
+sfy-quality = { path = "../sfy-quality" }
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+async-trait.workspace = true
+sfy-testkit = { path = "../testing/sfy-testkit" }

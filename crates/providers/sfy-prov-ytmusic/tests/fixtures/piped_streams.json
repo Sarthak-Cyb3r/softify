@@ -1,0 +1,9 @@
+{
+  "audioStreams": [
+    {
+      "bitrate": 128000,
+      "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"",
+      "url": "https://pipedproxy.example/videoplayback?expire=1796800000"
+    }
+  ]
+}
