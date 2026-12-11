@@ -307,6 +307,12 @@ private fun MainContentRouter(
 private fun HomeScreen(state: UiState, client: CoreClient) {
     val scope = rememberCoroutineScope()
     val heroTrack = state.currentTrack ?: state.history.firstOrNull() ?: state.favorites.firstOrNull()
+    val upcoming = state.queue.drop((state.queueIndex ?: -1) + 1)
+    val recommended = remember(upcoming, state.favorites, state.history) {
+        (upcoming + state.favorites + state.history)
+            .distinctBy { "${it.provider}:${it.id}" }
+            .take(12)
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -401,12 +407,6 @@ private fun HomeScreen(state: UiState, client: CoreClient) {
             }
         }
 
-        val upcoming = state.queue.drop((state.queueIndex ?: -1) + 1)
-        val recommended = remember(upcoming, state.favorites, state.history) {
-            (upcoming + state.favorites + state.history)
-                .distinctBy { "${it.provider}:${it.id}" }
-                .take(12)
-        }
         if (recommended.isNotEmpty()) {
             item {
                 Text("Recommended For You", style = MaterialTheme.typography.titleLarge, color = SoftifyTokens.OnSurface)
