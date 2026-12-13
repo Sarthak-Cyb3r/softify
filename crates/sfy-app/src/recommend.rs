@@ -18,42 +18,90 @@ const VARIANT_PENALTY_TOKENS: &[&str] = &[
     "cover",
 ];
 
+#[derive(Debug, Clone, Default)]
+pub struct SessionFeedback {
+    pub skipped_tracks: HashSet<String>,
+    pub skipped_artists: HashMap<String, i32>,
+    pub completed_artists: HashMap<String, i32>,
+}
+
+impl SessionFeedback {
+    pub fn record_skip(&mut self, track: &TrackMeta) {
+        self.skipped_tracks.insert(track_dedup_key(track));
+        if let Some(a) = track.artists.first() {
+            let k = normalize_text(&a.name);
+            if !k.is_empty() {
+                *self.skipped_artists.entry(k).or_insert(0) += 1;
+            }
+        }
+    }
+
+    pub fn record_completion(&mut self, track: &TrackMeta) {
+        if let Some(a) = track.artists.first() {
+            let k = normalize_text(&a.name);
+            if !k.is_empty() {
+                *self.completed_artists.entry(k).or_insert(0) += 1;
+            }
+        }
+    }
+}
+
 pub struct RecommendationEngine;
 
 impl RecommendationEngine {
-    /// Stage 1–3: Retrieve candidates from session context + user taste in parallel,
-    /// score, and apply artist-diversity & anti-repeat re-ranking.
+    /// Stage 1–3: Retrieve candidates from provider-native Song Radio + seed-context search
+    /// in parallel, score with session feedback (skips/completions), and apply BaRT diversity.
     pub async fn generate_up_next(
         router: &std::sync::Arc<ProviderRouter>,
         seed: &TrackMeta,
         session_history: &[TrackMeta],
         favorites: &[TrackMeta],
         existing_queue: &[TrackMeta],
+        feedback: &SessionFeedback,
         desired_count: usize,
     ) -> Vec<TrackMeta> {
         let queries = Self::build_retrieval_queries(seed, session_history, favorites);
-        let mut set = tokio::task::JoinSet::new();
-        for (q_idx, query) in queries.into_iter().enumerate() {
-            let r = router.clone();
-            set.spawn(async move {
-                let (items, _) = r.search(&query, 10).await;
-                (q_idx, items)
-            });
-        }
-        let mut raw_candidates = Vec::new();
-        while let Some(res) = set.join_next().await {
-            if let Ok((q_idx, items)) = res {
-                for item in items {
-                    raw_candidates.push((q_idx, item));
+        let radio_router = router.clone();
+        let radio_seed = seed.clone();
+        let radio_fut = async move { radio_router.recommendations(&radio_seed).await };
+
+        let search_fut = async {
+            let mut set = tokio::task::JoinSet::new();
+            for (q_idx, query) in queries.into_iter().enumerate() {
+                let r = router.clone();
+                set.spawn(async move {
+                    let (items, _) = r.search(&query, 10).await;
+                    (q_idx, items)
+                });
+            }
+            let mut out = Vec::new();
+            while let Some(res) = set.join_next().await {
+                if let Ok((q_idx, items)) = res {
+                    out.push((q_idx, items));
                 }
+            }
+            out
+        };
+
+        let (radio_items, search_batches) = tokio::join!(radio_fut, search_fut);
+
+        let mut raw_candidates = Vec::new();
+        // Radio items get highest collaborative-filtering priority (is_radio = true)
+        for (rank, item) in radio_items.into_iter().enumerate() {
+            raw_candidates.push((true, rank, item));
+        }
+        for (q_idx, items) in search_batches {
+            for item in items {
+                raw_candidates.push((false, q_idx, item));
             }
         }
 
-        let ranked = Self::score_and_rerank(
+        let ranked = Self::score_and_rerank_with_feedback(
             seed,
             session_history,
             favorites,
             existing_queue,
+            feedback,
             raw_candidates,
         );
         ranked.into_iter().take(desired_count).collect()
@@ -122,14 +170,33 @@ impl RecommendationEngine {
         queries
     }
 
-    /// Stage 2 & 3: Score candidates by affinity, penalize duplicates/variants,
-    /// and re-rank with artist-diversity constraints (avoid consecutive same-artist runs).
+    /// Stage 2 & 3: Score candidates by collaborative-filtering radio rank, affinity,
+    /// session skip/completion feedback, duration proximity, and BaRT artist-diversity.
     pub fn score_and_rerank(
         seed: &TrackMeta,
         session_history: &[TrackMeta],
         favorites: &[TrackMeta],
         existing_queue: &[TrackMeta],
         candidates: Vec<(usize, TrackMeta)>,
+    ) -> Vec<TrackMeta> {
+        let tagged = candidates.into_iter().map(|(q, t)| (false, q, t)).collect();
+        Self::score_and_rerank_with_feedback(
+            seed,
+            session_history,
+            favorites,
+            existing_queue,
+            &SessionFeedback::default(),
+            tagged,
+        )
+    }
+
+    pub fn score_and_rerank_with_feedback(
+        seed: &TrackMeta,
+        session_history: &[TrackMeta],
+        favorites: &[TrackMeta],
+        existing_queue: &[TrackMeta],
+        feedback: &SessionFeedback,
+        candidates: Vec<(bool, usize, TrackMeta)>,
     ) -> Vec<TrackMeta> {
         let mut blocked_keys: HashSet<String> = HashSet::new();
         for t in existing_queue.iter().chain(std::iter::once(seed)) {
@@ -159,17 +226,22 @@ impl RecommendationEngine {
 
         let mut deduped: HashMap<String, (i32, TrackMeta)> = HashMap::new();
 
-        for (query_rank, cand) in candidates {
+        for (is_radio, rank, cand) in candidates {
             let key = track_dedup_key(&cand);
             if blocked_keys.contains(&key) {
                 continue;
             }
 
-            let mut score: i32 = match query_rank {
-                0 => 50,
-                1 => 40,
-                2 => 35,
-                _ => 25,
+            let mut score: i32 = if is_radio {
+                // Provider collaborative-filtering radio rank
+                (85 - (rank as i32 * 2)).max(40)
+            } else {
+                match rank {
+                    0 => 50,
+                    1 => 40,
+                    2 => 35,
+                    _ => 25,
+                }
             };
 
             let cand_artists: Vec<String> = cand
@@ -179,19 +251,38 @@ impl RecommendationEngine {
                 .collect();
 
             if cand_artists.iter().any(|a| seed_artists.contains(a)) {
-                score += 20;
-            }
-            if cand_artists.iter().any(|a| session_artists.contains(a)) {
                 score += 15;
             }
+            if cand_artists.iter().any(|a| session_artists.contains(a)) {
+                score += 12;
+            }
             if cand_artists.iter().any(|a| fav_artists.contains(a)) {
-                score += 18;
+                score += 15;
+            }
+            if let (Some(sd), Some(cd)) = (seed.duration_ms, cand.duration_ms) {
+                let diff_sec = sd.abs_diff(cd) / 1000;
+                if diff_sec <= 45 {
+                    score += 12;
+                } else if diff_sec > 180 {
+                    score -= 15;
+                }
+            }
+            for a in &cand_artists {
+                if let Some(&comp) = feedback.completed_artists.get(a) {
+                    score += 18 * comp.min(3);
+                }
+                if let Some(&skip) = feedback.skipped_artists.get(a) {
+                    score -= 35 * skip.min(3);
+                }
+            }
+            if feedback.skipped_tracks.contains(&key) {
+                score -= 120;
             }
             if recent_history_keys.contains(&key) {
-                score -= 35; // Anti-repeat penalty
+                score -= 45; // Anti-repeat penalty
             }
             if !seed_has_variant && has_variant_token(&cand.title) {
-                score -= 40; // Avoid unintended slowed/remix/karaoke
+                score -= 45; // Avoid unintended slowed/remix/karaoke
             }
             if cand.provider.0 == "jiosaavn" {
                 score += 5; // Reliable primary stream resolution
@@ -211,9 +302,9 @@ impl RecommendationEngine {
         let mut pool: Vec<(i32, TrackMeta)> = deduped.into_values().collect();
         pool.sort_by_key(|a| std::cmp::Reverse(a.0));
 
-        // BaRT-style diversity re-ranking: avoid playing the same primary artist back-to-back
-        // when another candidate is available within a reasonable score window.
+        // BaRT-style diversity re-ranking: avoid consecutive same-artist runs and cap per-artist density
         let mut result = Vec::with_capacity(pool.len());
+        let mut artist_counts: HashMap<String, usize> = HashMap::new();
         let mut last_artist = seed
             .artists
             .first()
@@ -229,7 +320,18 @@ impl RecommendationEngine {
                         .first()
                         .map(|x| normalize_text(&x.name))
                         .unwrap_or_default();
-                    a != last_artist || pool.len() == 1
+                    let count = artist_counts.get(&a).copied().unwrap_or(0);
+                    a != last_artist && count < 2
+                })
+                .or_else(|| {
+                    pool.iter().position(|(_, t)| {
+                        let a = t
+                            .artists
+                            .first()
+                            .map(|x| normalize_text(&x.name))
+                            .unwrap_or_default();
+                        a != last_artist || pool.len() == 1
+                    })
                 })
                 .unwrap_or(0);
             let (_, chosen) = pool.remove(pick_idx);
@@ -238,6 +340,7 @@ impl RecommendationEngine {
                 .first()
                 .map(|a| normalize_text(&a.name))
                 .unwrap_or_default();
+            *artist_counts.entry(last_artist.clone()).or_insert(0) += 1;
             result.push(chosen);
         }
 

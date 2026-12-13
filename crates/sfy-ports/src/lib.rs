@@ -53,6 +53,13 @@ pub trait MusicProvider: Send + Sync {
         &self,
         id: &ProviderTrackId,
     ) -> Result<Vec<StreamCandidate>, ProviderError>;
+    /// Return provider-native "Up Next" / Song Radio recommendations for a track.
+    async fn recommendations(
+        &self,
+        _id: &ProviderTrackId,
+    ) -> Result<Vec<TrackMeta>, ProviderError> {
+        Ok(Vec::new())
+    }
 }
 
 #[async_trait]

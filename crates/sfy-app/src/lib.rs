@@ -3,7 +3,7 @@
 pub mod recommend;
 pub mod router;
 
-use crate::recommend::RecommendationEngine;
+use crate::recommend::{RecommendationEngine, SessionFeedback};
 use crate::router::{ProviderDiagnostic, ProviderRouter};
 use serde::{Deserialize, Serialize};
 use sfy_audio::{AudioFormatReport, EngineCommand, EngineHandle, PlaybackSnapshot, PlaybackStatus};
@@ -102,6 +102,7 @@ pub struct SoftifyApp {
     store: Arc<dyn Store>,
     library: LibraryService,
     lyrics_service: Arc<LyricsService>,
+    feedback: Arc<Mutex<SessionFeedback>>,
     state: Arc<Mutex<AppStateSnapshot>>,
     logs: Arc<Mutex<DiagnosticsRing>>,
     quality_pref: Arc<Mutex<QualityPreference>>,
@@ -189,6 +190,7 @@ impl SoftifyApp {
             store,
             library,
             lyrics_service: Arc::new(LyricsService::default()),
+            feedback: Arc::new(Mutex::new(SessionFeedback::default())),
             state: Arc::new(Mutex::new(initial)),
             logs,
             quality_pref: Arc::new(Mutex::new(QualityPreference::Prefer320)),
@@ -343,6 +345,11 @@ impl SoftifyApp {
         let mut st = self.state.lock().unwrap();
         let finished_naturally =
             st.playback_status == PlaybackStatus::Playing && eng.status == PlaybackStatus::Stopped;
+        if finished_naturally {
+            if let Some(cur) = &st.current_track {
+                self.feedback.lock().unwrap().record_completion(cur);
+            }
+        }
         st.playback_status = eng.status;
         st.position_ms = eng.position_ms;
         if eng.duration_ms.is_some() {
@@ -479,12 +486,14 @@ impl SoftifyApp {
             let st = self.state.lock().unwrap();
             (st.history.clone(), st.favorites.clone(), st.queue.clone())
         };
+        let feedback = self.feedback.lock().unwrap().clone();
         let recs = RecommendationEngine::generate_up_next(
             &self.router,
             seed,
             &history,
             &favorites,
             &queue,
+            &feedback,
             8,
         )
         .await;
@@ -509,6 +518,11 @@ impl SoftifyApp {
     pub async fn next(self: &Arc<Self>) -> Result<(), String> {
         let (at_end_seed, next_track) = {
             let mut st = self.state.lock().unwrap();
+            if st.playback_status == PlaybackStatus::Playing && st.position_ms < 30_000 {
+                if let Some(cur) = &st.current_track {
+                    self.feedback.lock().unwrap().record_skip(cur);
+                }
+            }
             if st.queue.is_empty() {
                 return Ok(());
             }

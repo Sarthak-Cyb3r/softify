@@ -300,4 +300,40 @@ impl ProviderRouter {
 
         best_across.ok_or(ProviderError::NotFound)
     }
+
+    pub async fn recommendations(&self, seed: &TrackMeta) -> Vec<TrackMeta> {
+        let providers = self.ordered_providers();
+        if let Some(p) = providers.iter().find(|p| p.id() == seed.provider) {
+            if let Ok(items) = p.recommendations(&seed.provider_track_id).await {
+                if !items.is_empty() {
+                    return items;
+                }
+            }
+        }
+        // Fallback: find confident match on another provider that supports radio and fetch its radio
+        let q = SearchQuery {
+            text: format!(
+                "{} {}",
+                seed.title,
+                seed.artists.first().map(|a| a.name.as_str()).unwrap_or("")
+            ),
+            limit: 5,
+            cursor: Cursor(None),
+        };
+        for p in providers {
+            if p.id() == seed.provider {
+                continue;
+            }
+            if let Ok(page) = p.search(&q).await {
+                if let Some(m) = page.items.into_iter().find(|c| is_confident_match(seed, c)) {
+                    if let Ok(items) = p.recommendations(&m.provider_track_id).await {
+                        if !items.is_empty() {
+                            return items;
+                        }
+                    }
+                }
+            }
+        }
+        Vec::new()
+    }
 }

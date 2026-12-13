@@ -215,6 +215,86 @@ fn extract_expire_param(url: &str) -> Option<u64> {
         .and_then(|v| v.parse::<u64>().ok())
 }
 
+fn collect_panel_renderers<'a>(v: &'a Value, out: &mut Vec<&'a Value>) {
+    match v {
+        Value::Object(map) => {
+            if let Some(r) = map.get("playlistPanelVideoRenderer") {
+                out.push(r);
+            }
+            for val in map.values() {
+                collect_panel_renderers(val, out);
+            }
+        }
+        Value::Array(arr) => {
+            for val in arr {
+                collect_panel_renderers(val, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+pub fn parse_next_radio(v: &Value, seed_video_id: &str) -> Vec<TrackMeta> {
+    let mut renderers = Vec::new();
+    collect_panel_renderers(v, &mut renderers);
+    let mut out = Vec::new();
+    for r in renderers {
+        let Some(video_id) = r.get("videoId").and_then(|s| s.as_str()) else {
+            continue;
+        };
+        if video_id == seed_video_id {
+            continue;
+        }
+        let title = r
+            .pointer("/title/runs/0/text")
+            .and_then(|s| s.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        if title.is_empty() {
+            continue;
+        }
+        let artist_name = r
+            .pointer("/longBylineText/runs/0/text")
+            .or_else(|| r.pointer("/shortBylineText/runs/0/text"))
+            .and_then(|s| s.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let duration_ms = r
+            .pointer("/lengthText/runs/0/text")
+            .and_then(|s| s.as_str())
+            .and_then(parse_duration_text);
+        let artwork_url = r
+            .pointer("/thumbnail/thumbnails")
+            .and_then(|a| a.as_array())
+            .and_then(|arr| arr.last())
+            .and_then(|t| t.get("url"))
+            .and_then(|u| u.as_str())
+            .map(str::to_string);
+        out.push(TrackMeta {
+            provider: ProviderId("ytmusic".into()),
+            provider_track_id: ProviderTrackId(video_id.to_string()),
+            title,
+            artists: if artist_name.is_empty() {
+                vec![]
+            } else {
+                vec![ArtistRef {
+                    id: None,
+                    name: artist_name,
+                }]
+            },
+            album: None,
+            album_id: None,
+            duration_ms,
+            artwork_url,
+            explicit: false,
+            isrc: None,
+        });
+    }
+    out
+}
+
 pub fn parse_player_response(v: &Value) -> Result<Vec<StreamCandidate>, ProviderError> {
     let status = v
         .pointer("/playabilityStatus/status")
@@ -471,6 +551,23 @@ impl MusicProvider for YtMusicProvider {
             }
         }
         Err(ProviderError::Blocked)
+    }
+
+    async fn recommendations(&self, id: &ProviderTrackId) -> Result<Vec<TrackMeta>, ProviderError> {
+        let body = json!({
+            "context": {
+                "client": {
+                    "clientName": "WEB_REMIX",
+                    "clientVersion": "1.20240724.01.00",
+                    "hl": "en",
+                    "gl": "IN"
+                }
+            },
+            "videoId": id.0,
+            "playlistId": format!("RDAMVM{}", id.0)
+        });
+        let v = self.post_innertube("next", &body).await?;
+        Ok(parse_next_radio(&v, &id.0))
     }
 }
 

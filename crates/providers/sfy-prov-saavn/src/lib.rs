@@ -281,7 +281,7 @@ impl MusicProvider for SaavnProvider {
         ProviderCapabilities {
             max_known_bitrate_kbps: Some(320),
             supports_lossless: false,
-            supports_radio: false,
+            supports_radio: true,
             stable: false,
         }
     }
@@ -404,6 +404,27 @@ impl MusicProvider for SaavnProvider {
             .await?;
         let song = res.songs.first().ok_or(ProviderError::NotFound)?;
         build_stream_candidates(song)
+    }
+
+    async fn recommendations(&self, id: &ProviderTrackId) -> Result<Vec<TrackMeta>, ProviderError> {
+        let raw: serde_json::Value = self
+            .get_json(&[
+                ("__call", "reco.getreco"),
+                ("_format", "json"),
+                ("_marker", "0"),
+                ("api_version", "4"),
+                ("ctx", "web6dot0"),
+                ("pid", &id.0),
+            ])
+            .await?;
+        let items: Vec<SongItem> = if raw.is_array() {
+            serde_json::from_value(raw).unwrap_or_default()
+        } else if let Some(arr) = raw.get("songs").or_else(|| raw.get("results")) {
+            serde_json::from_value(arr.clone()).unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        Ok(items.iter().filter_map(map_song).collect())
     }
 }
 
