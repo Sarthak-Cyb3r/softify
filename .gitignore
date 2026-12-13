@@ -32,3 +32,9 @@ spikes/s2-bridge/composeApp/src/desktopMain/resources/linux-x86-64/
 *.sqlite-shm
 .DS_Store
 .idea/
+
+# Tauri / Frontend
+tauri-app/node_modules/
+tauri-app/dist/
+tauri-app/src-tauri/target/
+tauri-app/src-tauri/gen/

@@ -92,3 +92,37 @@ jobs:
             app/composeApp/build/outputs/apk/debug/*.apk \
             app/composeApp/build/compose/jars/*.jar \
             --clobber
+
+  build-tauri-linux:
+    needs: rust-checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Tauri Linux deps
+        run: |
+          sudo apt-get update && sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libasound2-dev librsvg2-dev \
+            libayatana-appindicator3-dev libssl-dev pkg-config
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build Tauri frontend and Rust binary
+        working-directory: tauri-app
+        run: |
+          npm install
+          npm run build
+          cargo build --manifest-path src-tauri/Cargo.toml --release
+      - name: Upload Tauri Linux binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: softify-tauri-linux-x64
+          path: tauri-app/src-tauri/target/release/softify-tauri
+      - name: Attach Tauri binary to GitHub Release (on tag)
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "$GITHUB_REF_NAME" \
+            tauri-app/src-tauri/target/release/softify-tauri \
+            --clobber

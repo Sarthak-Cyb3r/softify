@@ -1,0 +1,210 @@
+use sfy_app::{AppStateSnapshot, SoftifyApp};
+use sfy_audio::EngineHandle;
+use sfy_domain::{PlaylistId, QualityPreference, TrackMeta};
+use sfy_ports::MusicProvider;
+use sfy_prov_saavn::SaavnProvider;
+use sfy_prov_ytmusic::{YtMusicConfig, YtMusicProvider};
+use sfy_store::SqliteStore;
+use std::path::PathBuf;
+use std::sync::Arc;
+use tauri::{AppHandle, Emitter, Manager, State};
+
+struct AppState {
+    app: Arc<SoftifyApp>,
+}
+
+fn default_data_dir(app_handle: &AppHandle) -> PathBuf {
+    #[cfg(target_os = "linux")]
+    {
+        let _ = app_handle;
+        return sfy_plat_linux::LinuxPaths::resolve().data_dir;
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        app_handle
+            .path()
+            .app_data_dir()
+            .unwrap_or_else(|_| std::env::temp_dir().join("softify"))
+    }
+}
+
+#[tauri::command]
+fn get_state(state: State<'_, AppState>) -> AppStateSnapshot {
+    state.app.snapshot()
+}
+
+#[tauri::command]
+async fn search(state: State<'_, AppState>, query: String, limit: u32) -> Result<Vec<TrackMeta>, String> {
+    Ok(state.app.search(&query, limit).await)
+}
+
+#[tauri::command]
+async fn play_track(state: State<'_, AppState>, track: TrackMeta) -> Result<(), String> {
+    state.app.play_track(track).await
+}
+
+#[tauri::command]
+async fn enqueue(state: State<'_, AppState>, track: TrackMeta) -> Result<(), String> {
+    state.app.enqueue(track).await;
+    Ok(())
+}
+
+#[tauri::command]
+async fn play_next(state: State<'_, AppState>, track: TrackMeta) -> Result<(), String> {
+    state.app.play_next(track).await;
+    Ok(())
+}
+
+#[tauri::command]
+async fn clear_queue(state: State<'_, AppState>) -> Result<(), String> {
+    state.app.clear_queue().await;
+    Ok(())
+}
+
+#[tauri::command]
+async fn pause(state: State<'_, AppState>) -> Result<(), String> {
+    state.app.pause().await;
+    Ok(())
+}
+
+#[tauri::command]
+async fn resume(state: State<'_, AppState>) -> Result<(), String> {
+    state.app.resume().await;
+    Ok(())
+}
+
+#[tauri::command]
+async fn seek(state: State<'_, AppState>, position_ms: u64) -> Result<(), String> {
+    state.app.seek(position_ms).await;
+    Ok(())
+}
+
+#[tauri::command]
+async fn next(state: State<'_, AppState>) -> Result<(), String> {
+    state.app.next().await
+}
+
+#[tauri::command]
+async fn prev(state: State<'_, AppState>) -> Result<(), String> {
+    state.app.prev().await
+}
+
+#[tauri::command]
+fn set_quality_mode(state: State<'_, AppState>, mode: String) {
+    let pref = match mode.as_str() {
+        "max" => QualityPreference::MaxQuality,
+        "saver" => QualityPreference::DataSaver,
+        _ => QualityPreference::Prefer320,
+    };
+    state.app.set_quality_preference(pref);
+}
+
+#[tauri::command]
+fn toggle_favorite(state: State<'_, AppState>, track: TrackMeta) -> bool {
+    state.app.toggle_favorite(track)
+}
+
+#[tauri::command]
+fn create_playlist(state: State<'_, AppState>, name: String) -> Result<String, String> {
+    state.app.create_playlist(&name)
+}
+
+#[tauri::command]
+fn add_to_playlist(state: State<'_, AppState>, playlist_id: String, track: TrackMeta) -> Result<(), String> {
+    state.app.add_to_playlist(&PlaylistId(playlist_id), &track)
+}
+
+#[tauri::command]
+fn playlist_tracks(state: State<'_, AppState>, playlist_id: String) -> Vec<TrackMeta> {
+    state.app.playlist_tracks(&PlaylistId(playlist_id))
+}
+
+#[tauri::command]
+fn toggle_shuffle(state: State<'_, AppState>) {
+    state.app.toggle_shuffle();
+}
+
+#[tauri::command]
+fn cycle_repeat(state: State<'_, AppState>) {
+    state.app.cycle_repeat();
+}
+
+#[tauri::command]
+fn set_reduce_effects(state: State<'_, AppState>, enabled: bool) {
+    state.app.set_reduce_effects(enabled);
+}
+
+#[tauri::command]
+fn adjust_lyrics_offset(state: State<'_, AppState>, delta_ms: i64) {
+    state.app.adjust_lyrics_offset(delta_ms);
+}
+
+#[tauri::command]
+fn save_user_lyrics(
+    state: State<'_, AppState>,
+    synced_lrc: Option<String>,
+    plain_text: Option<String>,
+) -> Result<(), String> {
+    state.app.save_user_lyrics(synced_lrc, plain_text)
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .setup(|app| {
+            let data_dir = default_data_dir(app.handle());
+            let db_path = data_dir.join("softify_user.sqlite");
+            let backup_dir = data_dir.join("backups");
+            let store = SqliteStore::open(&db_path, &backup_dir)
+                .map_err(|e| std::io::Error::other(e.to_string()))?;
+            let restored = store.restored_from_backup;
+            let store_arc = Arc::new(store);
+
+            let providers: Vec<Arc<dyn MusicProvider>> = vec![
+                Arc::new(SaavnProvider::new()),
+                Arc::new(YtMusicProvider::new(YtMusicConfig::default())),
+            ];
+            let priority = vec!["jiosaavn".into(), "ytmusic".into()];
+
+            let core = tauri::async_runtime::block_on(async {
+                let engine = EngineHandle::spawn_default();
+                SoftifyApp::new(providers, priority, engine, store_arc, restored)
+            });
+
+            let mut rx = core.subscribe();
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                while let Ok(snap) = rx.recv().await {
+                    let _ = handle.emit("softify://state", &snap);
+                }
+            });
+
+            app.manage(AppState { app: core });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_state,
+            search,
+            play_track,
+            enqueue,
+            play_next,
+            clear_queue,
+            pause,
+            resume,
+            seek,
+            next,
+            prev,
+            set_quality_mode,
+            toggle_favorite,
+            create_playlist,
+            add_to_playlist,
+            playlist_tracks,
+            toggle_shuffle,
+            cycle_repeat,
+            set_reduce_effects,
+            adjust_lyrics_offset,
+            save_user_lyrics,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Softify Tauri application");
+}

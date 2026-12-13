@@ -531,8 +531,10 @@ fn run_decode_loop(
     };
 
     let (mut prod, cons) = RingBuffer::<f32>::new(out_rate as usize * out_channels as usize * 2);
+    let ring_cap_samples = (out_rate as u64) * (out_channels as u64) * 2;
     let delivered_samples = Arc::new(AtomicU64::new(0));
     let mut base_seek_ms = 0u64;
+    let mut skip_old_samples = 0u64;
 
     if let Err(e) = sink.start(cons, delivered_samples.clone(), paused.clone()) {
         snap_tx.send_modify(|s| {
@@ -585,6 +587,8 @@ fn run_decode_loop(
                 .is_ok()
             {
                 decoder.reset();
+                let old_queued = ring_cap_samples.saturating_sub(prod.slots() as u64);
+                skip_old_samples = old_queued;
                 delivered_samples.store(0, Ordering::SeqCst);
                 base_seek_ms = target_ms;
                 for ch in &mut pending_planar {
@@ -676,7 +680,8 @@ fn run_decode_loop(
 
         // Update sample-accurate playback position from delivered output samples.
         let delivered = delivered_samples.load(Ordering::Relaxed);
-        let frames_delivered = delivered / out_channels.max(1) as u64;
+        let frames_delivered =
+            delivered.saturating_sub(skip_old_samples) / out_channels.max(1) as u64;
         let pos_ms = base_seek_ms + (frames_delivered * 1000) / out_rate.max(1) as u64;
         snap_tx.send_modify(|s| {
             s.position_ms = pos_ms;
@@ -691,7 +696,8 @@ fn run_decode_loop(
         && prod.slots() < out_rate as usize * out_channels as usize * 2
     {
         let delivered = delivered_samples.load(Ordering::Relaxed);
-        let frames_delivered = delivered / out_channels.max(1) as u64;
+        let frames_delivered =
+            delivered.saturating_sub(skip_old_samples) / out_channels.max(1) as u64;
         let pos_ms = base_seek_ms + (frames_delivered * 1000) / out_rate.max(1) as u64;
         snap_tx.send_modify(|s| s.position_ms = pos_ms);
         if cons_empty_check(&prod, out_rate as usize * out_channels as usize * 2) {

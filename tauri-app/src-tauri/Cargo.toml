@@ -1,0 +1,30 @@
+[package]
+name = "softify-tauri"
+version = "5.0.0"
+edition = "2021"
+license = "GPL-3.0-only"
+
+[lib]
+name = "softify_tauri_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "macros", "time"] }
+tracing = "0.1"
+
+sfy-app = { path = "../../crates/sfy-app" }
+sfy-audio = { path = "../../crates/sfy-audio", features = ["cpal-out"] }
+sfy-domain = { path = "../../crates/sfy-domain" }
+sfy-ports = { path = "../../crates/sfy-ports" }
+sfy-store = { path = "../../crates/sfy-store" }
+sfy-prov-saavn = { path = "../../crates/providers/sfy-prov-saavn" }
+sfy-prov-ytmusic = { path = "../../crates/providers/sfy-prov-ytmusic" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+sfy-plat-linux = { path = "../../crates/platform/sfy-plat-linux" }
