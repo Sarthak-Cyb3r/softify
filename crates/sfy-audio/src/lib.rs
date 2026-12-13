@@ -463,16 +463,38 @@ fn run_decode_loop(
     };
 
     let mut hint = Hint::new();
-    if candidate.url.contains(".mp4") || candidate.url.contains(".m4a") {
-        hint.with_extension("mp4");
-    } else if candidate.url.contains(".mp3") {
-        hint.with_extension("mp3");
-    } else if candidate.url.contains(".flac") {
-        hint.with_extension("flac");
-    } else if candidate.url.contains(".wav") {
-        hint.with_extension("wav");
-    } else if candidate.url.contains(".ogg") {
-        hint.with_extension("ogg");
+    match candidate.container {
+        sfy_domain::Container::Mp4 => {
+            hint.with_extension("mp4");
+        }
+        sfy_domain::Container::Mp3 => {
+            hint.with_extension("mp3");
+        }
+        sfy_domain::Container::Flac => {
+            hint.with_extension("flac");
+        }
+        sfy_domain::Container::Wav => {
+            hint.with_extension("wav");
+        }
+        sfy_domain::Container::Ogg => {
+            hint.with_extension("ogg");
+        }
+        sfy_domain::Container::Webm => {
+            hint.with_extension("webm");
+        }
+        sfy_domain::Container::Unknown => {
+            if candidate.url.contains(".mp4") || candidate.url.contains(".m4a") {
+                hint.with_extension("mp4");
+            } else if candidate.url.contains(".mp3") {
+                hint.with_extension("mp3");
+            } else if candidate.url.contains(".flac") {
+                hint.with_extension("flac");
+            } else if candidate.url.contains(".wav") {
+                hint.with_extension("wav");
+            } else if candidate.url.contains(".ogg") {
+                hint.with_extension("ogg");
+            }
+        }
     }
 
     let mss = MediaSourceStream::new(Box::new(source), Default::default());
@@ -901,5 +923,75 @@ mod tests {
         assert!(saw_resampled);
         assert!(!captured.lock().unwrap().is_empty());
         handle.send(EngineCommand::Shutdown).await;
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn live_decodes_ytmusic_m4a_range_stream() {
+        let out = std::process::Command::new("yt-dlp")
+            .args([
+                "-f",
+                "140",
+                "-g",
+                "--no-playlist",
+                "--no-warnings",
+                "https://music.youtube.com/watch?v=5U5Ru0nTiUM",
+            ])
+            .output()
+            .expect("yt-dlp");
+        assert!(out.status.success());
+        let url = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        assert!(!url.is_empty());
+
+        let captured = Arc::new(std::sync::Mutex::new(Vec::<f32>::new()));
+        let captured_clone = captured.clone();
+        let fetcher = Arc::new(ReqwestRangeFetcher::new());
+        let sink_factory: SinkFactory = Arc::new(move || {
+            let mut s = FakeSink::new(48_000, 2);
+            s.captured = captured_clone.clone();
+            Ok(Box::new(s))
+        });
+
+        let handle = EngineHandle::spawn(fetcher, sink_factory);
+        let cand = StreamCandidate {
+            url,
+            expires_at_unix: None,
+            codec: Codec::Aac,
+            container: sfy_domain::Container::Mp4,
+            bitrate_kbps: Some(130),
+            bitrate_source: BitrateSource::Declared,
+            sample_rate_hz: Some(44_100),
+            bit_depth: None,
+            headers: vec![],
+            needs_refresh: true,
+        };
+        handle
+            .send(EngineCommand::LoadAndPlay {
+                candidate: cand,
+                duration_ms: Some(280_000),
+                refresher: None,
+            })
+            .await;
+
+        let mut saw_playing = false;
+        let mut last_err = None;
+        for _ in 0..80 {
+            let snap = handle.snapshots.borrow().clone();
+            if snap.status == PlaybackStatus::Error {
+                last_err = snap.last_error.clone();
+                break;
+            }
+            if snap.status == PlaybackStatus::Playing && captured.lock().unwrap().len() > 4096 {
+                saw_playing = true;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        handle.send(EngineCommand::Shutdown).await;
+        assert!(
+            saw_playing,
+            "expected live m4a playback, err={last_err:?}, samples={}",
+            captured.lock().unwrap().len()
+        );
     }
 }

@@ -2,7 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 use sfy_domain::{
-    Cursor, ProviderError, QualityPreference, SearchQuery, StreamCandidate, TrackMeta,
+    Codec, Container, Cursor, ProviderError, QualityPreference, SearchQuery, StreamCandidate,
+    TrackMeta,
 };
 use sfy_ports::MusicProvider;
 use std::collections::{HashMap, HashSet};
@@ -375,7 +376,19 @@ impl ProviderRouter {
                 }
             };
 
-            let Some(selected) = sfy_quality::select_best(&candidates, quality_pref) else {
+            let compatible: Vec<StreamCandidate> = candidates
+                .iter()
+                .filter(|c| {
+                    !matches!(c.container, Container::Webm) && !matches!(c.codec, Codec::Opus)
+                })
+                .cloned()
+                .collect();
+            let pool = if compatible.is_empty() {
+                &candidates
+            } else {
+                &compatible
+            };
+            let Some(selected) = sfy_quality::select_best(pool, quality_pref) else {
                 fallback_notes.push(format!("{pid} returned zero stream candidates"));
                 continue;
             };

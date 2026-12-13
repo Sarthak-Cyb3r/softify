@@ -69,7 +69,28 @@ impl RangeFetcher for ReqwestRangeFetcher {
         for (k, v) in headers {
             req = req.header(k, v);
         }
-        let resp = req
+        if let Ok(resp) = req.send() {
+            if resp.status().is_success() {
+                let len = resp
+                    .headers()
+                    .get(reqwest::header::CONTENT_LENGTH)
+                    .and_then(|v| v.to_str().ok())
+                    .and_then(|s| s.parse::<u64>().ok());
+                if len.is_some() {
+                    return Ok(len);
+                }
+            }
+        }
+
+        // Many CDNs (e.g. googlevideo.com) reject HEAD with 403/405; probe via 1-byte Range GET.
+        let mut get_req = self
+            .client()
+            .get(url)
+            .header(reqwest::header::RANGE, "bytes=0-0");
+        for (k, v) in headers {
+            get_req = get_req.header(k, v);
+        }
+        let resp = get_req
             .send()
             .map_err(|e| FetchError::Transient(e.to_string()))?;
         let code = resp.status().as_u16();
@@ -77,7 +98,16 @@ impl RangeFetcher for ReqwestRangeFetcher {
             return Err(FetchError::ExpiredOrForbidden(code));
         }
         if !resp.status().is_success() {
-            return Err(FetchError::Transient(format!("HEAD HTTP {code}")));
+            return Err(FetchError::Transient(format!("Range probe HTTP {code}")));
+        }
+        if let Some(total) = resp
+            .headers()
+            .get(reqwest::header::CONTENT_RANGE)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|cr| cr.rsplit('/').next())
+            .and_then(|s| s.trim().parse::<u64>().ok())
+        {
+            return Ok(Some(total));
         }
         let len = resp
             .headers()
