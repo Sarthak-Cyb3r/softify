@@ -111,8 +111,7 @@ jobs:
         working-directory: tauri-app
         run: |
           npm install
-          npm run build
-          cargo build --manifest-path src-tauri/Cargo.toml --release
+          npx tauri build --no-bundle
       - name: Upload Tauri Linux binary
         uses: actions/upload-artifact@v4
         with:
