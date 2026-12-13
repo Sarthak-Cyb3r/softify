@@ -1560,9 +1560,19 @@ private fun NowPlayingOverlay(
                                     }
                                 } else {
                                     val panelState = rememberLazyListState()
-                                    val activeIdx = remember(lyr, state.positionMs) {
+                                    var smoothPosMs by remember(state.positionMs) { mutableStateOf(state.positionMs) }
+                                    LaunchedEffect(state.status, state.positionMs) {
+                                        smoothPosMs = state.positionMs
+                                        if (state.status == "Playing") {
+                                            while (true) {
+                                                kotlinx.coroutines.delay(50)
+                                                smoothPosMs += 50L
+                                            }
+                                        }
+                                    }
+                                    val activeIdx = remember(lyr, smoothPosMs) {
                                         if (!lyr.isSynced) -1 else {
-                                            val eff = (state.positionMs + lyr.offsetMs).coerceAtLeast(0L)
+                                            val eff = (smoothPosMs + lyr.offsetMs).coerceAtLeast(0L)
                                             lyr.lines.indexOfLast { it.startMs <= eff }
                                         }
                                     }
@@ -2235,12 +2245,22 @@ private fun LyricsOverlay(
     val lyrics = state.lyrics
     val listState = rememberLazyListState()
     var showEditor by remember { mutableStateOf(false) }
+    var smoothPosMs by remember(state.positionMs) { mutableStateOf(state.positionMs) }
+    LaunchedEffect(state.status, state.positionMs) {
+        smoothPosMs = state.positionMs
+        if (state.status == "Playing") {
+            while (true) {
+                kotlinx.coroutines.delay(50)
+                smoothPosMs += 50L
+            }
+        }
+    }
 
-    val activeIndex = remember(lyrics, state.positionMs) {
+    val activeIndex = remember(lyrics, smoothPosMs) {
         if (lyrics == null || !lyrics.isSynced || lyrics.lines.isEmpty()) {
             -1
         } else {
-            val effective = (state.positionMs + lyrics.offsetMs).coerceAtLeast(0L)
+            val effective = (smoothPosMs + lyrics.offsetMs).coerceAtLeast(0L)
             var idx = -1
             for (i in lyrics.lines.indices) {
                 if (lyrics.lines[i].startMs <= effective) {
@@ -2466,27 +2486,13 @@ private fun LyricsOverlay(
                                                     )
                                             )
                                         }
-                                        Row(
-                                            verticalAlignment = Alignment.Top,
-                                            horizontalArrangement = Arrangement.spacedBy(16.dp)
-                                        ) {
-                                            if (lyrics.isSynced) {
-                                                Text(
-                                                    text = formatMs(line.startMs),
-                                                    fontFamily = FontFamily.Monospace,
-                                                    fontSize = 11.sp,
-                                                    color = if (isActive) SoftifyTokens.Primary else SoftifyTokens.OnSurfaceMuted,
-                                                    modifier = Modifier.padding(top = 8.dp)
-                                                )
-                                            }
-                                            Text(
-                                                text = line.text.ifBlank { "..." },
-                                                fontSize = if (isActive) 26.sp else 21.sp,
-                                                lineHeight = if (isActive) 34.sp else 29.sp,
-                                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
-                                                color = textColor,
-                                            )
-                                        }
+                                        Text(
+                                            text = line.text.ifBlank { "..." },
+                                            fontSize = if (isActive) 28.sp else 22.sp,
+                                            lineHeight = if (isActive) 36.sp else 30.sp,
+                                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
+                                            color = textColor,
+                                        )
                                     }
                                 }
                             }
