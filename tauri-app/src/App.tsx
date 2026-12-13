@@ -70,6 +70,7 @@ export default function App() {
   const [showQueue, setShowQueue] = useState(false);
   const [showLyrics, setShowLyrics] = useState(false);
   const [defaultSkin, setDefaultSkin] = useState<PlayerSkin>("Flagship");
+  const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -78,6 +79,22 @@ export default function App() {
       unlisten = fn;
     });
     return () => unlisten?.();
+  }, []);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onToast = (e: Event) => {
+      const msg = (e as CustomEvent<string>).detail;
+      if (!msg) return;
+      setToast(msg);
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => setToast(null), 2400);
+    };
+    window.addEventListener("softify:toast", onToast);
+    return () => {
+      window.removeEventListener("softify:toast", onToast);
+      if (timer) clearTimeout(timer);
+    };
   }, []);
 
   const navItems: { id: NavRoute; label: string; icon: React.ReactNode; dividerBefore?: boolean }[] = [
@@ -264,6 +281,11 @@ export default function App() {
       )}
       {showQueue && (
         <QueueOverlay state={state} onDismiss={() => setShowQueue(false)} />
+      )}
+      {toast && (
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[#1F2536] border border-[#2E364D] text-xs font-medium text-[#F4F6FA] shadow-lg pointer-events-none">
+          {toast}
+        </div>
       )}
     </div>
   );
@@ -808,13 +830,22 @@ function PlaylistDetailView({
 
 function AudioLabView({ state }: { state: AppStateSnapshot }) {
   const [preset, setPreset] = useState("Flat");
+  const [gainsDb, setGainsDb] = useState<number[]>(() => Array(14).fill(0));
+  const [preampDb, setPreampDb] = useState(0);
   const [quality, setQuality] = useState("320");
   const bands = ["32", "64", "125", "250", "500", "1k", "2k", "3k", "4k", "6k", "8k", "10k", "12k", "16k"];
-  const curves: Record<string, number[]> = {
-    Flat: Array(14).fill(50),
-    "AutoEQ · Harman": [68, 65, 56, 48, 46, 52, 58, 62, 64, 60, 55, 58, 54, 50],
-    "Bass Boost": [84, 80, 72, 60, 52, 50, 50, 50, 52, 52, 50, 50, 50, 50],
-    Vocal: [42, 44, 48, 54, 62, 72, 76, 74, 68, 58, 52, 50, 48, 46],
+  const presetGains: Record<string, number[]> = {
+    Flat: Array(14).fill(0),
+    "AutoEQ · Harman": [4.5, 3.5, 1.5, -0.5, -1.0, 0.5, 2.0, 3.0, 3.5, 2.5, 1.5, 2.0, 1.0, 0.0],
+    "Bass Boost": [8.0, 7.0, 5.0, 2.5, 0.5, 0.0, 0.0, 0.0, 0.5, 0.5, 0.0, 0.0, 0.0, 0.0],
+    Vocal: [-2.0, -1.5, -0.5, 1.0, 3.0, 5.5, 6.5, 6.0, 4.5, 2.0, 0.5, 0.0, -0.5, -1.0],
+  };
+
+  const applyEq = (nextGains: number[], nextPreamp: number, nextPreset: string) => {
+    setGainsDb(nextGains);
+    setPreampDb(nextPreamp);
+    setPreset(nextPreset);
+    api.setEqBands(nextGains, nextPreamp).catch(() => {});
   };
 
   return (
@@ -827,11 +858,14 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
       </div>
 
       <div className="flex flex-wrap gap-2">
-        {Object.keys(curves).map((p) => (
+        {[...Object.keys(presetGains), ...(preset === "Custom" ? ["Custom"] : [])].map((p) => (
           <button
             key={p}
             type="button"
-            onClick={() => setPreset(p)}
+            onClick={() => {
+              const target = presetGains[p];
+              if (target) applyEq([...target], preampDb, p);
+            }}
             className={`px-3.5 py-1.5 rounded-full text-xs font-medium ${
               preset === p
                 ? "bg-[#F4F6FA] text-[#0B0D12]"
@@ -844,24 +878,53 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
       </div>
 
       <div className="rounded-2xl bg-[#131722] border border-[#1D2230] p-5 flex flex-col gap-5">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-base font-semibold text-[#F4F6FA]">14-Band Parametric Equalizer</h2>
-          <span className="font-mono-tech text-[11px] text-[#9BA3B4]">
-            ±12.0 dB Range · Zero-Phase
-          </span>
+          <div className="flex items-center gap-3">
+            <label className="flex items-center gap-2 font-mono-tech text-[11px] text-[#9BA3B4]">
+              <span>Preamp {preampDb > 0 ? `+${preampDb.toFixed(1)}` : preampDb.toFixed(1)} dB</span>
+              <input
+                type="range"
+                min={-12}
+                max={12}
+                step={0.5}
+                value={preampDb}
+                onChange={(e) => applyEq(gainsDb, Number(e.target.value), preset)}
+                className="w-24 accent-[#F4F6FA] cursor-pointer"
+              />
+            </label>
+            <span className="font-mono-tech text-[11px] text-[#6E7687]">
+              ±12.0 dB · Real-Time Biquad
+            </span>
+          </div>
         </div>
-        <div className="grid grid-cols-[repeat(14,minmax(0,1fr))] gap-2 h-28 items-end">
-          {bands.map((freq, idx) => (
-            <div key={freq} className="flex flex-col items-center gap-2 h-full justify-end">
-              <div className="w-2.5 h-20 rounded-full bg-[#1B202E] border border-[#262C3D] flex items-end overflow-hidden">
-                <div
-                  className="w-full rounded-full bg-[#F4F6FA] transition-all duration-300"
-                  style={{ height: `${curves[preset][idx]}%` }}
+        <div className="grid grid-cols-[repeat(14,minmax(0,1fr))] gap-1.5 items-end pt-1">
+          {bands.map((freq, idx) => {
+            const val = gainsDb[idx] ?? 0;
+            return (
+              <div key={freq} className="flex flex-col items-center gap-2">
+                <span className="font-mono-tech text-[9px] text-[#9BA3B4] tabular-nums">
+                  {val > 0 ? `+${val.toFixed(1)}` : val.toFixed(1)}
+                </span>
+                <input
+                  type="range"
+                  min={-12}
+                  max={12}
+                  step={0.5}
+                  value={val}
+                  aria-label={`${freq} Hz band`}
+                  onChange={(e) => {
+                    const next = [...gainsDb];
+                    next[idx] = Number(e.target.value);
+                    applyEq(next, preampDb, "Custom");
+                  }}
+                  style={{ writingMode: "vertical-lr", direction: "rtl" }}
+                  className="h-28 w-3 accent-[#F4F6FA] cursor-pointer"
                 />
+                <span className="font-mono-tech text-[9px] text-[#6E7687]">{freq}</span>
               </div>
-              <span className="font-mono-tech text-[9px] text-[#6E7687]">{freq}</span>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 

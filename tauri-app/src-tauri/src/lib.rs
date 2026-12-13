@@ -100,6 +100,11 @@ fn set_quality_mode(state: State<'_, AppState>, mode: String) {
 }
 
 #[tauri::command]
+fn set_eq_bands(state: State<'_, AppState>, gains_db: Vec<f32>, preamp_db: f32) {
+    state.app.set_eq_bands(gains_db, preamp_db);
+}
+
+#[tauri::command]
 fn toggle_favorite(state: State<'_, AppState>, track: TrackMeta) -> bool {
     state.app.toggle_favorite(track)
 }
@@ -195,6 +200,7 @@ pub fn run() {
             next,
             prev,
             set_quality_mode,
+            set_eq_bands,
             toggle_favorite,
             create_playlist,
             add_to_playlist,

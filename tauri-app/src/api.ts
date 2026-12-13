@@ -111,6 +111,8 @@ export const api = {
   next: () => invoke<void>("next"),
   prev: () => invoke<void>("prev"),
   setQualityMode: (mode: string) => invoke<void>("set_quality_mode", { mode }),
+  setEqBands: (gainsDb: number[], preampDb: number) =>
+    invoke<void>("set_eq_bands", { gainsDb, preampDb }),
   toggleFavorite: (track: TrackMeta) => invoke<boolean>("toggle_favorite", { track }),
   createPlaylist: (name: string) => invoke<string>("create_playlist", { name }),
   addToPlaylist: (playlistId: string, track: TrackMeta) =>

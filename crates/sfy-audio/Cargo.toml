@@ -15,6 +15,7 @@ rtrb = "0.3"
 rubato = "0.16"
 serde.workspace = true
 sfy-domain = { path = "../sfy-domain" }
+sfy-dsp = { path = "../sfy-dsp" }
 symphonia = { version = "0.5", features = ["aac", "flac", "isomp4", "mp3", "ogg", "pcm", "vorbis", "wav"] }
 thiserror.workspace = true
 tokio.workspace = true

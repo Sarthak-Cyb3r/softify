@@ -230,6 +230,10 @@ impl SoftifyApp {
         self.log(format!("Quality preference set to {pref:?}"));
     }
 
+    pub fn set_eq_bands(&self, gains_db: Vec<f32>, preamp_db: f32) {
+        self.engine.set_eq_bands(&gains_db, preamp_db);
+    }
+
     pub fn set_reduce_effects(&self, enabled: bool) {
         let _ = self
             .store
@@ -427,27 +431,36 @@ impl SoftifyApp {
         self.log(format!("Enqueued '{}'", track.title));
     }
 
-    pub async fn play_next(&self, track: TrackMeta) {
-        {
+    pub async fn play_next(self: &Arc<Self>, track: TrackMeta) {
+        let should_play_now = {
             let mut st = self.state.lock().unwrap();
-            let insert_at = st
-                .queue_index
-                .map(|i| (i + 1).min(st.queue.len()))
-                .unwrap_or(0);
-            // Remove any duplicate in the upcoming portion before inserting next
-            let mut idx = insert_at;
-            while idx < st.queue.len() {
-                if st.queue[idx].provider_track_id == track.provider_track_id
-                    && st.queue[idx].provider == track.provider
-                {
-                    st.queue.remove(idx);
-                } else {
-                    idx += 1;
+            if st.current_track.is_none() {
+                true
+            } else {
+                let insert_at = st
+                    .queue_index
+                    .map(|i| (i + 1).min(st.queue.len()))
+                    .unwrap_or(0);
+                // Remove any duplicate in the upcoming portion before inserting next
+                let mut idx = insert_at;
+                while idx < st.queue.len() {
+                    if st.queue[idx].provider_track_id == track.provider_track_id
+                        && st.queue[idx].provider == track.provider
+                    {
+                        st.queue.remove(idx);
+                    } else {
+                        idx += 1;
+                    }
                 }
+                let pos = insert_at.min(st.queue.len());
+                st.queue.insert(pos, track.clone());
+                let _ = self.events_tx.send(st.clone());
+                false
             }
-            let pos = insert_at.min(st.queue.len());
-            st.queue.insert(pos, track.clone());
-            let _ = self.events_tx.send(st.clone());
+        };
+        if should_play_now {
+            let _ = self.play_track(track).await;
+            return;
         }
         self.persist_playback_snapshot();
         self.log(format!("Queued next: '{}'", track.title));
@@ -569,7 +582,31 @@ impl SoftifyApp {
         };
 
         if let Some(t) = next_track {
-            let res = self.play_resolved(&t).await;
+            let mut cur_t = t;
+            let mut last_res = self.play_resolved(&cur_t).await;
+            let mut attempts = 0;
+            while last_res.is_err() && attempts < 3 {
+                attempts += 1;
+                let fallback_next = {
+                    let mut st = self.state.lock().unwrap();
+                    let cand = st.queue_index.map(|i| i + 1).unwrap_or(0);
+                    if cand < st.queue.len() {
+                        st.queue_index = Some(cand);
+                        let nt = st.queue[cand].clone();
+                        st.current_track = Some(nt.clone());
+                        let _ = self.events_tx.send(st.clone());
+                        Some(nt)
+                    } else {
+                        None
+                    }
+                };
+                if let Some(nt) = fallback_next {
+                    cur_t = nt;
+                    last_res = self.play_resolved(&cur_t).await;
+                } else {
+                    break;
+                }
+            }
             let need_more = {
                 let st = self.state.lock().unwrap();
                 st.queue_index
@@ -577,9 +614,9 @@ impl SoftifyApp {
                     .unwrap_or(false)
             };
             if need_more {
-                self.spawn_recommendations(t);
+                self.spawn_recommendations(cur_t);
             }
-            return res;
+            return last_res;
         }
 
         if let Some(seed) = at_end_seed {

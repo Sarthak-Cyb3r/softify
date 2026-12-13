@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
-  Edit3,
   Heart,
+  Languages,
   ListMusic,
   Mic2,
   Pause,
@@ -23,6 +23,7 @@ import {
   type LyricsDocument,
   type TrackMeta,
 } from "../api";
+import { hasNonLatinScript, romanizeText } from "../romanize";
 import { Artwork, ArtworkBackdrop } from "./Artwork";
 
 export type PlayerSkin = "Flagship" | "Turntable" | "Cassette" | "Click-Wheel" | "Minimal";
@@ -266,7 +267,7 @@ export function NowPlayingOverlay({
               </button>
             </div>
           ) : (
-            <div className="flex-1 overflow-y-auto pr-2 space-y-4 py-8">
+            <div className="flex-1 overflow-y-auto pr-2 space-y-5 py-10">
               {state.lyrics.lines.map((line, i) => {
                 const isActive = Boolean(state.lyrics?.synced_lrc) && i === activeIdx;
                 return (
@@ -276,10 +277,14 @@ export function NowPlayingOverlay({
                     type="button"
                     disabled={!state.lyrics?.synced_lrc}
                     onClick={() => api.seek(line.start_ms)}
-                    className={`block w-full text-left transition-all duration-200 ${
+                    className={`block w-full text-left origin-left transition-all duration-300 ease-out ${
                       isActive
-                        ? "text-2xl font-bold text-[#F4F6FA]"
-                        : "text-lg font-medium text-[#6E7687] hover:text-[#9BA3B4]"
+                        ? `text-2xl font-bold scale-[1.02] ${
+                            state.reduce_effects ? "text-[#F4F6FA]" : "lyric-active-shine"
+                          }`
+                        : `text-lg font-medium text-[#9BA3B4]/45 hover:text-[#F4F6FA]/85 ${
+                            state.reduce_effects ? "" : "blur-[1px] hover:blur-none"
+                          }`
                     }`}
                   >
                     {line.text || "..."}
@@ -401,29 +406,16 @@ export function LyricsOverlay({
   const smoothPos = useSmoothPositionMs(state.playback_status, state.position_ms);
   const activeIdx = useMemo(() => getActiveLineIndex(lyrics, smoothPos), [lyrics, smoothPos]);
   const activeRef = useRef<HTMLButtonElement | null>(null);
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState("");
+  const [romanize, setRomanize] = useState(false);
+
+  const canRomanize = useMemo(
+    () => Boolean(lyrics?.lines.some((l) => hasNonLatinScript(l.text))),
+    [lyrics]
+  );
 
   useEffect(() => {
     activeRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [activeIdx]);
-
-  const openEditor = () => {
-    setDraft(
-      lyrics?.synced_lrc ??
-        lyrics?.plain_text ??
-        lyrics?.lines.map((l) => l.text).join("\n") ??
-        ""
-    );
-    setEditing(true);
-  };
-
-  const saveEdit = () => {
-    const trimmed = draft.trim();
-    const isLrc = /\[\d{1,2}:\d{2}/.test(trimmed);
-    api.saveUserLyrics(isLrc ? trimmed : null, isLrc ? null : trimmed);
-    setEditing(false);
-  };
 
   return (
     <div className="fixed inset-0 z-50 bg-[#0B0D12] flex flex-col justify-between p-6 overflow-hidden">
@@ -438,7 +430,6 @@ export function LyricsOverlay({
           {[
             ["lrclib", "LRCLIB"],
             ["betterlyrics", "Better Lyrics"],
-            ["user", "User"],
           ].map(([id, label]) => {
             const active = lyrics?.source.toLowerCase() === id;
             return (
@@ -459,11 +450,17 @@ export function LyricsOverlay({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            disabled={!track}
-            onClick={openEditor}
-            className="w-10 h-10 rounded-full bg-[#131722]/80 border border-[#1D2230] flex items-center justify-center text-[#9BA3B4] hover:text-[#F4F6FA]"
+            disabled={!lyrics}
+            onClick={() => setRomanize((r) => !r)}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border text-xs font-medium transition-colors ${
+              romanize
+                ? "bg-[#F4F6FA] text-[#0B0D12] border-[#F4F6FA]"
+                : "bg-[#131722]/80 text-[#9BA3B4] border-[#1D2230] hover:text-[#F4F6FA]"
+            } disabled:opacity-40`}
+            title={canRomanize ? "Romanize non-Latin lyrics" : "Romanize lyrics"}
           >
-            <Edit3 className="w-4 h-4" />
+            <Languages className="w-3.5 h-3.5" />
+            Romanize
           </button>
           <button
             type="button"
@@ -513,23 +510,17 @@ export function LyricsOverlay({
           </div>
         </div>
 
-        <div className="h-full overflow-y-auto pr-4 py-24 flex flex-col gap-6">
+        <div className="h-full overflow-y-auto pr-4 py-28 flex flex-col gap-7">
           {!lyrics || !lyrics.lines.length ? (
-            <div className="my-auto flex flex-col items-center gap-3">
-              <p className="text-base text-[#9BA3B4]">No lyrics found for this track</p>
-              <button
-                type="button"
-                disabled={!track}
-                onClick={openEditor}
-                className="px-4 py-2 rounded-full border border-[#262C3D] text-sm text-[#F4F6FA] hover:bg-[#1B202E]"
-              >
-                Add or Paste Lyrics
-              </button>
+            <div className="my-auto flex flex-col items-center gap-2">
+              <p className="text-base text-[#9BA3B4]">No lyrics available for this track</p>
             </div>
           ) : (
             lyrics.lines.map((line, i) => {
               const isSynced = Boolean(lyrics.synced_lrc);
               const isActive = isSynced && i === activeIdx;
+              const rawText = line.text || "...";
+              const display = romanize ? romanizeText(rawText) : rawText;
               return (
                 <button
                   key={`${i}-${line.start_ms}`}
@@ -537,15 +528,19 @@ export function LyricsOverlay({
                   type="button"
                   disabled={!isSynced}
                   onClick={() => api.seek(line.start_ms)}
-                  className={`w-full text-left bg-transparent border-0 p-0 transition-all duration-200 focus:outline-none ${
+                  className={`w-full text-left bg-transparent border-0 p-0 origin-left transition-all duration-300 ease-out focus:outline-none ${
                     !isSynced
                       ? "text-2xl font-semibold text-[#F4F6FA]/90"
                       : isActive
-                        ? "text-3xl font-bold text-[#F4F6FA] scale-[1.01] origin-left"
-                        : "text-2xl font-semibold text-[#6E7687] hover:text-[#9BA3B4]"
+                        ? `text-3xl font-bold scale-[1.03] ${
+                            state.reduce_effects ? "text-[#F4F6FA]" : "lyric-active-shine"
+                          }`
+                        : `text-2xl font-semibold text-[#9BA3B4]/40 hover:text-[#F4F6FA]/85 ${
+                            state.reduce_effects ? "" : "blur-[1.5px] hover:blur-none"
+                          }`
                   }`}
                 >
-                  {line.text || "..."}
+                  {display}
                 </button>
               );
             })
@@ -580,36 +575,6 @@ export function LyricsOverlay({
           {lyrics?.synced_lrc ? "Line Sync" : "Plain Text"}
         </span>
       </footer>
-
-      {editing && (
-        <div className="fixed inset-0 z-60 bg-black/70 flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-[#131722] border border-[#262C3D] p-5 flex flex-col gap-4">
-            <h3 className="text-lg font-semibold text-[#F4F6FA]">Edit Lyrics</h3>
-            <textarea
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              placeholder="Paste LRC ([00:12.00] Line) or plain lyrics"
-              className="w-full h-56 rounded-xl bg-[#0B0D12] border border-[#262C3D] p-3 text-sm text-[#F4F6FA] font-mono-tech focus:outline-none focus:border-[#F4F6FA]"
-            />
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setEditing(false)}
-                className="px-4 py-2 rounded-full text-sm text-[#9BA3B4] hover:text-[#F4F6FA]"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={saveEdit}
-                className="px-5 py-2 rounded-full bg-[#F4F6FA] text-[#0B0D12] text-sm font-semibold"
-              >
-                Save
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

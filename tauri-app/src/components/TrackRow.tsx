@@ -30,7 +30,12 @@ export function TrackRow({
         <button
           type="button"
           title="Play Next"
-          onClick={() => api.playNext(track)}
+          onClick={() => {
+            api.playNext(track);
+            window.dispatchEvent(
+              new CustomEvent("softify:toast", { detail: `Playing next: ${track.title}` }),
+            );
+          }}
           className="p-2 rounded-full text-[#9BA3B4] hover:text-[#F4F6FA] hover:bg-[#262C3D]/60 transition-colors"
         >
           <ListPlus className="w-4 h-4" />
@@ -38,7 +43,12 @@ export function TrackRow({
         <button
           type="button"
           title="Add to Queue"
-          onClick={() => api.enqueue(track)}
+          onClick={() => {
+            api.enqueue(track);
+            window.dispatchEvent(
+              new CustomEvent("softify:toast", { detail: `Added to queue: ${track.title}` }),
+            );
+          }}
           className="p-2 rounded-full text-[#9BA3B4] hover:text-[#F4F6FA] hover:bg-[#262C3D]/60 transition-colors"
         >
           <ListEnd className="w-4 h-4" />

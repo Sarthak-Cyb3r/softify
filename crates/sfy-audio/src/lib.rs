@@ -8,6 +8,7 @@ use rtrb::RingBuffer;
 use rubato::{FftFixedInOut, Resampler};
 use serde::{Deserialize, Serialize};
 use sfy_domain::{BitrateSource, Codec, StreamCandidate};
+use sfy_dsp::{Equalizer14, SharedEqState};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -301,6 +302,7 @@ pub type SinkFactory = Arc<dyn Fn() -> Result<Box<dyn AudioSink>, EngineError> +
 pub struct EngineHandle {
     tx: mpsc::Sender<EngineCommand>,
     pub snapshots: watch::Receiver<PlaybackSnapshot>,
+    pub eq_state: Arc<SharedEqState>,
 }
 
 impl EngineHandle {
@@ -322,6 +324,8 @@ impl EngineHandle {
     pub fn spawn(fetcher: Arc<dyn RangeFetcher>, sink_factory: SinkFactory) -> Self {
         let (tx, mut rx) = mpsc::channel::<EngineCommand>(32);
         let (snap_tx, snap_rx) = watch::channel(PlaybackSnapshot::default());
+        let eq_state = Arc::new(SharedEqState::new());
+        let worker_eq = eq_state.clone();
 
         tokio::spawn(async move {
             let mut active_stop: Option<Arc<AtomicBool>> = None;
@@ -361,6 +365,7 @@ impl EngineHandle {
                             retries: 0,
                         });
 
+                        let eq_for_worker = worker_eq.clone();
                         std::thread::spawn(move || {
                             run_decode_loop(
                                 candidate,
@@ -373,6 +378,7 @@ impl EngineHandle {
                                 paused,
                                 seek_ms,
                                 seek_pending,
+                                eq_for_worker,
                             );
                         });
                     }
@@ -413,7 +419,12 @@ impl EngineHandle {
         Self {
             tx,
             snapshots: snap_rx,
+            eq_state,
         }
+    }
+
+    pub fn set_eq_bands(&self, gains_db: &[f32], preamp_db: f32) {
+        self.eq_state.set_bands(gains_db, preamp_db);
     }
 
     pub async fn send(&self, cmd: EngineCommand) {
@@ -433,6 +444,7 @@ fn run_decode_loop(
     paused: Arc<AtomicBool>,
     seek_ms: Arc<AtomicU64>,
     seek_pending: Arc<AtomicBool>,
+    eq_state: Arc<SharedEqState>,
 ) {
     let source = match RecoverableRangeSource::open(
         fetcher,
@@ -570,6 +582,7 @@ fn run_decode_loop(
 
     let mut sample_buf: Option<SampleBuffer<f32>> = None;
     let mut pending_planar: Vec<Vec<f32>> = vec![Vec::new(); out_channels as usize];
+    let mut eq = Equalizer14::new(out_rate, out_channels);
 
     while !stop.load(Ordering::Relaxed) {
         if seek_pending.swap(false, Ordering::SeqCst) {
@@ -635,6 +648,7 @@ fn run_decode_loop(
             *sb = SampleBuffer::<f32>::new(frames as u64, spec);
         }
         sb.copy_interleaved_ref(decoded);
+        eq.sync_from(&eq_state);
 
         if let Some(ref mut rs) = resampler {
             for frame_idx in 0..frames {
@@ -655,20 +669,27 @@ fn run_decode_loop(
                     .collect();
                 if let Ok(out_planar) = rs.process(&block, None) {
                     let out_frames = out_planar[0].len();
+                    let mut interleaved = Vec::with_capacity(out_frames * out_channels as usize);
                     for f in 0..out_frames {
                         for ch_vec in &out_planar {
-                            while prod.push(ch_vec[f]).is_err() {
-                                if stop.load(Ordering::Relaxed) {
-                                    break;
-                                }
-                                std::thread::sleep(Duration::from_millis(2));
+                            interleaved.push(ch_vec[f]);
+                        }
+                    }
+                    eq.process_interleaved(&mut interleaved);
+                    for s in interleaved {
+                        while prod.push(s).is_err() {
+                            if stop.load(Ordering::Relaxed) {
+                                break;
                             }
+                            std::thread::sleep(Duration::from_millis(2));
                         }
                     }
                 }
             }
         } else {
-            for &s in sb.samples() {
+            let mut interleaved = sb.samples().to_vec();
+            eq.process_interleaved(&mut interleaved);
+            for s in interleaved {
                 while prod.push(s).is_err() {
                     if stop.load(Ordering::Relaxed) {
                         break;

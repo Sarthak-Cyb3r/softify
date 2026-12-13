@@ -10,6 +10,9 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@fontsource/inter": "^5.1.1",
+    "@fontsource/jetbrains-mono": "^5.1.1",
+    "@fontsource/plus-jakarta-sans": "^5.1.1",
     "@tauri-apps/api": "^2.2.0",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",
