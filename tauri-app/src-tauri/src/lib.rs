@@ -17,7 +17,7 @@ fn default_data_dir(app_handle: &AppHandle) -> PathBuf {
     #[cfg(target_os = "linux")]
     {
         let _ = app_handle;
-        return sfy_plat_linux::LinuxPlatformServices::new("softify").data_dir();
+        return sfy_plat_linux::LinuxPlatformServices::new("softify").data_dir().into();
     }
     #[cfg(not(target_os = "linux"))]
     {
