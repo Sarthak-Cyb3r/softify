@@ -326,6 +326,7 @@ impl ProviderRouter {
         let ordered = self.ordered_providers();
         let mut fallback_notes = Vec::new();
         let mut best_across: Option<ResolvedPlayback> = None;
+        let mut last_err: Option<ProviderError> = None;
 
         for p in ordered {
             let pid = p.id().0;
@@ -334,6 +335,7 @@ impl ProviderRouter {
                     Ok(c) => (track.clone(), c),
                     Err(e) => {
                         fallback_notes.push(format!("{pid} failed resolve_streams: {e}"));
+                        last_err = Some(e);
                         continue;
                     }
                 }
@@ -351,6 +353,7 @@ impl ProviderRouter {
                     Ok(page) => page,
                     Err(e) => {
                         fallback_notes.push(format!("{pid} search failed: {e}"));
+                        last_err.get_or_insert(e);
                         continue;
                     }
                 };
@@ -366,6 +369,7 @@ impl ProviderRouter {
                     Ok(c) => (m, c),
                     Err(e) => {
                         fallback_notes.push(format!("{pid} stream resolve failed: {e}"));
+                        last_err = Some(e);
                         continue;
                     }
                 }
@@ -401,7 +405,7 @@ impl ProviderRouter {
             }
         }
 
-        best_across.ok_or(ProviderError::NotFound)
+        best_across.ok_or_else(|| last_err.unwrap_or(ProviderError::NotFound))
     }
 
     pub async fn recommendations(&self, seed: &TrackMeta) -> Vec<TrackMeta> {

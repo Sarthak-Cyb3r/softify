@@ -544,20 +544,18 @@ impl MusicProvider for YtMusicProvider {
             "contentCheckOk": true,
             "racyCheckOk": true
         });
+        let last_err;
         match self.post_innertube("player", &body).await {
             Ok(v) => match parse_player_response(&v) {
                 Ok(cands) => return Ok(cands),
-                Err(err) if self.config.piped_instances.is_empty() => return Err(err),
                 Err(err) => {
-                    tracing::debug!(
-                        ?err,
-                        "InnerTube player blocked/empty; trying Piped fallback"
-                    );
+                    tracing::debug!(?err, "InnerTube player blocked/empty; trying fallbacks");
+                    last_err = err;
                 }
             },
-            Err(err) if self.config.piped_instances.is_empty() => return Err(err),
             Err(err) => {
-                tracing::debug!(?err, "InnerTube request failed; trying Piped fallback");
+                tracing::debug!(?err, "InnerTube request failed; trying fallbacks");
+                last_err = err;
             }
         }
 
@@ -579,7 +577,7 @@ impl MusicProvider for YtMusicProvider {
             return Ok(cands);
         }
 
-        Err(ProviderError::Blocked)
+        Err(last_err)
     }
 
     async fn recommendations(&self, id: &ProviderTrackId) -> Result<Vec<TrackMeta>, ProviderError> {
@@ -710,5 +708,16 @@ mod tests {
         let p_streams = parse_piped_streams(&piped).unwrap();
         assert_eq!(p_streams[0].codec, Codec::Aac);
         assert_eq!(p_streams[0].bitrate_kbps, Some(128));
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn live_resolve_tere_liye() {
+        let p = YtMusicProvider::new(YtMusicConfig::default());
+        let res = p
+            .resolve_streams(&ProviderTrackId("5U5Ru0nTiUM".into()))
+            .await;
+        println!("LIVE YTMUSIC RESOLVE: {res:?}");
+        assert!(res.is_ok(), "expected ok, got {res:?}");
     }
 }
