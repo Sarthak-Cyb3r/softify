@@ -1,7 +1,7 @@
 use sfy_app::{AppStateSnapshot, SoftifyApp};
 use sfy_audio::EngineHandle;
-use sfy_domain::{PlaylistId, QualityPreference, TrackMeta};
-use sfy_ports::MusicProvider;
+use sfy_domain::{QualityPreference, TrackMeta};
+use sfy_ports::{MusicProvider, PlatformServices};
 use sfy_prov_saavn::SaavnProvider;
 use sfy_prov_ytmusic::{YtMusicConfig, YtMusicProvider};
 use sfy_store::SqliteStore;
@@ -17,7 +17,7 @@ fn default_data_dir(app_handle: &AppHandle) -> PathBuf {
     #[cfg(target_os = "linux")]
     {
         let _ = app_handle;
-        return sfy_plat_linux::LinuxPaths::resolve().data_dir;
+        return sfy_plat_linux::LinuxPlatformServices::new("softify").data_dir();
     }
     #[cfg(not(target_os = "linux"))]
     {
@@ -111,12 +111,12 @@ fn create_playlist(state: State<'_, AppState>, name: String) -> Result<String, S
 
 #[tauri::command]
 fn add_to_playlist(state: State<'_, AppState>, playlist_id: String, track: TrackMeta) -> Result<(), String> {
-    state.app.add_to_playlist(&PlaylistId(playlist_id), &track)
+    state.app.add_to_playlist(&playlist_id, track)
 }
 
 #[tauri::command]
 fn playlist_tracks(state: State<'_, AppState>, playlist_id: String) -> Vec<TrackMeta> {
-    state.app.playlist_tracks(&PlaylistId(playlist_id))
+    state.app.playlist_tracks(&playlist_id)
 }
 
 #[tauri::command]
