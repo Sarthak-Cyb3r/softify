@@ -324,7 +324,15 @@ impl ProviderRouter {
         track: &TrackMeta,
         quality_pref: QualityPreference,
     ) -> Result<ResolvedPlayback, ProviderError> {
-        let ordered = self.ordered_providers();
+        let mut ordered = self.ordered_providers();
+        if !self.prefer_highest_quality_across_providers {
+            if let Some(pos) = ordered.iter().position(|p| p.id() == track.provider) {
+                if pos > 0 {
+                    let p = ordered.remove(pos);
+                    ordered.insert(0, p);
+                }
+            }
+        }
         let mut fallback_notes = Vec::new();
         let mut best_across: Option<ResolvedPlayback> = None;
         let mut last_err: Option<ProviderError> = None;

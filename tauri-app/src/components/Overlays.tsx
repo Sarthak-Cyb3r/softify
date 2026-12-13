@@ -205,7 +205,7 @@ export function NowPlayingOverlay({
             track={track}
             playing={state.playback_status === "Playing"}
             reduceEffects={state.reduce_effects}
-            positionMs={smoothPos}
+            positionMs={state.position_ms}
           />
 
           <div className="w-full max-w-md flex items-center justify-between gap-3">
@@ -321,12 +321,14 @@ export function NowPlayingOverlay({
                     type="button"
                     disabled={!state.lyrics?.synced_lrc}
                     onClick={() => api.seek(line.start_ms)}
-                    className={`block w-full text-left origin-left transition-[transform,opacity,color] duration-200 ease-out ${
+                    className={`block w-full text-left origin-left transition-[transform,opacity,color] duration-300 ease-out ${
                       isActive
-                        ? "text-2xl font-bold scale-[1.02] text-[#FFFFFF]"
+                        ? `text-2xl font-bold scale-[1.03] ${
+                            state.reduce_effects ? "text-[#FFFFFF]" : "lyric-active-glow"
+                          }`
                         : isNear
                           ? "text-lg font-medium text-[#9BA3B4]/75 hover:text-[#F4F6FA]"
-                          : "text-lg font-medium text-[#9BA3B4]/40 hover:text-[#F4F6FA]"
+                          : "text-lg font-medium text-[#9BA3B4]/35 hover:text-[#F4F6FA]"
                     }`}
                   >
                     {displayLines[i]}
@@ -556,13 +558,15 @@ export function LyricsOverlay({
                   type="button"
                   disabled={!isSynced}
                   onClick={() => api.seek(line.start_ms)}
-                  className={`w-full text-left bg-transparent border-0 p-0 origin-left transition-[transform,opacity,color] duration-200 ease-out focus:outline-none ${
+                  className={`w-full text-left bg-transparent border-0 p-0 origin-left transition-[transform,opacity,color] duration-300 ease-out focus:outline-none ${
                     !isSynced
                       ? "text-2xl font-semibold text-[#F4F6FA]/90"
                       : isActive
-                        ? "text-3xl font-bold scale-[1.03] text-[#FFFFFF]"
+                        ? `text-3xl font-bold scale-[1.04] ${
+                            state.reduce_effects ? "text-[#FFFFFF]" : "lyric-active-glow"
+                          }`
                         : isNear
-                          ? "text-2xl font-semibold text-[#9BA3B4]/70 hover:text-[#F4F6FA]"
+                          ? "text-2xl font-semibold text-[#9BA3B4]/75 hover:text-[#F4F6FA]"
                           : "text-2xl font-semibold text-[#9BA3B4]/35 hover:text-[#F4F6FA]"
                   }`}
                 >

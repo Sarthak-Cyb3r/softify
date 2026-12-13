@@ -23,6 +23,9 @@ pub struct YtMusicConfig {
 pub struct YtMusicProvider {
     client: Client,
     config: YtMusicConfig,
+    stream_cache: std::sync::Mutex<
+        std::collections::HashMap<String, (std::time::Instant, Vec<StreamCandidate>)>,
+    >,
 }
 
 impl Default for YtMusicProvider {
@@ -39,7 +42,11 @@ impl YtMusicProvider {
             )
             .build()
             .expect("reqwest client");
-        Self { client, config }
+        Self {
+            client,
+            config,
+            stream_cache: std::sync::Mutex::new(std::collections::HashMap::new()),
+        }
     }
 
     async fn post_innertube(&self, path: &str, body: &Value) -> Result<Value, ProviderError> {
@@ -530,6 +537,14 @@ impl MusicProvider for YtMusicProvider {
         &self,
         id: &ProviderTrackId,
     ) -> Result<Vec<StreamCandidate>, ProviderError> {
+        if let Ok(cache) = self.stream_cache.lock() {
+            if let Some((ts, cands)) = cache.get(&id.0) {
+                if ts.elapsed().as_secs() < 900 {
+                    return Ok(cands.clone());
+                }
+            }
+        }
+
         let body = json!({
             "context": {
                 "client": {
@@ -574,6 +589,9 @@ impl MusicProvider for YtMusicProvider {
 
         #[cfg(not(target_os = "android"))]
         if let Ok(cands) = resolve_via_ytdlp(&id.0).await {
+            if let Ok(mut cache) = self.stream_cache.lock() {
+                cache.insert(id.0.clone(), (std::time::Instant::now(), cands.clone()));
+            }
             return Ok(cands);
         }
 
@@ -604,70 +622,63 @@ async fn resolve_via_ytdlp(video_id: &str) -> Result<Vec<StreamCandidate>, Provi
     tokio::task::spawn_blocking(move || {
         let watch_url = format!("https://music.youtube.com/watch?v={vid}");
         let output = std::process::Command::new("yt-dlp")
-            .args(["-J", "--no-playlist", "--no-warnings", &watch_url])
+            .args([
+                "-f",
+                "140/bestaudio[ext=m4a]/bestaudio",
+                "--print",
+                "%(ext)s\t%(acodec)s\t%(abr)s\t%(asr)s\t%(url)s",
+                "--no-playlist",
+                "--no-warnings",
+                &watch_url,
+            ])
             .output()
             .map_err(|_| ProviderError::Blocked)?;
         if !output.status.success() {
             return Err(ProviderError::Blocked);
         }
-        let v: Value = serde_json::from_slice(&output.stdout)
-            .map_err(|e| ProviderError::UpstreamChanged(e.to_string()))?;
-        let formats = v
-            .get("formats")
-            .and_then(|f| f.as_array())
-            .ok_or(ProviderError::Blocked)?;
-        let mut out = Vec::new();
-        for f in formats {
-            let vcodec = f.get("vcodec").and_then(|s| s.as_str()).unwrap_or("none");
-            let acodec = f.get("acodec").and_then(|s| s.as_str()).unwrap_or("none");
-            if vcodec != "none" || acodec == "none" {
-                continue;
-            }
-            let Some(url) = f.get("url").and_then(|u| u.as_str()) else {
-                continue;
-            };
-            let ext = f.get("ext").and_then(|e| e.as_str()).unwrap_or("");
-            let container = match ext {
-                "webm" => Container::Webm,
-                "m4a" | "mp4" => Container::Mp4,
-                _ => Container::Unknown,
-            };
-            let codec = if acodec.contains("opus") {
-                Codec::Opus
-            } else if acodec.contains("mp4a") {
-                Codec::Aac
-            } else if acodec.contains("vorbis") {
-                Codec::Vorbis
-            } else {
-                Codec::Unknown
-            };
-            let bitrate_kbps = f
-                .get("abr")
-                .and_then(|b| b.as_f64())
-                .map(|b| b.round() as u32);
-            let sample_rate_hz = f.get("asr").and_then(|r| r.as_u64()).map(|r| r as u32);
-            out.push(StreamCandidate {
-                url: url.to_string(),
-                expires_at_unix: extract_expire_param(url),
-                codec,
-                container,
-                bitrate_kbps,
-                bitrate_source: if bitrate_kbps.is_some() {
-                    BitrateSource::Declared
-                } else {
-                    BitrateSource::Unknown
-                },
-                sample_rate_hz,
-                bit_depth: None,
-                headers: vec![],
-                needs_refresh: true,
-            });
+        let line = String::from_utf8_lossy(&output.stdout);
+        let parts: Vec<&str> = line.trim().split('\t').collect();
+        if parts.len() < 5 {
+            return Err(ProviderError::Blocked);
         }
-        if out.is_empty() {
-            Err(ProviderError::Blocked)
+        let ext = parts[0];
+        let acodec = parts[1];
+        let bitrate_kbps = parts[2].parse::<f64>().ok().map(|b| b.round() as u32);
+        let sample_rate_hz = parts[3].parse::<u32>().ok();
+        let url = parts[4].trim();
+        if !url.starts_with("http") {
+            return Err(ProviderError::Blocked);
+        }
+        let container = match ext {
+            "webm" => Container::Webm,
+            "m4a" | "mp4" => Container::Mp4,
+            _ => Container::Unknown,
+        };
+        let codec = if acodec.contains("opus") {
+            Codec::Opus
+        } else if acodec.contains("mp4a") {
+            Codec::Aac
+        } else if acodec.contains("vorbis") {
+            Codec::Vorbis
         } else {
-            Ok(out)
-        }
+            Codec::Unknown
+        };
+        Ok(vec![StreamCandidate {
+            url: url.to_string(),
+            expires_at_unix: extract_expire_param(url),
+            codec,
+            container,
+            bitrate_kbps,
+            bitrate_source: if bitrate_kbps.is_some() {
+                BitrateSource::Declared
+            } else {
+                BitrateSource::Unknown
+            },
+            sample_rate_hz,
+            bit_depth: None,
+            headers: vec![],
+            needs_refresh: true,
+        }])
     })
     .await
     .map_err(|_| ProviderError::Blocked)?

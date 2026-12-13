@@ -57,7 +57,8 @@ export function ArtworkBackdrop({
           alt=""
           className="w-full h-full object-cover opacity-30 blur-2xl scale-125 transform-gpu"
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-[#0B0D12]/70 via-[#0B0D12]/85 to-[#0B0D12]" />
+        <div className="absolute -inset-1/4 animate-ambient-glow bg-[radial-gradient(circle_at_35%_30%,rgba(244,246,250,0.12),transparent_55%),radial-gradient(circle_at_70%_70%,rgba(120,150,220,0.14),transparent_55%)]" />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#0B0D12]/65 via-[#0B0D12]/80 to-[#0B0D12]" />
       </div>
     );
   }
