@@ -4,6 +4,8 @@ version = "5.0.0"
 edition = "2021"
 license = "GPL-3.0-only"
 
+[workspace]
+
 [lib]
 name = "softify_tauri_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
