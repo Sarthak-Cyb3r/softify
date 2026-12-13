@@ -70,7 +70,23 @@ export default function App() {
   const [showQueue, setShowQueue] = useState(false);
   const [showLyrics, setShowLyrics] = useState(false);
   const [defaultSkin, setDefaultSkin] = useState<PlayerSkin>("Flagship");
+  const [romanizeLyrics, setRomanizeLyrics] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("softify.romanizeLyrics") === "true";
+    } catch {
+      return false;
+    }
+  });
   const [toast, setToast] = useState<string | null>(null);
+
+  const toggleRomanizeLyrics = (next: boolean) => {
+    setRomanizeLyrics(next);
+    try {
+      localStorage.setItem("softify.romanizeLyrics", String(next));
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -195,6 +211,8 @@ export default function App() {
               state={state}
               defaultSkin={defaultSkin}
               onSelectDefaultSkin={setDefaultSkin}
+              romanizeLyrics={romanizeLyrics}
+              onToggleRomanizeLyrics={toggleRomanizeLyrics}
               onOpenDiagnostics={() => setRoute("diagnostics")}
             />
           ) : (
@@ -271,13 +289,18 @@ export default function App() {
         <NowPlayingOverlay
           state={state}
           initialSkin={defaultSkin}
+          romanizeLyrics={romanizeLyrics}
           onDismiss={() => setShowNowPlaying(false)}
           onOpenQueue={() => setShowQueue(true)}
           onOpenLyrics={() => setShowLyrics(true)}
         />
       )}
       {showLyrics && (
-        <LyricsOverlay state={state} onDismiss={() => setShowLyrics(false)} />
+        <LyricsOverlay
+          state={state}
+          romanizeLyrics={romanizeLyrics}
+          onDismiss={() => setShowLyrics(false)}
+        />
       )}
       {showQueue && (
         <QueueOverlay state={state} onDismiss={() => setShowQueue(false)} />
@@ -969,11 +992,15 @@ function SettingsView({
   state,
   defaultSkin,
   onSelectDefaultSkin,
+  romanizeLyrics,
+  onToggleRomanizeLyrics,
   onOpenDiagnostics,
 }: {
   state: AppStateSnapshot;
   defaultSkin: PlayerSkin;
   onSelectDefaultSkin: (s: PlayerSkin) => void;
+  romanizeLyrics: boolean;
+  onToggleRomanizeLyrics: (next: boolean) => void;
   onOpenDiagnostics: () => void;
 }) {
   return (
@@ -1034,6 +1061,30 @@ function SettingsView({
             <div
               className={`w-5 h-5 rounded-full transition-transform ${
                 state.reduce_effects
+                  ? "translate-x-5 bg-[#0B0D12]"
+                  : "translate-x-0 bg-[#9BA3B4]"
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="border-t border-[#1D2230] pt-4 flex items-center justify-between">
+          <div>
+            <p className="text-sm font-medium text-[#F4F6FA]">Romanize Lyrics</p>
+            <p className="text-xs text-[#9BA3B4]">
+              Transliterate non-Latin lyrics to Latin script for all songs
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onToggleRomanizeLyrics(!romanizeLyrics)}
+            className={`w-11 h-6 rounded-full transition-colors p-0.5 ${
+              romanizeLyrics ? "bg-[#F4F6FA]" : "bg-[#262C3D]"
+            }`}
+          >
+            <div
+              className={`w-5 h-5 rounded-full transition-transform ${
+                romanizeLyrics
                   ? "translate-x-5 bg-[#0B0D12]"
                   : "translate-x-0 bg-[#9BA3B4]"
               }`}

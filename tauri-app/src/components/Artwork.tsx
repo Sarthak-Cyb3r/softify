@@ -43,11 +43,10 @@ export function Artwork({
 
 export function ArtworkBackdrop({
   url,
-  title,
   reduceEffects,
 }: {
   url: string | null | undefined;
-  title: string;
+  title?: string;
   reduceEffects: boolean;
 }) {
   if (!reduceEffects && url) {
@@ -56,7 +55,7 @@ export function ArtworkBackdrop({
         <img
           src={url}
           alt=""
-          className="w-full h-full object-cover opacity-35 blur-3xl animate-backdrop"
+          className="w-full h-full object-cover opacity-30 blur-2xl scale-125 transform-gpu"
         />
         <div className="absolute inset-0 bg-gradient-to-b from-[#0B0D12]/70 via-[#0B0D12]/85 to-[#0B0D12]" />
       </div>

@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   Heart,
-  Languages,
   ListMusic,
   Mic2,
   Pause,
@@ -23,7 +22,7 @@ import {
   type LyricsDocument,
   type TrackMeta,
 } from "../api";
-import { hasNonLatinScript, romanizeText } from "../romanize";
+import { romanizeText } from "../romanize";
 import { Artwork, ArtworkBackdrop } from "./Artwork";
 
 export type PlayerSkin = "Flagship" | "Turntable" | "Cassette" | "Click-Wheel" | "Minimal";
@@ -53,29 +52,82 @@ function getActiveLineIndex(lyrics: LyricsDocument | null, posMs: number): numbe
   return idx;
 }
 
+function useActiveLyricIndex(
+  lyrics: LyricsDocument | null,
+  status: string,
+  positionMs: number
+): number {
+  const [activeIdx, setActiveIdx] = useState(() => getActiveLineIndex(lyrics, positionMs));
+  useEffect(() => {
+    setActiveIdx(getActiveLineIndex(lyrics, positionMs));
+    if (status !== "Playing" || !lyrics?.synced_lrc || !lyrics.lines.length) return;
+    const start = performance.now();
+    const id = window.setInterval(() => {
+      const next = getActiveLineIndex(lyrics, positionMs + (performance.now() - start));
+      setActiveIdx((prev) => (prev === next ? prev : next));
+    }, 120);
+    return () => window.clearInterval(id);
+  }, [lyrics, status, positionMs]);
+  return activeIdx;
+}
+
+function NowPlayingProgress({
+  status,
+  positionMs,
+  durationMs,
+}: {
+  status: string;
+  positionMs: number;
+  durationMs: number | null;
+}) {
+  const smoothPos = useSmoothPositionMs(status, positionMs);
+  const dur = Math.max(1, durationMs ?? 1);
+  return (
+    <div className="w-full max-w-md flex flex-col gap-2">
+      <input
+        type="range"
+        min={0}
+        max={dur}
+        value={Math.min(dur, Math.max(0, smoothPos))}
+        onChange={(e) => api.seek(Number(e.target.value))}
+        className="w-full accent-[#F4F6FA] cursor-pointer h-1.5 bg-[#262C3D] rounded-lg"
+      />
+      <div className="flex justify-between text-[11px] font-mono-tech text-[#9BA3B4] tabular-nums">
+        <span>{formatMs(smoothPos)}</span>
+        <span>{formatMs(durationMs)}</span>
+      </div>
+    </div>
+  );
+}
+
 export function NowPlayingOverlay({
   state,
   initialSkin,
+  romanizeLyrics,
   onDismiss,
   onOpenQueue,
   onOpenLyrics,
 }: {
   state: AppStateSnapshot;
   initialSkin: PlayerSkin;
+  romanizeLyrics: boolean;
   onDismiss: () => void;
   onOpenQueue: () => void;
   onOpenLyrics: () => void;
 }) {
   const [skin, setSkin] = useState<PlayerSkin>(initialSkin);
   const track = state.current_track;
-  const smoothPos = useSmoothPositionMs(state.playback_status, state.position_ms);
   const isFav = track ? state.favorites.some((f) => trackKey(f) === trackKey(track)) : false;
   const upNext =
     state.queue_index !== null ? state.queue[state.queue_index + 1] ?? null : null;
-  const dur = Math.max(1, state.duration_ms ?? 1);
-  const activeIdx = useMemo(
-    () => getActiveLineIndex(state.lyrics, smoothPos),
-    [state.lyrics, smoothPos]
+  const activeIdx = useActiveLyricIndex(state.lyrics, state.playback_status, state.position_ms);
+  const displayLines = useMemo(
+    () =>
+      (state.lyrics?.lines ?? []).map((l) => {
+        const raw = l.text || "...";
+        return romanizeLyrics ? romanizeText(raw) : raw;
+      }),
+    [state.lyrics, romanizeLyrics]
   );
   const activeRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
@@ -178,20 +230,11 @@ export function NowPlayingOverlay({
             )}
           </div>
 
-          <div className="w-full max-w-md flex flex-col gap-2">
-            <input
-              type="range"
-              min={0}
-              max={dur}
-              value={Math.min(dur, Math.max(0, smoothPos))}
-              onChange={(e) => api.seek(Number(e.target.value))}
-              className="w-full accent-[#F4F6FA] cursor-pointer h-1.5 bg-[#262C3D] rounded-lg"
-            />
-            <div className="flex justify-between text-[11px] font-mono-tech text-[#9BA3B4] tabular-nums">
-              <span>{formatMs(smoothPos)}</span>
-              <span>{formatMs(state.duration_ms)}</span>
-            </div>
-          </div>
+          <NowPlayingProgress
+            status={state.playback_status}
+            positionMs={state.position_ms}
+            durationMs={state.duration_ms}
+          />
 
           <div className="w-full max-w-md flex items-center justify-evenly">
             <button
@@ -270,6 +313,7 @@ export function NowPlayingOverlay({
             <div className="flex-1 overflow-y-auto pr-2 space-y-5 py-10">
               {state.lyrics.lines.map((line, i) => {
                 const isActive = Boolean(state.lyrics?.synced_lrc) && i === activeIdx;
+                const isNear = activeIdx >= 0 && Math.abs(i - activeIdx) <= 2;
                 return (
                   <button
                     key={`${i}-${line.start_ms}`}
@@ -277,17 +321,15 @@ export function NowPlayingOverlay({
                     type="button"
                     disabled={!state.lyrics?.synced_lrc}
                     onClick={() => api.seek(line.start_ms)}
-                    className={`block w-full text-left origin-left transition-all duration-300 ease-out ${
+                    className={`block w-full text-left origin-left transition-[transform,opacity,color] duration-200 ease-out ${
                       isActive
-                        ? `text-2xl font-bold scale-[1.02] ${
-                            state.reduce_effects ? "text-[#F4F6FA]" : "lyric-active-shine"
-                          }`
-                        : `text-lg font-medium text-[#9BA3B4]/45 hover:text-[#F4F6FA]/85 ${
-                            state.reduce_effects ? "" : "blur-[1px] hover:blur-none"
-                          }`
+                        ? "text-2xl font-bold scale-[1.02] text-[#FFFFFF]"
+                        : isNear
+                          ? "text-lg font-medium text-[#9BA3B4]/75 hover:text-[#F4F6FA]"
+                          : "text-lg font-medium text-[#9BA3B4]/40 hover:text-[#F4F6FA]"
                     }`}
                   >
-                    {line.text || "..."}
+                    {displayLines[i]}
                   </button>
                 );
               })}
@@ -396,21 +438,24 @@ function SkinStage({
 
 export function LyricsOverlay({
   state,
+  romanizeLyrics,
   onDismiss,
 }: {
   state: AppStateSnapshot;
+  romanizeLyrics: boolean;
   onDismiss: () => void;
 }) {
   const track = state.current_track;
   const lyrics = state.lyrics;
-  const smoothPos = useSmoothPositionMs(state.playback_status, state.position_ms);
-  const activeIdx = useMemo(() => getActiveLineIndex(lyrics, smoothPos), [lyrics, smoothPos]);
+  const activeIdx = useActiveLyricIndex(lyrics, state.playback_status, state.position_ms);
   const activeRef = useRef<HTMLButtonElement | null>(null);
-  const [romanize, setRomanize] = useState(false);
-
-  const canRomanize = useMemo(
-    () => Boolean(lyrics?.lines.some((l) => hasNonLatinScript(l.text))),
-    [lyrics]
+  const displayLines = useMemo(
+    () =>
+      (lyrics?.lines ?? []).map((l) => {
+        const raw = l.text || "...";
+        return romanizeLyrics ? romanizeText(raw) : raw;
+      }),
+    [lyrics, romanizeLyrics]
   );
 
   useEffect(() => {
@@ -447,29 +492,13 @@ export function LyricsOverlay({
           })}
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            disabled={!lyrics}
-            onClick={() => setRomanize((r) => !r)}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border text-xs font-medium transition-colors ${
-              romanize
-                ? "bg-[#F4F6FA] text-[#0B0D12] border-[#F4F6FA]"
-                : "bg-[#131722]/80 text-[#9BA3B4] border-[#1D2230] hover:text-[#F4F6FA]"
-            } disabled:opacity-40`}
-            title={canRomanize ? "Romanize non-Latin lyrics" : "Romanize lyrics"}
-          >
-            <Languages className="w-3.5 h-3.5" />
-            Romanize
-          </button>
-          <button
-            type="button"
-            onClick={onDismiss}
-            className="w-10 h-10 rounded-full bg-[#131722]/80 border border-[#1D2230] flex items-center justify-center text-[#F4F6FA] hover:bg-[#1B202E]"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onDismiss}
+          className="w-10 h-10 rounded-full bg-[#131722]/80 border border-[#1D2230] flex items-center justify-center text-[#F4F6FA] hover:bg-[#1B202E]"
+        >
+          <X className="w-5 h-5" />
+        </button>
       </header>
 
       <main className="relative z-10 flex-1 max-w-5xl w-full mx-auto grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-12 items-center min-h-0 py-4">
@@ -519,8 +548,7 @@ export function LyricsOverlay({
             lyrics.lines.map((line, i) => {
               const isSynced = Boolean(lyrics.synced_lrc);
               const isActive = isSynced && i === activeIdx;
-              const rawText = line.text || "...";
-              const display = romanize ? romanizeText(rawText) : rawText;
+              const isNear = isSynced && activeIdx >= 0 && Math.abs(i - activeIdx) <= 2;
               return (
                 <button
                   key={`${i}-${line.start_ms}`}
@@ -528,19 +556,17 @@ export function LyricsOverlay({
                   type="button"
                   disabled={!isSynced}
                   onClick={() => api.seek(line.start_ms)}
-                  className={`w-full text-left bg-transparent border-0 p-0 origin-left transition-all duration-300 ease-out focus:outline-none ${
+                  className={`w-full text-left bg-transparent border-0 p-0 origin-left transition-[transform,opacity,color] duration-200 ease-out focus:outline-none ${
                     !isSynced
                       ? "text-2xl font-semibold text-[#F4F6FA]/90"
                       : isActive
-                        ? `text-3xl font-bold scale-[1.03] ${
-                            state.reduce_effects ? "text-[#F4F6FA]" : "lyric-active-shine"
-                          }`
-                        : `text-2xl font-semibold text-[#9BA3B4]/40 hover:text-[#F4F6FA]/85 ${
-                            state.reduce_effects ? "" : "blur-[1.5px] hover:blur-none"
-                          }`
+                        ? "text-3xl font-bold scale-[1.03] text-[#FFFFFF]"
+                        : isNear
+                          ? "text-2xl font-semibold text-[#9BA3B4]/70 hover:text-[#F4F6FA]"
+                          : "text-2xl font-semibold text-[#9BA3B4]/35 hover:text-[#F4F6FA]"
                   }`}
                 >
-                  {display}
+                  {displayLines[i]}
                 </button>
               );
             })
