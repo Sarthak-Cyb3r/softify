@@ -12,7 +12,13 @@ export function TrackRow({
 }) {
   return (
     <div
-      onClick={() => api.playTrack(track)}
+      onClick={() =>
+        api.playTrack(track).catch((err) =>
+          window.dispatchEvent(
+            new CustomEvent("softify:toast", { detail: `Playback failed: ${String(err)}` }),
+          ),
+        )
+      }
       className="group flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-[#1B202E]/70 transition-colors cursor-pointer border-b border-[#1D2230]/60 last:border-b-0"
     >
       <Artwork url={track.artwork_url} title={track.title} className="w-11 h-11 rounded-lg" />

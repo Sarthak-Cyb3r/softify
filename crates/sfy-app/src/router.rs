@@ -146,12 +146,94 @@ impl ProviderRouter {
         ordered
     }
 
+    const EXTRA_SPAM_MARKERS: &[&str] = &[
+        "mashup",
+        "unplugged",
+        "ringtone",
+        "status",
+        "whatsapp",
+        "8d",
+        "nightcore",
+        "tiktok",
+        "dj",
+    ];
+
+    fn score_search_candidate(
+        query: &str,
+        track: &TrackMeta,
+        rank_in_provider: usize,
+        provider_idx: usize,
+        providers_count: usize,
+    ) -> f64 {
+        let q_norm = normalize_text(query);
+        let q_tokens: Vec<&str> = q_norm.split_whitespace().collect();
+        let q_variants = variant_tags(query);
+
+        let t_norm = normalize_text(&track.title);
+        let a_norm = track
+            .album
+            .as_deref()
+            .map(normalize_text)
+            .unwrap_or_default();
+        let combined = format!("{t_norm} {a_norm}");
+
+        let mut score = (30.0 - rank_in_provider as f64).max(0.0) * 1.4;
+
+        if !q_norm.is_empty() {
+            if t_norm == q_norm {
+                score += 40.0;
+            } else if t_norm.starts_with(&q_norm) || q_norm.starts_with(&t_norm) {
+                score += 22.0;
+            } else if !q_tokens.is_empty() && q_tokens.iter().all(|tok| t_norm.contains(tok)) {
+                score += 14.0;
+            } else if !q_tokens.is_empty() {
+                let hits = q_tokens.iter().filter(|tok| t_norm.contains(**tok)).count();
+                score += (hits as f64 / q_tokens.len() as f64) * 10.0;
+            }
+        }
+
+        // Penalize covers, instrumentals, lofi, slowed, remixes, etc. unless requested.
+        let t_variants = variant_tags(&combined);
+        let has_unrequested_variant = t_variants.iter().any(|v| !q_variants.contains(v))
+            || Self::EXTRA_SPAM_MARKERS.iter().any(|m| {
+                combined.split_whitespace().any(|w| w == *m)
+                    && !q_norm.split_whitespace().any(|w| w == *m)
+            });
+        if has_unrequested_variant {
+            score -= 50.0;
+        }
+
+        // Boost official soundtracks / real albums vs self-titled single uploads.
+        if a_norm.contains("original motion picture soundtrack") || a_norm.contains("ost") {
+            score += 20.0;
+        } else if !a_norm.is_empty() && a_norm != t_norm {
+            score += 8.0;
+        }
+
+        if track.artists.len() >= 2 {
+            score += 5.0;
+        }
+
+        if let Some(d) = track.duration_ms {
+            if (90_000..=480_000).contains(&d) {
+                score += 4.0;
+            } else if d < 60_000 {
+                score -= 20.0;
+            }
+        }
+
+        // Small tie-breaker favoring higher-priority provider (e.g. JioSaavn 320k when equally relevant).
+        score += providers_count.saturating_sub(provider_idx) as f64 * 2.0;
+        score
+    }
+
     pub async fn search(
         &self,
         query: &str,
         limit: u32,
     ) -> (Vec<TrackMeta>, Vec<ProviderDiagnostic>) {
         let providers = self.ordered_providers();
+        let providers_count = providers.len();
         let q = SearchQuery {
             text: query.to_string(),
             limit,
@@ -176,11 +258,10 @@ impl ProviderRouter {
         }
         per_provider.sort_by_key(|(idx, _, _)| *idx);
 
-        let mut merged = Vec::new();
-        let mut seen = HashSet::new();
+        let mut best_by_key: HashMap<String, (f64, TrackMeta)> = HashMap::new();
         let mut diags = Vec::new();
 
-        for (_, id, res) in per_provider {
+        for (provider_idx, id, res) in per_provider {
             match res {
                 Ok(page) => {
                     diags.push(ProviderDiagnostic {
@@ -189,15 +270,29 @@ impl ProviderRouter {
                         result_count: page.items.len(),
                         error: None,
                     });
-                    for t in page.items {
+                    for (rank_in_provider, t) in page.items.into_iter().enumerate() {
                         let artist_key = t
                             .artists
                             .first()
                             .map(|a| normalize_text(&a.name))
                             .unwrap_or_default();
                         let key = format!("{}::{}", normalize_text(&t.title), artist_key);
-                        if seen.insert(key) {
-                            merged.push(t);
+                        let score = Self::score_search_candidate(
+                            query,
+                            &t,
+                            rank_in_provider,
+                            provider_idx,
+                            providers_count,
+                        );
+                        match best_by_key.get_mut(&key) {
+                            Some((prev_score, prev_track)) if score > *prev_score => {
+                                *prev_score = score;
+                                *prev_track = t;
+                            }
+                            None => {
+                                best_by_key.insert(key, (score, t));
+                            }
+                            _ => {}
                         }
                     }
                 }
@@ -211,6 +306,14 @@ impl ProviderRouter {
                 }
             }
         }
+
+        let mut scored: Vec<(f64, TrackMeta)> = best_by_key.into_values().collect();
+        scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+        let merged = scored
+            .into_iter()
+            .take(limit.clamp(1, 50) as usize)
+            .map(|(_, t)| t)
+            .collect();
 
         (merged, diags)
     }

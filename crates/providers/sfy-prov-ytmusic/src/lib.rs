@@ -147,20 +147,43 @@ pub fn parse_search_results(v: &Value, limit: usize) -> Vec<TrackMeta> {
             continue;
         }
         let meta_runs = run_text(r, 1);
-        let mut artists = Vec::new();
-        let mut duration_ms = None;
+        let mut segments: Vec<String> = Vec::new();
+        let mut current = String::new();
         for token in &meta_runs {
             let trimmed = token.trim();
-            if trimmed == "•" || trimmed.is_empty() || trimmed == "Song" || trimmed == "Video" {
-                continue;
+            if trimmed == "•" {
+                let seg = current.trim().to_string();
+                if !seg.is_empty() && seg != "Song" && seg != "Video" {
+                    segments.push(seg);
+                }
+                current.clear();
+            } else {
+                current.push_str(token);
             }
-            if let Some(d) = parse_duration_text(trimmed) {
+        }
+        let tail = current.trim().to_string();
+        if !tail.is_empty() && tail != "Song" && tail != "Video" {
+            segments.push(tail);
+        }
+
+        let mut artists = Vec::new();
+        let mut album = None;
+        let mut duration_ms = None;
+        for seg in segments {
+            if let Some(d) = parse_duration_text(&seg) {
                 duration_ms = Some(d);
             } else if artists.is_empty() {
-                artists.push(ArtistRef {
-                    id: None,
-                    name: trimmed.to_string(),
-                });
+                for part in seg.split([',', '&']) {
+                    let name = part.trim();
+                    if !name.is_empty() {
+                        artists.push(ArtistRef {
+                            id: None,
+                            name: name.to_string(),
+                        });
+                    }
+                }
+            } else if album.is_none() {
+                album = Some(seg);
             }
         }
 
@@ -177,7 +200,7 @@ pub fn parse_search_results(v: &Value, limit: usize) -> Vec<TrackMeta> {
             provider_track_id: ProviderTrackId(video_id),
             title,
             artists,
-            album: None,
+            album,
             album_id: None,
             duration_ms,
             artwork_url,
@@ -550,6 +573,12 @@ impl MusicProvider for YtMusicProvider {
                 }
             }
         }
+
+        #[cfg(not(target_os = "android"))]
+        if let Ok(cands) = resolve_via_ytdlp(&id.0).await {
+            return Ok(cands);
+        }
+
         Err(ProviderError::Blocked)
     }
 
@@ -569,6 +598,81 @@ impl MusicProvider for YtMusicProvider {
         let v = self.post_innertube("next", &body).await?;
         Ok(parse_next_radio(&v, &id.0))
     }
+}
+
+#[cfg(not(target_os = "android"))]
+async fn resolve_via_ytdlp(video_id: &str) -> Result<Vec<StreamCandidate>, ProviderError> {
+    let vid = video_id.to_string();
+    tokio::task::spawn_blocking(move || {
+        let watch_url = format!("https://music.youtube.com/watch?v={vid}");
+        let output = std::process::Command::new("yt-dlp")
+            .args(["-J", "--no-playlist", "--no-warnings", &watch_url])
+            .output()
+            .map_err(|_| ProviderError::Blocked)?;
+        if !output.status.success() {
+            return Err(ProviderError::Blocked);
+        }
+        let v: Value = serde_json::from_slice(&output.stdout)
+            .map_err(|e| ProviderError::UpstreamChanged(e.to_string()))?;
+        let formats = v
+            .get("formats")
+            .and_then(|f| f.as_array())
+            .ok_or(ProviderError::Blocked)?;
+        let mut out = Vec::new();
+        for f in formats {
+            let vcodec = f.get("vcodec").and_then(|s| s.as_str()).unwrap_or("none");
+            let acodec = f.get("acodec").and_then(|s| s.as_str()).unwrap_or("none");
+            if vcodec != "none" || acodec == "none" {
+                continue;
+            }
+            let Some(url) = f.get("url").and_then(|u| u.as_str()) else {
+                continue;
+            };
+            let ext = f.get("ext").and_then(|e| e.as_str()).unwrap_or("");
+            let container = match ext {
+                "webm" => Container::Webm,
+                "m4a" | "mp4" => Container::Mp4,
+                _ => Container::Unknown,
+            };
+            let codec = if acodec.contains("opus") {
+                Codec::Opus
+            } else if acodec.contains("mp4a") {
+                Codec::Aac
+            } else if acodec.contains("vorbis") {
+                Codec::Vorbis
+            } else {
+                Codec::Unknown
+            };
+            let bitrate_kbps = f
+                .get("abr")
+                .and_then(|b| b.as_f64())
+                .map(|b| b.round() as u32);
+            let sample_rate_hz = f.get("asr").and_then(|r| r.as_u64()).map(|r| r as u32);
+            out.push(StreamCandidate {
+                url: url.to_string(),
+                expires_at_unix: extract_expire_param(url),
+                codec,
+                container,
+                bitrate_kbps,
+                bitrate_source: if bitrate_kbps.is_some() {
+                    BitrateSource::Declared
+                } else {
+                    BitrateSource::Unknown
+                },
+                sample_rate_hz,
+                bit_depth: None,
+                headers: vec![],
+                needs_refresh: true,
+            });
+        }
+        if out.is_empty() {
+            Err(ProviderError::Blocked)
+        } else {
+            Ok(out)
+        }
+    })
+    .await
+    .map_err(|_| ProviderError::Blocked)?
 }
 
 #[cfg(test)]

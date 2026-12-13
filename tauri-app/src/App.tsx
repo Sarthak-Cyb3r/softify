@@ -646,7 +646,15 @@ function SearchView({ state }: { state: AppStateSnapshot }) {
           <div>
             <p className="text-sm font-medium text-[#9BA3B4] mb-2">Top Result</p>
             <div
-              onClick={() => api.playTrack(filtered[0])}
+              onClick={() =>
+                api.playTrack(filtered[0]).catch((err) =>
+                  window.dispatchEvent(
+                    new CustomEvent("softify:toast", {
+                      detail: `Playback failed: ${String(err)}`,
+                    }),
+                  ),
+                )
+              }
               className="rounded-2xl bg-[#131722] border border-[#1D2230] p-4 flex items-center gap-4 cursor-pointer hover:bg-[#1B202E]"
             >
               <Artwork
