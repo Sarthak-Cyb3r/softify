@@ -1580,6 +1580,13 @@ function SettingsView({
   onToggleRomanizeLyrics: (next: boolean) => void;
   onOpenDiagnostics: () => void;
 }) {
+  const [otaStatus, setOtaStatus] = useState<import("./api").OtaStatus | null>(null);
+  const [otaBusy, setOtaBusy] = useState(false);
+
+  useEffect(() => {
+    api.getOtaStatus().then(setOtaStatus).catch(() => {});
+  }, []);
+
   return (
     <div className="flex flex-col gap-5 pb-6 max-w-3xl">
       <div className="flex items-center justify-between">
@@ -1667,6 +1674,72 @@ function SettingsView({
               }`}
             />
           </button>
+        </div>
+      </div>
+
+      <div className="rounded-2xl bg-[#131722] border border-[#1D2230] p-5 flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-semibold text-[#F4F6FA]">Over-The-Air UI Updates</p>
+            <p className="text-xs text-[#9BA3B4]">
+              {otaStatus?.ota_active
+                ? `Active: OTA v${otaStatus.ota_version} (Built-in v${otaStatus.builtin_version})`
+                : `Active: Built-in v${otaStatus?.builtin_version ?? "5.0.0"}`}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={otaBusy}
+              onClick={() => {
+                setOtaBusy(true);
+                api
+                  .checkOtaUpdate()
+                  .then((res) => {
+                    setOtaStatus(res);
+                    window.dispatchEvent(
+                      new CustomEvent("softify:toast", {
+                        detail: res.update_available
+                          ? `UI v${res.ota_version} installed — click Reload UI`
+                          : "UI is up to date",
+                      }),
+                    );
+                  })
+                  .catch((err) =>
+                    window.dispatchEvent(
+                      new CustomEvent("softify:toast", { detail: `OTA check: ${String(err)}` }),
+                    ),
+                  )
+                  .finally(() => setOtaBusy(false));
+              }}
+              className="px-3.5 py-1.5 rounded-full bg-[#F4F6FA] text-[#0B0D12] text-xs font-semibold disabled:opacity-50"
+            >
+              {otaBusy ? "Checking..." : "Check UI Update"}
+            </button>
+            {otaStatus?.ota_active && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => window.location.reload()}
+                  className="px-3 py-1.5 rounded-full bg-[#1B202E] text-[#F4F6FA] text-xs font-medium border border-[#262C3D]"
+                >
+                  Reload UI
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    api.rollbackOta().then((res) => {
+                      setOtaStatus(res);
+                      window.location.reload();
+                    });
+                  }}
+                  className="px-3 py-1.5 rounded-full bg-[#1B202E] text-[#9BA3B4] text-xs font-medium"
+                >
+                  Revert
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </div>
 

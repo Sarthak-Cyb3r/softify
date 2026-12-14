@@ -1,3 +1,6 @@
+mod ota;
+
+use ota::{OtaManager, OtaStatus};
 use sfy_app::{AppStateSnapshot, ImportSummaryDto, SoftifyApp};
 use sfy_audio::EngineHandle;
 use sfy_domain::{QualityPreference, TrackMeta};
@@ -11,6 +14,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 struct AppState {
     app: Arc<SoftifyApp>,
+    ota: Arc<OtaManager>,
 }
 
 fn default_data_dir(app_handle: &AppHandle) -> PathBuf {
@@ -201,6 +205,24 @@ fn save_user_lyrics(
     state.app.save_user_lyrics(synced_lrc, plain_text)
 }
 
+#[tauri::command]
+fn get_ota_status(state: State<'_, AppState>) -> OtaStatus {
+    state.ota.status(false, None)
+}
+
+#[tauri::command]
+async fn check_ota_update(
+    state: State<'_, AppState>,
+    manifest_url: Option<String>,
+) -> Result<OtaStatus, String> {
+    state.ota.check_and_install(manifest_url.as_deref()).await
+}
+
+#[tauri::command]
+fn rollback_ota(state: State<'_, AppState>) -> Result<OtaStatus, String> {
+    state.ota.rollback()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -232,8 +254,28 @@ pub fn run() {
                 }
             });
 
-            app.manage(AppState { app: core });
+            let ota = Arc::new(OtaManager::new(&data_dir, env!("CARGO_PKG_VERSION")));
+            app.manage(AppState { app: core, ota });
             Ok(())
+        })
+        .register_uri_scheme_protocol("softify-ota", |ctx, request| {
+            let app_handle = ctx.app_handle();
+            let path = request.uri().path();
+            if let Some(state) = app_handle.try_state::<AppState>() {
+                if let Some((bytes, mime)) = state.ota.serve_asset(path) {
+                    return tauri::http::Response::builder()
+                        .status(200)
+                        .header("Content-Type", mime)
+                        .header("Access-Control-Allow-Origin", "*")
+                        .body(bytes)
+                        .unwrap_or_default();
+                }
+            }
+            tauri::http::Response::builder()
+                .status(404)
+                .header("Access-Control-Allow-Origin", "*")
+                .body(Vec::new())
+                .unwrap_or_default()
         })
         .on_window_event(|window, event| {
             if matches!(
@@ -272,6 +314,9 @@ pub fn run() {
             set_reduce_effects,
             adjust_lyrics_offset,
             save_user_lyrics,
+            get_ota_status,
+            check_ota_update,
+            rollback_ota,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Softify Tauri application");

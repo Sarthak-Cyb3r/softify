@@ -153,4 +153,18 @@ export const api = {
     invoke<void>("adjust_lyrics_offset", { deltaMs }),
   saveUserLyrics: (syncedLrc: string | null, plainText: string | null) =>
     invoke<void>("save_user_lyrics", { syncedLrc, plainText }),
+  getOtaStatus: () => invoke<OtaStatus>("get_ota_status"),
+  checkOtaUpdate: (manifestUrl?: string) =>
+    invoke<OtaStatus>("check_ota_update", { manifestUrl: manifestUrl ?? null }),
+  rollbackOta: () => invoke<OtaStatus>("rollback_ota"),
 };
+
+export interface OtaStatus {
+  builtin_version: string;
+  ota_version?: string | null;
+  ota_active: boolean;
+  entry_js?: string | null;
+  entry_css?: string | null;
+  update_available: boolean;
+  last_error?: string | null;
+}
