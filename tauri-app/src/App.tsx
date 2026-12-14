@@ -3,12 +3,15 @@ import {
   Activity,
   ArrowLeft,
   AudioWaveform,
+  Check,
+  Disc3,
   Heart,
   Home,
   Library,
   ListMusic,
   Mic2,
   Pause,
+  Pencil,
   Play,
   Plus,
   Repeat,
@@ -19,6 +22,7 @@ import {
   SkipBack,
   SkipForward,
   Sliders,
+  Trash2,
 } from "lucide-react";
 import {
   api,
@@ -26,6 +30,7 @@ import {
   trackArtist,
   trackKey,
   type AppStateSnapshot,
+  type ArtistProfileDto,
   type PlaylistSummaryDto,
   type TrackMeta,
 } from "./api";
@@ -66,6 +71,7 @@ export default function App() {
   const [state, setState] = useState<AppStateSnapshot>(INITIAL_STATE);
   const [route, setRoute] = useState<NavRoute>("home");
   const [selectedPlaylist, setSelectedPlaylist] = useState<PlaylistSummaryDto | null>(null);
+  const [selectedArtist, setSelectedArtist] = useState<string | null>(null);
   const [showNowPlaying, setShowNowPlaying] = useState(false);
   const [showQueue, setShowQueue] = useState(false);
   const [showLyrics, setShowLyrics] = useState(false);
@@ -126,8 +132,19 @@ export default function App() {
       timer = setTimeout(() => setToast(null), 2400);
     };
     window.addEventListener("softify:toast", onToast);
+    const onOpenArtist = (e: Event) => {
+      const artistName = (e as CustomEvent<string>).detail;
+      if (!artistName) return;
+      setSelectedPlaylist(null);
+      setShowNowPlaying(false);
+      setShowLyrics(false);
+      setShowQueue(false);
+      setSelectedArtist(artistName);
+    };
+    window.addEventListener("softify:openArtist", onOpenArtist);
     return () => {
       window.removeEventListener("softify:toast", onToast);
+      window.removeEventListener("softify:openArtist", onOpenArtist);
       if (timer) clearTimeout(timer);
     };
   }, []);
@@ -143,6 +160,7 @@ export default function App() {
 
   const selectRoute = (id: NavRoute) => {
     setSelectedPlaylist(null);
+    setSelectedArtist(null);
     setRoute(id);
   };
 
@@ -207,7 +225,13 @@ export default function App() {
 
         {/* Main Scrollable Content */}
         <main className="flex-1 min-w-0 overflow-y-auto p-5 md:p-7">
-          {selectedPlaylist ? (
+          {selectedArtist ? (
+            <ArtistProfileView
+              artistName={selectedArtist}
+              favorites={state.favorites}
+              onBack={() => setSelectedArtist(null)}
+            />
+          ) : selectedPlaylist ? (
             <PlaylistDetailView
               playlist={selectedPlaylist}
               favorites={state.favorites}
@@ -843,18 +867,38 @@ function LibraryView({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {state.playlists.map((pl) => (
-              <button
+              <div
                 key={pl.id}
-                type="button"
                 onClick={() => onOpenPlaylist(pl)}
-                className="flex items-center gap-3 p-3.5 rounded-2xl bg-[#131722] border border-[#1D2230] hover:bg-[#1B202E] text-left"
+                className="group flex items-center gap-3 p-3.5 rounded-2xl bg-[#131722] border border-[#1D2230] hover:bg-[#1B202E] cursor-pointer text-left"
               >
-                <Artwork url={null} title={pl.name} className="w-14 h-14 rounded-xl" />
-                <div className="min-w-0">
+                {pl.artwork_url ? (
+                  <Artwork url={pl.artwork_url} title={pl.name} className="w-14 h-14 rounded-xl" />
+                ) : (
+                  <div className="w-14 h-14 rounded-xl shrink-0 bg-gradient-to-br from-[#232A3E] to-[#161B29] border border-[#2A3248] flex items-center justify-center text-[#9BA3B4]">
+                    <ListMusic className="w-6 h-6" />
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-[#F4F6FA] truncate">{pl.name}</p>
                   <p className="text-xs text-[#9BA3B4]">{pl.track_count} tracks</p>
                 </div>
-              </button>
+                <button
+                  type="button"
+                  title="Delete playlist"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    api.deletePlaylist(pl.id).then(() =>
+                      window.dispatchEvent(
+                        new CustomEvent("softify:toast", { detail: `Deleted '${pl.name}'` }),
+                      ),
+                    );
+                  }}
+                  className="p-2 rounded-full text-[#6E7687] hover:text-[#FF5449] hover:bg-[#262C3D]/70 opacity-0 group-hover:opacity-100 transition-opacity"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
             ))}
           </div>
         </>
@@ -893,15 +937,40 @@ function PlaylistDetailView({
   onBack: () => void;
 }) {
   const [tracks, setTracks] = useState<TrackMeta[]>([]);
+  const [plName, setPlName] = useState(playlist.name);
+  const [renaming, setRenaming] = useState(false);
+  const [draftName, setDraftName] = useState(playlist.name);
   const favSet = useMemo(() => new Set(favorites.map(trackKey)), [favorites]);
 
-  useEffect(() => {
+  const reloadTracks = () => {
     api.playlistTracks(playlist.id).then(setTracks).catch(() => {});
+  };
+
+  useEffect(() => {
+    setPlName(playlist.name);
+    setDraftName(playlist.name);
+    reloadTracks();
   }, [playlist.id]);
+
+  const submitRename = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = draftName.trim();
+    if (!trimmed) return;
+    api
+      .renamePlaylist(playlist.id, trimmed)
+      .then(() => {
+        setPlName(trimmed);
+        setRenaming(false);
+        window.dispatchEvent(
+          new CustomEvent("softify:toast", { detail: `Renamed playlist to '${trimmed}'` }),
+        );
+      })
+      .catch(() => {});
+  };
 
   return (
     <div className="flex flex-col gap-5 pb-6">
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 flex-wrap">
         <button
           type="button"
           onClick={onBack}
@@ -909,21 +978,91 @@ function PlaylistDetailView({
         >
           <ArrowLeft className="w-4 h-4" />
         </button>
+        {playlist.artwork_url ? (
+          <Artwork url={playlist.artwork_url} title={plName} className="w-12 h-12 rounded-xl" />
+        ) : (
+          <div className="w-12 h-12 rounded-xl shrink-0 bg-gradient-to-br from-[#232A3E] to-[#161B29] border border-[#2A3248] flex items-center justify-center text-[#9BA3B4]">
+            <ListMusic className="w-5 h-5" />
+          </div>
+        )}
         <div className="flex-1 min-w-0">
-          <h1 className="font-display text-2xl font-bold text-[#F4F6FA] truncate">
-            {playlist.name}
-          </h1>
+          {renaming ? (
+            <form onSubmit={submitRename} className="flex items-center gap-2">
+              <input
+                value={draftName}
+                onChange={(e) => setDraftName(e.target.value)}
+                autoFocus
+                className="px-3 py-1 rounded-lg bg-[#131722] border border-[#262C3D] text-sm text-[#F4F6FA] focus:outline-none focus:border-[#F4F6FA]"
+              />
+              <button
+                type="submit"
+                className="p-1.5 rounded-full bg-[#F4F6FA] text-[#0B0D12]"
+                title="Save name"
+              >
+                <Check className="w-3.5 h-3.5" />
+              </button>
+            </form>
+          ) : (
+            <div className="flex items-center gap-2">
+              <h1 className="font-display text-2xl font-bold text-[#F4F6FA] truncate">
+                {plName}
+              </h1>
+              <button
+                type="button"
+                title="Rename playlist"
+                onClick={() => setRenaming(true)}
+                className="p-1.5 rounded-full text-[#9BA3B4] hover:text-[#F4F6FA] hover:bg-[#1B202E]"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
           <p className="text-xs text-[#9BA3B4]">{tracks.length} tracks</p>
         </div>
-        {tracks.length > 0 && (
+        <div className="flex items-center gap-2">
+          {tracks.length > 0 && (
+            <>
+              <button
+                type="button"
+                onClick={() => api.playTrack(tracks[0])}
+                className="px-4 py-2 rounded-full bg-[#F4F6FA] text-[#0B0D12] text-xs font-semibold"
+              >
+                Play All
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  for (const t of tracks) {
+                    await api.enqueue(t);
+                  }
+                  window.dispatchEvent(
+                    new CustomEvent("softify:toast", {
+                      detail: `Queued ${tracks.length} tracks`,
+                    }),
+                  );
+                }}
+                className="px-3.5 py-2 rounded-full bg-[#1B202E] text-[#F4F6FA] text-xs font-medium border border-[#262C3D]"
+              >
+                Queue All
+              </button>
+            </>
+          )}
           <button
             type="button"
-            onClick={() => api.playTrack(tracks[0])}
-            className="px-4 py-2 rounded-full bg-[#F4F6FA] text-[#0B0D12] text-xs font-semibold"
+            title="Delete playlist"
+            onClick={() => {
+              api.deletePlaylist(playlist.id).then(() => {
+                window.dispatchEvent(
+                  new CustomEvent("softify:toast", { detail: `Deleted '${plName}'` }),
+                );
+                onBack();
+              });
+            }}
+            className="p-2 rounded-full bg-[#1B202E] text-[#9BA3B4] hover:text-[#FF5449] border border-[#262C3D]"
           >
-            Play
+            <Trash2 className="w-4 h-4" />
           </button>
-        )}
+        </div>
       </div>
 
       <div className="rounded-2xl bg-[#131722] border border-[#1D2230] px-2">
@@ -932,9 +1071,159 @@ function PlaylistDetailView({
             key={`pl-${i}-${trackKey(t)}`}
             track={t}
             isFavorite={favSet.has(trackKey(t))}
+            onRemove={() => {
+              api.removeFromPlaylist(playlist.id, t).then(() => {
+                setTracks((prev) =>
+                  prev.filter(
+                    (item) =>
+                      !(
+                        item.provider === t.provider &&
+                        item.provider_track_id === t.provider_track_id
+                      ),
+                  ),
+                );
+              });
+            }}
           />
         ))}
       </div>
+    </div>
+  );
+}
+
+function ArtistProfileView({
+  artistName,
+  favorites,
+  onBack,
+}: {
+  artistName: string;
+  favorites: TrackMeta[];
+  onBack: () => void;
+}) {
+  const [profile, setProfile] = useState<ArtistProfileDto | null>(null);
+  const [loading, setLoading] = useState(true);
+  const favSet = useMemo(() => new Set(favorites.map(trackKey)), [favorites]);
+
+  useEffect(() => {
+    setLoading(true);
+    api
+      .getArtistProfile(artistName)
+      .then(setProfile)
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [artistName]);
+
+  return (
+    <div className="flex flex-col gap-6 pb-6">
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1B2236] via-[#131722] to-[#0E111A] border border-[#262C3D] p-6">
+        {profile?.artwork_url && (
+          <img
+            src={profile.artwork_url}
+            alt=""
+            className="absolute inset-0 w-full h-full object-cover opacity-20 blur-2xl scale-110 pointer-events-none"
+          />
+        )}
+        <div className="relative flex flex-col sm:flex-row sm:items-end gap-5">
+          <button
+            type="button"
+            onClick={onBack}
+            className="self-start sm:self-start p-2 rounded-full bg-[#0B0D12]/60 border border-white/10 text-[#F4F6FA]"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <Artwork
+            url={profile?.artwork_url ?? null}
+            title={artistName}
+            className="w-24 h-24 rounded-full border-2 border-white/15 shadow-2xl"
+          />
+          <div className="flex-1 min-w-0">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/10 text-[10px] font-mono-tech uppercase tracking-wider text-[#E2E8F5]">
+              Artist Profile
+            </span>
+            <h1 className="font-display text-3xl md:text-4xl font-extrabold text-[#F4F6FA] truncate mt-1.5">
+              {profile?.name ?? artistName}
+            </h1>
+            <p className="text-xs text-[#9BA3B4] mt-1">
+              {loading
+                ? "Loading discography..."
+                : `${profile?.top_tracks.length ?? 0} top tracks · ${
+                    profile?.albums.length ?? 0
+                  } releases`}
+            </p>
+          </div>
+          {profile && profile.top_tracks.length > 0 && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => api.playTrack(profile.top_tracks[0])}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#F4F6FA] text-[#0B0D12] text-xs font-semibold"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                Play Top
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  for (const t of profile.top_tracks.slice(0, 10)) {
+                    await api.enqueue(t);
+                  }
+                  window.dispatchEvent(
+                    new CustomEvent("softify:toast", {
+                      detail: `Queued ${Math.min(10, profile.top_tracks.length)} tracks by ${artistName}`,
+                    }),
+                  );
+                }}
+                className="px-3.5 py-2 rounded-full bg-[#1B202E] text-[#F4F6FA] text-xs font-medium border border-[#262C3D]"
+              >
+                Queue Top
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="font-display text-lg font-bold text-[#F4F6FA]">Popular Tracks</h2>
+        <div className="rounded-2xl bg-[#131722] border border-[#1D2230] px-2">
+          {loading ? (
+            <p className="text-xs text-[#9BA3B4] p-4">Fetching tracks for {artistName}...</p>
+          ) : profile && profile.top_tracks.length > 0 ? (
+            profile.top_tracks.map((t, i) => (
+              <TrackRow
+                key={`art-${i}-${trackKey(t)}`}
+                track={t}
+                isFavorite={favSet.has(trackKey(t))}
+              />
+            ))
+          ) : (
+            <p className="text-xs text-[#9BA3B4] p-4">No tracks found for this artist.</p>
+          )}
+        </div>
+      </section>
+
+      {profile && profile.albums.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <h2 className="font-display text-lg font-bold text-[#F4F6FA]">Albums & Singles</h2>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+            {profile.albums.map((alb) => (
+              <div
+                key={alb.title}
+                className="rounded-2xl bg-[#131722] border border-[#1D2230] p-3 flex flex-col gap-2"
+              >
+                {alb.artwork_url ? (
+                  <Artwork url={alb.artwork_url} title={alb.title} className="w-full aspect-square rounded-xl" />
+                ) : (
+                  <div className="w-full aspect-square rounded-xl bg-[#1B202E] flex items-center justify-center text-[#6E7687]">
+                    <Disc3 className="w-8 h-8" />
+                  </div>
+                )}
+                <p className="text-xs font-semibold text-[#F4F6FA] truncate">{alb.title}</p>
+                <p className="text-[11px] text-[#9BA3B4]">{alb.track_count} tracks</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

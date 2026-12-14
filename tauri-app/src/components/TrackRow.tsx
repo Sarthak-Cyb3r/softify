@@ -1,15 +1,18 @@
 import React from "react";
-import { Heart, ListEnd, ListPlus } from "lucide-react";
+import { Heart, ListEnd, ListPlus, Trash2 } from "lucide-react";
 import { api, formatMs, trackArtist, type TrackMeta } from "../api";
 import { Artwork } from "./Artwork";
 
 export function TrackRow({
   track,
   isFavorite,
+  onRemove,
 }: {
   track: TrackMeta;
   isFavorite: boolean;
+  onRemove?: () => void;
 }) {
+  const primaryArtist = track.artists[0]?.name;
   return (
     <div
       onClick={() =>
@@ -24,7 +27,22 @@ export function TrackRow({
       <Artwork url={track.artwork_url} title={track.title} className="w-11 h-11 rounded-lg" />
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium text-[#F4F6FA] truncate">{track.title}</p>
-        <p className="text-xs text-[#9BA3B4] truncate">{trackArtist(track)}</p>
+        {primaryArtist ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              window.dispatchEvent(
+                new CustomEvent("softify:openArtist", { detail: primaryArtist }),
+              );
+            }}
+            className="text-xs text-[#9BA3B4] hover:text-[#F4F6FA] hover:underline truncate text-left max-w-full block"
+          >
+            {trackArtist(track)}
+          </button>
+        ) : (
+          <p className="text-xs text-[#9BA3B4] truncate">{trackArtist(track)}</p>
+        )}
       </div>
       <span className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-medium tracking-wide bg-white/[0.03] text-[#9BA3B4]/85 border border-white/[0.06]">
         <span
@@ -76,6 +94,16 @@ export function TrackRow({
             }`}
           />
         </button>
+        {onRemove && (
+          <button
+            type="button"
+            title="Remove from playlist"
+            onClick={onRemove}
+            className="p-2 rounded-full text-[#9BA3B4] hover:text-[#FF5449] hover:bg-[#262C3D]/60 transition-colors"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
+        )}
       </div>
     </div>
   );

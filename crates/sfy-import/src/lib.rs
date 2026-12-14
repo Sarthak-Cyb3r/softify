@@ -107,6 +107,12 @@ impl SpotifyPublicImporter {
         let id = parse_spotify_playlist_id(input)
             .ok_or_else(|| format!("invalid Spotify playlist identifier: {input}"))?;
 
+        if let Some((title, tracks)) = self.fetch_via_web_player_pagination(&id).await {
+            if !tracks.is_empty() {
+                return Ok((title, tracks));
+            }
+        }
+
         let embed_url = format!("https://open.spotify.com/embed/playlist/{id}");
         if let Ok(resp) = self.client.get(&embed_url).send().await {
             if resp.status().is_success() {
@@ -141,6 +147,131 @@ impl SpotifyPublicImporter {
             .map_err(|e| format!("failed to read Spotify playlist HTML: {e}"))?;
 
         parse_spotify_playlist_html(&html)
+    }
+
+    async fn fetch_anonymous_token(&self, playlist_id: &str) -> Option<String> {
+        let token_url =
+            "https://open.spotify.com/get_access_token?reason=transport&productType=web_player";
+        if let Ok(resp) = self.client.get(token_url).send().await {
+            if resp.status().is_success() {
+                if let Ok(v) = resp.json::<Value>().await {
+                    if let Some(tok) = v.get("accessToken").and_then(|t| t.as_str()) {
+                        if !tok.is_empty() {
+                            return Some(tok.to_string());
+                        }
+                    }
+                }
+            }
+        }
+        let page_url = format!("https://open.spotify.com/playlist/{playlist_id}");
+        if let Ok(resp) = self.client.get(&page_url).send().await {
+            if resp.status().is_success() {
+                if let Ok(html) = resp.text().await {
+                    if let Some(idx) = html.find("\"accessToken\":\"") {
+                        let rest = &html[idx + "\"accessToken\":\"".len()..];
+                        if let Some(end) = rest.find('"') {
+                            let tok = &rest[..end];
+                            if !tok.is_empty() {
+                                return Some(tok.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    async fn fetch_via_web_player_pagination(
+        &self,
+        playlist_id: &str,
+    ) -> Option<(String, Vec<ImportedTrack>)> {
+        let token = self.fetch_anonymous_token(playlist_id).await?;
+        let meta_url = format!("https://api.spotify.com/v1/playlists/{playlist_id}?fields=name");
+        let title = match self.client.get(&meta_url).bearer_auth(&token).send().await {
+            Ok(resp) if resp.status().is_success() => resp
+                .json::<Value>()
+                .await
+                .ok()
+                .and_then(|v| v.get("name").and_then(|n| n.as_str()).map(String::from))
+                .unwrap_or_else(|| "Imported Spotify Playlist".into()),
+            _ => "Imported Spotify Playlist".into(),
+        };
+
+        let mut all_tracks = Vec::new();
+        let mut offset = 0usize;
+        let limit = 100usize;
+        while offset < 2000 {
+            let page_url = format!(
+                "https://api.spotify.com/v1/playlists/{playlist_id}/tracks?offset={offset}&limit={limit}"
+            );
+            let resp = self
+                .client
+                .get(&page_url)
+                .bearer_auth(&token)
+                .send()
+                .await
+                .ok()?;
+            if !resp.status().is_success() {
+                break;
+            }
+            let v = resp.json::<Value>().await.ok()?;
+            let items = v.get("items").and_then(|i| i.as_array())?;
+            if items.is_empty() {
+                break;
+            }
+            for item in items {
+                let Some(track) = item.get("track") else {
+                    continue;
+                };
+                let Some(name) = track.get("name").and_then(|n| n.as_str()) else {
+                    continue;
+                };
+                if name.trim().is_empty() {
+                    continue;
+                }
+                let artists: Vec<String> = track
+                    .get("artists")
+                    .and_then(|a| a.as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|x| {
+                                x.get("name").and_then(|n| n.as_str()).map(String::from)
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let album = track
+                    .get("album")
+                    .and_then(|a| a.get("name"))
+                    .and_then(|n| n.as_str())
+                    .map(String::from);
+                let duration_ms = track.get("duration_ms").and_then(|d| d.as_u64());
+                let isrc = track
+                    .get("external_ids")
+                    .and_then(|e| e.get("isrc"))
+                    .and_then(|s| s.as_str())
+                    .map(String::from);
+                all_tracks.push(ImportedTrack {
+                    title: name.to_string(),
+                    artists,
+                    album,
+                    duration_ms,
+                    isrc,
+                });
+            }
+            let has_next = v.get("next").is_some_and(|n| !n.is_null());
+            if !has_next || items.len() < limit {
+                break;
+            }
+            offset += limit;
+        }
+
+        if all_tracks.is_empty() {
+            None
+        } else {
+            Some((title, all_tracks))
+        }
     }
 }
 

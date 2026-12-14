@@ -43,6 +43,22 @@ pub struct PlaylistSummaryDto {
     pub id: String,
     pub name: String,
     pub track_count: u32,
+    pub artwork_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ArtistAlbumDto {
+    pub title: String,
+    pub artwork_url: Option<String>,
+    pub track_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ArtistProfileDto {
+    pub name: String,
+    pub artwork_url: Option<String>,
+    pub top_tracks: Vec<TrackMeta>,
+    pub albums: Vec<ArtistAlbumDto>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -132,6 +148,7 @@ fn to_playlist_dto(p: PlaylistSummary) -> PlaylistSummaryDto {
         id: p.id.0,
         name: p.name,
         track_count: p.track_count,
+        artwork_url: p.artwork_url,
     }
 }
 
@@ -365,6 +382,96 @@ impl SoftifyApp {
         self.library
             .playlist_tracks(&PlaylistId(playlist_id.into()))
             .unwrap_or_default()
+    }
+
+    pub fn rename_playlist(&self, playlist_id: &str, name: &str) -> Result<(), String> {
+        let trimmed = name.trim();
+        if trimmed.is_empty() {
+            return Err("Playlist name cannot be empty".into());
+        }
+        self.library
+            .rename_playlist(&PlaylistId(playlist_id.into()), trimmed)
+            .map_err(|e| e.to_string())?;
+        self.refresh_playlists_state();
+        Ok(())
+    }
+
+    pub fn delete_playlist(&self, playlist_id: &str) -> Result<(), String> {
+        self.library
+            .delete_playlist(&PlaylistId(playlist_id.into()))
+            .map_err(|e| e.to_string())?;
+        self.refresh_playlists_state();
+        Ok(())
+    }
+
+    pub fn remove_from_playlist(&self, playlist_id: &str, track: TrackMeta) -> Result<(), String> {
+        self.library
+            .remove_from_playlist(&PlaylistId(playlist_id.into()), &track)
+            .map_err(|e| e.to_string())?;
+        self.refresh_playlists_state();
+        Ok(())
+    }
+
+    fn refresh_playlists_state(&self) {
+        let playlists = self
+            .library
+            .list_playlists()
+            .unwrap_or_default()
+            .into_iter()
+            .map(to_playlist_dto)
+            .collect();
+        let mut st = self.state.lock().unwrap();
+        st.playlists = playlists;
+        let _ = self.events_tx.send(st.clone());
+    }
+
+    pub async fn artist_profile(&self, name: &str) -> ArtistProfileDto {
+        let clean_name = name.trim();
+        let needle = clean_name.to_lowercase();
+        let (items, _) = self.router.search(clean_name, 30).await;
+        let mut exact: Vec<TrackMeta> = items
+            .iter()
+            .filter(|t| {
+                t.artists
+                    .iter()
+                    .any(|a| a.name.to_lowercase().contains(&needle))
+            })
+            .cloned()
+            .collect();
+        if exact.is_empty() {
+            exact = items;
+        }
+        let artwork_url = exact.iter().find_map(|t| t.artwork_url.clone());
+
+        let mut album_map: std::collections::BTreeMap<String, (Option<String>, usize)> =
+            std::collections::BTreeMap::new();
+        for t in &exact {
+            if let Some(alb) = t.album.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                let entry = album_map
+                    .entry(alb.to_string())
+                    .or_insert_with(|| (t.artwork_url.clone(), 0));
+                if entry.0.is_none() {
+                    entry.0 = t.artwork_url.clone();
+                }
+                entry.1 += 1;
+            }
+        }
+        let albums: Vec<ArtistAlbumDto> = album_map
+            .into_iter()
+            .take(12)
+            .map(|(title, (art, count))| ArtistAlbumDto {
+                title,
+                artwork_url: art,
+                track_count: count,
+            })
+            .collect();
+
+        ArtistProfileDto {
+            name: clean_name.to_string(),
+            artwork_url,
+            top_tracks: exact.into_iter().take(20).collect(),
+            albums,
+        }
     }
 
     pub async fn import_spotify_playlist(

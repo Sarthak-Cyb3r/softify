@@ -40,6 +40,20 @@ export interface PlaylistSummaryDto {
   id: string;
   name: string;
   track_count: number;
+  artwork_url?: string | null;
+}
+
+export interface ArtistAlbumDto {
+  title: string;
+  artwork_url?: string | null;
+  track_count: number;
+}
+
+export interface ArtistProfileDto {
+  name: string;
+  artwork_url?: string | null;
+  top_tracks: TrackMeta[];
+  albums: ArtistAlbumDto[];
 }
 
 export interface ImportSummaryDto {
@@ -145,6 +159,14 @@ export const api = {
     invoke<void>("add_to_playlist", { playlistId, track }),
   playlistTracks: (playlistId: string) =>
     invoke<TrackMeta[]>("playlist_tracks", { playlistId }),
+  renamePlaylist: (playlistId: string, name: string) =>
+    invoke<void>("rename_playlist", { playlistId, name }),
+  deletePlaylist: (playlistId: string) =>
+    invoke<void>("delete_playlist", { playlistId }),
+  removeFromPlaylist: (playlistId: string, track: TrackMeta) =>
+    invoke<void>("remove_from_playlist", { playlistId, track }),
+  getArtistProfile: (name: string) =>
+    invoke<ArtistProfileDto>("get_artist_profile", { name }),
   toggleShuffle: () => invoke<void>("toggle_shuffle"),
   cycleRepeat: () => invoke<void>("cycle_repeat"),
   setReduceEffects: (enabled: boolean) =>

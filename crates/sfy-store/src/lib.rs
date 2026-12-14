@@ -294,6 +294,34 @@ impl Store for SqliteStore {
         Ok(())
     }
 
+    fn rename_playlist(&self, id: &PlaylistId, new_name: &str) -> Result<(), StoreError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| StoreError::Backend(e.to_string()))?;
+        conn.execute(
+            "UPDATE playlist SET name = ?2 WHERE id = ?1",
+            params![id.0, new_name],
+        )
+        .map_err(|e| StoreError::Backend(e.to_string()))?;
+        Ok(())
+    }
+
+    fn delete_playlist(&self, id: &PlaylistId) -> Result<(), StoreError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| StoreError::Backend(e.to_string()))?;
+        conn.execute(
+            "DELETE FROM playlist_item WHERE playlist_id = ?1",
+            params![id.0],
+        )
+        .map_err(|e| StoreError::Backend(e.to_string()))?;
+        conn.execute("DELETE FROM playlist WHERE id = ?1", params![id.0])
+            .map_err(|e| StoreError::Backend(e.to_string()))?;
+        Ok(())
+    }
+
     fn add_to_playlist(
         &self,
         playlist_id: &PlaylistId,
@@ -313,6 +341,23 @@ impl Store for SqliteStore {
         conn.execute(
             "INSERT INTO playlist_item (playlist_id, position, track_id) VALUES (?1, ?2, ?3)",
             params![playlist_id.0, next_pos, track_id.0],
+        )
+        .map_err(|e| StoreError::Backend(e.to_string()))?;
+        Ok(())
+    }
+
+    fn remove_from_playlist(
+        &self,
+        playlist_id: &PlaylistId,
+        track_id: &TrackId,
+    ) -> Result<(), StoreError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| StoreError::Backend(e.to_string()))?;
+        conn.execute(
+            "DELETE FROM playlist_item WHERE playlist_id = ?1 AND track_id = ?2",
+            params![playlist_id.0, track_id.0],
         )
         .map_err(|e| StoreError::Backend(e.to_string()))?;
         Ok(())
@@ -342,7 +387,12 @@ impl Store for SqliteStore {
             .map_err(|e| StoreError::Backend(e.to_string()))?;
         let mut stmt = conn
             .prepare(
-                r#"SELECT p.id, p.name, COUNT(pi.track_id)
+                r#"SELECT p.id, p.name, COUNT(pi.track_id),
+                          (SELECT t.artwork_url
+                           FROM playlist_item pi2
+                           JOIN track t ON t.id = pi2.track_id
+                           WHERE pi2.playlist_id = p.id AND t.artwork_url IS NOT NULL
+                           ORDER BY pi2.position ASC LIMIT 1)
                    FROM playlist p
                    LEFT JOIN playlist_item pi ON pi.playlist_id = p.id
                    GROUP BY p.id
@@ -356,6 +406,7 @@ impl Store for SqliteStore {
                     id: PlaylistId(r.get(0)?),
                     name: r.get(1)?,
                     track_count: count.max(0) as u32,
+                    artwork_url: r.get(3)?,
                 })
             })
             .map_err(|e| StoreError::Backend(e.to_string()))?;

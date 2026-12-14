@@ -32,6 +32,14 @@ impl LibraryService {
         Ok(id)
     }
 
+    pub fn rename_playlist(&self, id: &PlaylistId, new_name: &str) -> Result<(), StoreError> {
+        self.store.rename_playlist(id, new_name)
+    }
+
+    pub fn delete_playlist(&self, id: &PlaylistId) -> Result<(), StoreError> {
+        self.store.delete_playlist(id)
+    }
+
     pub fn list_playlists(&self) -> Result<Vec<PlaylistSummary>, StoreError> {
         self.store.list_playlists()
     }
@@ -44,6 +52,15 @@ impl LibraryService {
         let tid = canonical_track_id(track);
         self.store.save_track(&tid, track)?;
         self.store.add_to_playlist(playlist_id, &tid)
+    }
+
+    pub fn remove_from_playlist(
+        &self,
+        playlist_id: &PlaylistId,
+        track: &TrackMeta,
+    ) -> Result<(), StoreError> {
+        let tid = canonical_track_id(track);
+        self.store.remove_from_playlist(playlist_id, &tid)
     }
 
     pub fn playlist_tracks(&self, playlist_id: &PlaylistId) -> Result<Vec<TrackMeta>, StoreError> {

@@ -14,6 +14,7 @@ pub struct PlaylistSummary {
     pub id: PlaylistId,
     pub name: String,
     pub track_count: u32,
+    pub artwork_url: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -94,12 +95,25 @@ pub trait Store: Send + Sync {
     ) -> Result<Vec<(TrackId, TrackMeta)>, StoreError>;
 
     fn create_playlist(&self, id: &PlaylistId, name: &str) -> Result<(), StoreError>;
+    fn rename_playlist(&self, _id: &PlaylistId, _new_name: &str) -> Result<(), StoreError> {
+        Ok(())
+    }
+    fn delete_playlist(&self, _id: &PlaylistId) -> Result<(), StoreError> {
+        Ok(())
+    }
     fn list_playlists(&self) -> Result<Vec<PlaylistSummary>, StoreError>;
     fn add_to_playlist(
         &self,
         playlist_id: &PlaylistId,
         track_id: &TrackId,
     ) -> Result<(), StoreError>;
+    fn remove_from_playlist(
+        &self,
+        _playlist_id: &PlaylistId,
+        _track_id: &TrackId,
+    ) -> Result<(), StoreError> {
+        Ok(())
+    }
     fn list_playlist_tracks(&self, playlist_id: &PlaylistId) -> Result<Vec<TrackId>, StoreError>;
     fn list_playlist_track_metas(
         &self,

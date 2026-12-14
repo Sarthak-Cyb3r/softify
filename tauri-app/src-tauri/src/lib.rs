@@ -1,7 +1,7 @@
 mod ota;
 
 use ota::{OtaManager, OtaStatus};
-use sfy_app::{AppStateSnapshot, ImportSummaryDto, SoftifyApp};
+use sfy_app::{AppStateSnapshot, ArtistProfileDto, ImportSummaryDto, SoftifyApp};
 use sfy_audio::EngineHandle;
 use sfy_domain::{QualityPreference, TrackMeta};
 use sfy_ports::{MusicProvider, PlatformServices};
@@ -177,6 +177,37 @@ fn playlist_tracks(state: State<'_, AppState>, playlist_id: String) -> Vec<Track
 }
 
 #[tauri::command]
+fn rename_playlist(
+    state: State<'_, AppState>,
+    playlist_id: String,
+    name: String,
+) -> Result<(), String> {
+    state.app.rename_playlist(&playlist_id, &name)
+}
+
+#[tauri::command]
+fn delete_playlist(state: State<'_, AppState>, playlist_id: String) -> Result<(), String> {
+    state.app.delete_playlist(&playlist_id)
+}
+
+#[tauri::command]
+fn remove_from_playlist(
+    state: State<'_, AppState>,
+    playlist_id: String,
+    track: TrackMeta,
+) -> Result<(), String> {
+    state.app.remove_from_playlist(&playlist_id, track)
+}
+
+#[tauri::command]
+async fn get_artist_profile(
+    state: State<'_, AppState>,
+    name: String,
+) -> Result<ArtistProfileDto, String> {
+    Ok(state.app.artist_profile(&name).await)
+}
+
+#[tauri::command]
 fn toggle_shuffle(state: State<'_, AppState>) {
     state.app.toggle_shuffle();
 }
@@ -315,6 +346,10 @@ pub fn run() {
             create_playlist,
             add_to_playlist,
             playlist_tracks,
+            rename_playlist,
+            delete_playlist,
+            remove_from_playlist,
+            get_artist_profile,
             toggle_shuffle,
             cycle_repeat,
             set_reduce_effects,
