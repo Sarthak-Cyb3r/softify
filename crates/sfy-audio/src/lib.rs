@@ -510,26 +510,39 @@ impl EngineHandle {
         }
     }
 
+    pub fn set_eq_enabled(&self, enabled: bool) {
+        self.eq_state.set_enabled(enabled);
+    }
+
     pub fn set_eq_bands(&self, gains_db: &[f32], preamp_db: f32) {
         self.eq_state.set_bands(gains_db, preamp_db);
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn set_spatial_config(
         &self,
+        widening_enabled: bool,
         widening_3d_pct: u32,
         eight_d_enabled: bool,
         eight_d_speed_hz: f32,
         eight_d_depth_pct: u32,
+        reverb_enabled: bool,
         reverb_mix_pct: u32,
         reverb_room_pct: u32,
+        reverb_damp_pct: u32,
+        mono_enabled: bool,
     ) {
         self.spatial_state.set_config(
+            widening_enabled,
             widening_3d_pct,
             eight_d_enabled,
             eight_d_speed_hz,
             eight_d_depth_pct,
+            reverb_enabled,
             reverb_mix_pct,
             reverb_room_pct,
+            reverb_damp_pct,
+            mono_enabled,
         );
     }
 
@@ -866,7 +879,7 @@ fn run_decode_loop(
         }
     };
 
-    let ring_cap_samples = (out_rate as usize) * (out_channels as usize) * 2;
+    let ring_cap_samples = (out_rate as usize) * (out_channels as usize) / 2;
     let (mut prod, cons) = RingBuffer::<f32>::new(ring_cap_samples);
     let delivered_samples = Arc::new(AtomicU64::new(0));
     let mut base_seek_ms = 0u64;

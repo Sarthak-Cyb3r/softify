@@ -100,6 +100,11 @@ fn set_quality_mode(state: State<'_, AppState>, mode: String) {
 }
 
 #[tauri::command]
+fn set_eq_enabled(state: State<'_, AppState>, enabled: bool) {
+    state.app.set_eq_enabled(enabled);
+}
+
+#[tauri::command]
 fn set_eq_bands(state: State<'_, AppState>, gains_db: Vec<f32>, preamp_db: f32) {
     state.app.set_eq_bands(gains_db, preamp_db);
 }
@@ -110,22 +115,31 @@ fn set_mix_config(state: State<'_, AppState>, gapless: bool, crossfade_ms: u32) 
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 fn set_spatial_config(
     state: State<'_, AppState>,
+    widening_enabled: bool,
     widening_3d_pct: u32,
     eight_d_enabled: bool,
     eight_d_speed_hz: f32,
     eight_d_depth_pct: u32,
+    reverb_enabled: bool,
     reverb_mix_pct: u32,
     reverb_room_pct: u32,
+    reverb_damp_pct: u32,
+    mono_enabled: bool,
 ) {
     state.app.set_spatial_config(
+        widening_enabled,
         widening_3d_pct,
         eight_d_enabled,
         eight_d_speed_hz,
         eight_d_depth_pct,
+        reverb_enabled,
         reverb_mix_pct,
         reverb_room_pct,
+        reverb_damp_pct,
+        mono_enabled,
     );
 }
 
@@ -234,6 +248,7 @@ pub fn run() {
             next,
             prev,
             set_quality_mode,
+            set_eq_enabled,
             set_eq_bands,
             set_mix_config,
             set_spatial_config,

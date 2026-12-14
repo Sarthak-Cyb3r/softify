@@ -120,26 +120,23 @@ export const api = {
   next: () => invoke<void>("next"),
   prev: () => invoke<void>("prev"),
   setQualityMode: (mode: string) => invoke<void>("set_quality_mode", { mode }),
+  setEqEnabled: (enabled: boolean) => invoke<void>("set_eq_enabled", { enabled }),
   setEqBands: (gainsDb: number[], preampDb: number) =>
     invoke<void>("set_eq_bands", { gainsDb, preampDb }),
   setMixConfig: (gapless: boolean, crossfadeMs: number) =>
     invoke<void>("set_mix_config", { gapless, crossfadeMs }),
-  setSpatialConfig: (
-    widening3dPct: number,
-    eightDEnabled: boolean,
-    eightDSpeedHz: number,
-    eightDDepthPct: number,
-    reverbMixPct: number,
-    reverbRoomPct: number,
-  ) =>
-    invoke<void>("set_spatial_config", {
-      widening3dPct,
-      eightDEnabled,
-      eightDSpeedHz,
-      eightDDepthPct,
-      reverbMixPct,
-      reverbRoomPct,
-    }),
+  setSpatialConfig: (params: {
+    wideningEnabled: boolean;
+    widening3dPct: number;
+    eightDEnabled: boolean;
+    eightDSpeedHz: number;
+    eightDDepthPct: number;
+    reverbEnabled: boolean;
+    reverbMixPct: number;
+    reverbRoomPct: number;
+    reverbDampPct: number;
+    monoEnabled: boolean;
+  }) => invoke<void>("set_spatial_config", params),
   importSpotifyPlaylist: (input: string, name?: string) =>
     invoke<ImportSummaryDto>("import_spotify_playlist", { input, name: name ?? null }),
   toggleFavorite: (track: TrackMeta) => invoke<boolean>("toggle_favorite", { track }),

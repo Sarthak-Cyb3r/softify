@@ -920,30 +920,86 @@ function PlaylistDetailView({
   );
 }
 
+function SwitchToggle({
+  enabled,
+  onToggle,
+}: {
+  enabled: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      className={`w-11 h-6 rounded-full transition-colors p-0.5 shrink-0 ${
+        enabled ? "bg-[#F4F6FA]" : "bg-[#262C3D]"
+      }`}
+    >
+      <div
+        className={`w-5 h-5 rounded-full transition-transform ${
+          enabled ? "translate-x-5 bg-[#0B0D12]" : "translate-x-0 bg-[#9BA3B4]"
+        }`}
+      />
+    </button>
+  );
+}
+
 function AudioLabView({ state }: { state: AppStateSnapshot }) {
+  const [eqEnabled, setEqEnabled] = useState(true);
   const [preset, setPreset] = useState("Flat");
   const [gainsDb, setGainsDb] = useState<number[]>(() => Array(14).fill(0));
   const [preampDb, setPreampDb] = useState(0);
   const [quality, setQuality] = useState("320");
   const [gapless, setGapless] = useState(true);
   const [crossfadeSec, setCrossfadeSec] = useState(0);
-  const [widening3d, setWidening3d] = useState(0);
-  const [eightDEnabled, setEightDEnabled] = useState(false);
-  const [eightDSpeed, setEightDSpeed] = useState(0.16);
-  const [eightDDepth, setEightDDepth] = useState(75);
-  const [reverbMix, setReverbMix] = useState(0);
-  const [reverbRoom, setReverbRoom] = useState(55);
 
-  const pushSpatial = (
-    w = widening3d,
-    ed = eightDEnabled,
-    sp = eightDSpeed,
-    dp = eightDDepth,
-    rm = reverbMix,
-    rr = reverbRoom,
-  ) => {
-    api.setSpatialConfig(w, ed, sp, dp, rm, rr).catch(() => {});
+  const [wideningEnabled, setWideningEnabled] = useState(false);
+  const [widening3d, setWidening3d] = useState(65);
+  const [eightDEnabled, setEightDEnabled] = useState(false);
+  const [eightDPreset, setEightDPreset] = useState<"Chill" | "Balanced" | "Extreme">("Balanced");
+  const [eightDSpeed, setEightDSpeed] = useState(0.16);
+  const [eightDDepth, setEightDDepth] = useState(85);
+  const [reverbEnabled, setReverbEnabled] = useState(false);
+  const [reverbPreset, setReverbPreset] = useState<"Room" | "Studio" | "Hall" | "Cathedral" | "Dreamy">("Room");
+  const [reverbMix, setReverbMix] = useState(35);
+  const [reverbRoom, setReverbRoom] = useState(55);
+  const [reverbDamp, setReverbDamp] = useState(45);
+  const [monoEnabled, setMonoEnabled] = useState(false);
+
+  const reportErr = (err: unknown) => {
+    window.dispatchEvent(
+      new CustomEvent("softify:toast", { detail: `Audio Lab error: ${String(err)}` }),
+    );
   };
+
+  const pushSpatial = (overrides?: {
+    wideningEnabled?: boolean;
+    widening3dPct?: number;
+    eightDEnabled?: boolean;
+    eightDSpeedHz?: number;
+    eightDDepthPct?: number;
+    reverbEnabled?: boolean;
+    reverbMixPct?: number;
+    reverbRoomPct?: number;
+    reverbDampPct?: number;
+    monoEnabled?: boolean;
+  }) => {
+    api
+      .setSpatialConfig({
+        wideningEnabled: overrides?.wideningEnabled ?? wideningEnabled,
+        widening3dPct: overrides?.widening3dPct ?? widening3d,
+        eightDEnabled: overrides?.eightDEnabled ?? eightDEnabled,
+        eightDSpeedHz: overrides?.eightDSpeedHz ?? eightDSpeed,
+        eightDDepthPct: overrides?.eightDDepthPct ?? eightDDepth,
+        reverbEnabled: overrides?.reverbEnabled ?? reverbEnabled,
+        reverbMixPct: overrides?.reverbMixPct ?? reverbMix,
+        reverbRoomPct: overrides?.reverbRoomPct ?? reverbRoom,
+        reverbDampPct: overrides?.reverbDampPct ?? reverbDamp,
+        monoEnabled: overrides?.monoEnabled ?? monoEnabled,
+      })
+      .catch(reportErr);
+  };
+
   const bands = ["32", "64", "125", "250", "500", "1k", "2k", "3k", "4k", "6k", "8k", "10k", "12k", "16k"];
   const presetGains: Record<string, number[]> = {
     Flat: Array(14).fill(0),
@@ -956,42 +1012,58 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
     setGainsDb(nextGains);
     setPreampDb(nextPreamp);
     setPreset(nextPreset);
-    api.setEqBands(nextGains, nextPreamp).catch(() => {});
+    api.setEqBands(nextGains, nextPreamp).catch(reportErr);
   };
 
   return (
     <div className="flex flex-col gap-6 pb-6">
       <div className="flex items-center justify-between gap-4">
-        <h1 className="font-display text-3xl font-bold text-[#F4F6FA]">Audio & DSP Lab</h1>
+        <h1 className="font-display text-3xl font-bold text-[#F4F6FA]">Audio Lab</h1>
         <span className="px-3 py-1 rounded-full bg-[#1F2536] border border-[#262C3D] font-mono-tech text-[11px] text-[#E2E8F5]">
-          32-BIT FLOAT PIPELINE
+          32-BIT FLOAT · MOCHY DSP
         </span>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        {[...Object.keys(presetGains), ...(preset === "Custom" ? ["Custom"] : [])].map((p) => (
-          <button
-            key={p}
-            type="button"
-            onClick={() => {
-              const target = presetGains[p];
-              if (target) applyEq([...target], preampDb, p);
+      {/* Equalizer Card with ON/OFF Toggle */}
+      <div className="rounded-2xl bg-[#131722] border border-[#1D2230] p-5 flex flex-col gap-4">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-[#F4F6FA]">14-Band Parametric Equalizer</h2>
+            <p className="text-xs text-[#9BA3B4]">{eqEnabled ? preset : "Bypassed"}</p>
+          </div>
+          <SwitchToggle
+            enabled={eqEnabled}
+            onToggle={() => {
+              const next = !eqEnabled;
+              setEqEnabled(next);
+              api.setEqEnabled(next).catch(reportErr);
             }}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-medium ${
-              preset === p
-                ? "bg-[#F4F6FA] text-[#0B0D12]"
-                : "bg-[#131722] border border-[#1D2230] text-[#9BA3B4]"
-            }`}
-          >
-            {p}
-          </button>
-        ))}
-      </div>
+          />
+        </div>
 
-      <div className="rounded-2xl bg-[#131722] border border-[#1D2230] p-5 flex flex-col gap-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-semibold text-[#F4F6FA]">14-Band Parametric Equalizer</h2>
-          <div className="flex items-center gap-3">
+        <div className="flex flex-wrap gap-2">
+          {[...Object.keys(presetGains), ...(preset === "Custom" ? ["Custom"] : [])].map((p) => (
+            <button
+              key={p}
+              type="button"
+              disabled={!eqEnabled}
+              onClick={() => {
+                const target = presetGains[p];
+                if (target) applyEq([...target], preampDb, p);
+              }}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-medium disabled:opacity-40 ${
+                preset === p
+                  ? "bg-[#F4F6FA] text-[#0B0D12]"
+                  : "bg-[#1B202E] text-[#9BA3B4]"
+              }`}
+            >
+              {p}
+            </button>
+          ))}
+        </div>
+
+        <div className={`flex flex-col gap-4 ${eqEnabled ? "" : "opacity-40 pointer-events-none"}`}>
+          <div className="flex items-center justify-between">
             <label className="flex items-center gap-2 font-mono-tech text-[11px] text-[#9BA3B4]">
               <span>Preamp {preampDb > 0 ? `+${preampDb.toFixed(1)}` : preampDb.toFixed(1)} dB</span>
               <input
@@ -1001,46 +1073,322 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
                 step={0.5}
                 value={preampDb}
                 onChange={(e) => applyEq(gainsDb, Number(e.target.value), preset)}
-                className="w-24 accent-[#F4F6FA] cursor-pointer"
+                className="w-28 accent-[#F4F6FA] cursor-pointer"
               />
             </label>
-            <span className="font-mono-tech text-[11px] text-[#6E7687]">
-              ±12.0 dB · Real-Time Biquad
-            </span>
+            <span className="font-mono-tech text-[11px] text-[#6E7687]">±12.0 dB · Zero-Latency</span>
           </div>
-        </div>
-        <div className="grid grid-cols-[repeat(14,minmax(0,1fr))] gap-1.5 items-end pt-1">
-          {bands.map((freq, idx) => {
-            const val = gainsDb[idx] ?? 0;
-            return (
-              <div key={freq} className="flex flex-col items-center gap-2">
-                <span className="font-mono-tech text-[9px] text-[#9BA3B4] tabular-nums">
-                  {val > 0 ? `+${val.toFixed(1)}` : val.toFixed(1)}
-                </span>
-                <input
-                  type="range"
-                  min={-12}
-                  max={12}
-                  step={0.5}
-                  value={val}
-                  aria-label={`${freq} Hz band`}
-                  onChange={(e) => {
-                    const next = [...gainsDb];
-                    next[idx] = Number(e.target.value);
-                    applyEq(next, preampDb, "Custom");
-                  }}
-                  style={{ writingMode: "vertical-lr", direction: "rtl" }}
-                  className="h-28 w-3 accent-[#F4F6FA] cursor-pointer"
-                />
-                <span className="font-mono-tech text-[9px] text-[#6E7687]">{freq}</span>
-              </div>
-            );
-          })}
+          <div className="grid grid-cols-[repeat(14,minmax(0,1fr))] gap-1.5 items-end pt-1">
+            {bands.map((freq, idx) => {
+              const val = gainsDb[idx] ?? 0;
+              return (
+                <div key={freq} className="flex flex-col items-center gap-2">
+                  <span className="font-mono-tech text-[9px] text-[#9BA3B4] tabular-nums">
+                    {val > 0 ? `+${val.toFixed(1)}` : val.toFixed(1)}
+                  </span>
+                  <input
+                    type="range"
+                    min={-12}
+                    max={12}
+                    step={0.5}
+                    value={val}
+                    aria-label={`${freq} Hz band`}
+                    onChange={(e) => {
+                      const next = [...gainsDb];
+                      next[idx] = Number(e.target.value);
+                      applyEq(next, preampDb, "Custom");
+                    }}
+                    style={{ writingMode: "vertical-lr", direction: "rtl" }}
+                    className="h-28 w-3 accent-[#F4F6FA] cursor-pointer"
+                  />
+                  <span className="font-mono-tech text-[9px] text-[#6E7687]">{freq}</span>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
 
+      {/* 3D Sims Card with ON/OFF Toggle */}
+      <div className="rounded-2xl bg-[#131722] border border-[#1D2230] p-5 flex flex-col gap-4">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-[#F4F6FA]">3D Sims · Spatial Width</h2>
+            <p className="text-xs text-[#9BA3B4]">
+              Mid/side stereo expansion and Haas early-reflection room depth
+            </p>
+          </div>
+          <SwitchToggle
+            enabled={wideningEnabled}
+            onToggle={() => {
+              const next = !wideningEnabled;
+              setWideningEnabled(next);
+              pushSpatial({ wideningEnabled: next });
+            }}
+          />
+        </div>
+        {wideningEnabled && (
+          <label className="flex items-center justify-between gap-4 text-xs text-[#9BA3B4]">
+            <span className="font-mono-tech">Room Sound: {widening3d}%</span>
+            <input
+              type="range"
+              min={10}
+              max={100}
+              step={5}
+              value={widening3d}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                setWidening3d(v);
+                pushSpatial({ widening3dPct: v });
+              }}
+              className="w-56 accent-[#F4F6FA] cursor-pointer"
+            />
+          </label>
+        )}
+      </div>
+
+      {/* Reverb Card with ON/OFF Toggle & Presets */}
+      <div className="rounded-2xl bg-[#131722] border border-[#1D2230] p-5 flex flex-col gap-4">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-[#F4F6FA]">Reverb</h2>
+            <p className="text-xs text-[#9BA3B4]">
+              {reverbEnabled ? `${reverbPreset} · ${reverbMix}% mix` : "Off"}
+            </p>
+          </div>
+          <SwitchToggle
+            enabled={reverbEnabled}
+            onToggle={() => {
+              const next = !reverbEnabled;
+              setReverbEnabled(next);
+              pushSpatial({ reverbEnabled: next });
+            }}
+          />
+        </div>
+        {reverbEnabled && (
+          <>
+            <div className="flex flex-wrap gap-2">
+              {(
+                [
+                  ["Room", 30, 45, 50],
+                  ["Studio", 25, 35, 65],
+                  ["Hall", 45, 75, 40],
+                  ["Cathedral", 55, 92, 30],
+                  ["Dreamy", 65, 88, 20],
+                ] as const
+              ).map(([name, m, r, d]) => (
+                <button
+                  key={name}
+                  type="button"
+                  onClick={() => {
+                    setReverbPreset(name);
+                    setReverbMix(m);
+                    setReverbRoom(r);
+                    setReverbDamp(d);
+                    pushSpatial({ reverbMixPct: m, reverbRoomPct: r, reverbDampPct: d });
+                  }}
+                  className={`px-3 py-1 rounded-full text-xs font-medium ${
+                    reverbPreset === name
+                      ? "bg-[#F4F6FA] text-[#0B0D12]"
+                      : "bg-[#1B202E] text-[#9BA3B4]"
+                  }`}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+            <label className="flex items-center justify-between gap-4 text-xs text-[#9BA3B4]">
+              <span className="font-mono-tech">Mix: {reverbMix}%</span>
+              <input
+                type="range"
+                min={5}
+                max={80}
+                step={5}
+                value={reverbMix}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setReverbMix(v);
+                  pushSpatial({ reverbMixPct: v });
+                }}
+                className="w-56 accent-[#F4F6FA] cursor-pointer"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-4 text-xs text-[#9BA3B4]">
+              <span className="font-mono-tech">Room size: {reverbRoom}%</span>
+              <input
+                type="range"
+                min={10}
+                max={100}
+                step={5}
+                value={reverbRoom}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setReverbRoom(v);
+                  pushSpatial({ reverbRoomPct: v });
+                }}
+                className="w-56 accent-[#F4F6FA] cursor-pointer"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-4 text-xs text-[#9BA3B4]">
+              <span className="font-mono-tech">Damping: {reverbDamp}%</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={reverbDamp}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setReverbDamp(v);
+                  pushSpatial({ reverbDampPct: v });
+                }}
+                className="w-56 accent-[#F4F6FA] cursor-pointer"
+              />
+            </label>
+          </>
+        )}
+      </div>
+
+      {/* 8D Audio Card with ON/OFF Toggle & Presets */}
+      <div className="rounded-2xl bg-[#131722] border border-[#1D2230] p-5 flex flex-col gap-4">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-[#F4F6FA]">8D Audio</h2>
+            <p className="text-xs text-[#9BA3B4]">
+              Rotating spatial sound that moves around you
+            </p>
+          </div>
+          <SwitchToggle
+            enabled={eightDEnabled}
+            onToggle={() => {
+              const next = !eightDEnabled;
+              setEightDEnabled(next);
+              pushSpatial({ eightDEnabled: next });
+            }}
+          />
+        </div>
+        {eightDEnabled && (
+          <>
+            <div className="flex flex-wrap gap-2">
+              {(
+                [
+                  ["Chill", 0.08, 65],
+                  ["Balanced", 0.16, 85],
+                  ["Extreme", 0.5, 100],
+                ] as const
+              ).map(([name, sp, dp]) => (
+                <button
+                  key={name}
+                  type="button"
+                  onClick={() => {
+                    setEightDPreset(name);
+                    setEightDSpeed(sp);
+                    setEightDDepth(dp);
+                    pushSpatial({ eightDSpeedHz: sp, eightDDepthPct: dp });
+                  }}
+                  className={`px-3 py-1 rounded-full text-xs font-medium ${
+                    eightDPreset === name
+                      ? "bg-[#F4F6FA] text-[#0B0D12]"
+                      : "bg-[#1B202E] text-[#9BA3B4]"
+                  }`}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+            <label className="flex items-center justify-between gap-4 text-xs text-[#9BA3B4]">
+              <span className="font-mono-tech">
+                Rotation speed: {eightDSpeed.toFixed(2)} Hz (~{(1 / eightDSpeed).toFixed(1)}s/round)
+              </span>
+              <input
+                type="range"
+                min={0.05}
+                max={1.0}
+                step={0.05}
+                value={eightDSpeed}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setEightDSpeed(v);
+                  pushSpatial({ eightDSpeedHz: v });
+                }}
+                className="w-56 accent-[#F4F6FA] cursor-pointer"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-4 text-xs text-[#9BA3B4]">
+              <span className="font-mono-tech">Spatial depth: {eightDDepth}%</span>
+              <input
+                type="range"
+                min={10}
+                max={100}
+                step={5}
+                value={eightDDepth}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setEightDDepth(v);
+                  pushSpatial({ eightDDepthPct: v });
+                }}
+                className="w-56 accent-[#F4F6FA] cursor-pointer"
+              />
+            </label>
+          </>
+        )}
+      </div>
+
+      {/* Mono Audio Toggle */}
+      <div className="rounded-2xl bg-[#131722] border border-[#1D2230] p-5 flex items-center justify-between gap-3">
+        <div>
+          <h2 className="text-base font-semibold text-[#F4F6FA]">Mono Audio</h2>
+          <p className="text-xs text-[#9BA3B4]">Combine left and right channels into one mono mix</p>
+        </div>
+        <SwitchToggle
+          enabled={monoEnabled}
+          onToggle={() => {
+            const next = !monoEnabled;
+            setMonoEnabled(next);
+            pushSpatial({ monoEnabled: next });
+          }}
+        />
+      </div>
+
+      {/* Transition Card */}
+      <div className="rounded-2xl bg-[#131722] border border-[#1D2230] p-5 flex flex-col gap-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-base font-semibold text-[#F4F6FA]">Transition</h2>
+            <p className="text-xs text-[#9BA3B4]">
+              Gapless album continuity and equal-power track crossfade
+            </p>
+          </div>
+          <SwitchToggle
+            enabled={gapless}
+            onToggle={() => {
+              const next = !gapless;
+              setGapless(next);
+              api.setMixConfig(next, Math.round(crossfadeSec * 1000)).catch(reportErr);
+            }}
+          />
+        </div>
+        <label className="flex items-center justify-between gap-4 text-xs text-[#9BA3B4]">
+          <span className="font-mono-tech">Manual Crossfade: {crossfadeSec.toFixed(1)}s</span>
+          <input
+            type="range"
+            min={0}
+            max={12}
+            step={0.5}
+            value={crossfadeSec}
+            onChange={(e) => {
+              const sec = Number(e.target.value);
+              setCrossfadeSec(sec);
+              api.setMixConfig(gapless, Math.round(sec * 1000)).catch(reportErr);
+            }}
+            className="w-56 accent-[#F4F6FA] cursor-pointer"
+          />
+        </label>
+      </div>
+
+      {/* Audio Quality */}
       <div className="rounded-2xl bg-[#131722] border border-[#1D2230] p-5 flex flex-col gap-3">
-        <h2 className="text-base font-semibold text-[#F4F6FA]">Stream Quality & Resampling</h2>
+        <h2 className="text-base font-semibold text-[#F4F6FA]">Audio Quality</h2>
         <div className="flex flex-wrap gap-2">
           {[
             ["max", "Max Quality"],
@@ -1055,9 +1403,7 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
                 api.setQualityMode(id);
               }}
               className={`px-3.5 py-1.5 rounded-full text-xs font-medium ${
-                quality === id
-                  ? "bg-[#F4F6FA] text-[#0B0D12]"
-                  : "bg-[#1B202E] text-[#9BA3B4]"
+                quality === id ? "bg-[#F4F6FA] text-[#0B0D12]" : "bg-[#1B202E] text-[#9BA3B4]"
               }`}
             >
               {label}
@@ -1070,169 +1416,6 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
             {state.format_report.source_sample_rate_hz} Hz -&gt;{" "}
             {state.format_report.output_sample_rate_hz} Hz · f32 interleaved PCM
           </p>
-        )}
-      </div>
-
-      <div className="rounded-2xl bg-[#131722] border border-[#1D2230] p-5 flex flex-col gap-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-base font-semibold text-[#F4F6FA]">Gapless & Crossfade</h2>
-            <p className="text-xs text-[#9BA3B4]">
-              Seamless zero-gap transitions and equal-power track blending
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              const next = !gapless;
-              setGapless(next);
-              api.setMixConfig(next, Math.round(crossfadeSec * 1000)).catch(() => {});
-            }}
-            className={`w-11 h-6 rounded-full transition-colors p-0.5 ${
-              gapless ? "bg-[#F4F6FA]" : "bg-[#262C3D]"
-            }`}
-          >
-            <div
-              className={`w-5 h-5 rounded-full transition-transform ${
-                gapless ? "translate-x-5 bg-[#0B0D12]" : "translate-x-0 bg-[#9BA3B4]"
-              }`}
-            />
-          </button>
-        </div>
-
-        <label className="flex items-center justify-between gap-4 text-xs text-[#9BA3B4]">
-          <span className="font-mono-tech">Crossfade Duration: {crossfadeSec.toFixed(1)}s</span>
-          <input
-            type="range"
-            min={0}
-            max={12}
-            step={0.5}
-            value={crossfadeSec}
-            onChange={(e) => {
-              const sec = Number(e.target.value);
-              setCrossfadeSec(sec);
-              api.setMixConfig(gapless, Math.round(sec * 1000)).catch(() => {});
-            }}
-            className="w-56 accent-[#F4F6FA] cursor-pointer"
-          />
-        </label>
-      </div>
-
-      <div className="rounded-2xl bg-[#131722] border border-[#1D2230] p-5 flex flex-col gap-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-base font-semibold text-[#F4F6FA]">
-              Mochy Spatial Engine (3D · 8D · Reverb)
-            </h2>
-            <p className="text-xs text-[#9BA3B4]">
-              Real-time mid/side 3D widening, 8D orbital rotation, and studio reverb
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              const next = !eightDEnabled;
-              setEightDEnabled(next);
-              pushSpatial(widening3d, next);
-            }}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-medium ${
-              eightDEnabled
-                ? "bg-[#F4F6FA] text-[#0B0D12]"
-                : "bg-[#1B202E] text-[#9BA3B4]"
-            }`}
-          >
-            8D Audio: {eightDEnabled ? "ON" : "OFF"}
-          </button>
-        </div>
-
-        <label className="flex items-center justify-between gap-4 text-xs text-[#9BA3B4]">
-          <span className="font-mono-tech">3D Stereo Widening: {widening3d}%</span>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            step={5}
-            value={widening3d}
-            onChange={(e) => {
-              const v = Number(e.target.value);
-              setWidening3d(v);
-              pushSpatial(v);
-            }}
-            className="w-56 accent-[#F4F6FA] cursor-pointer"
-          />
-        </label>
-
-        {eightDEnabled && (
-          <>
-            <label className="flex items-center justify-between gap-4 text-xs text-[#9BA3B4]">
-              <span className="font-mono-tech">8D Speed: {eightDSpeed.toFixed(2)} Hz</span>
-              <input
-                type="range"
-                min={0.05}
-                max={1.0}
-                step={0.05}
-                value={eightDSpeed}
-                onChange={(e) => {
-                  const v = Number(e.target.value);
-                  setEightDSpeed(v);
-                  pushSpatial(widening3d, eightDEnabled, v);
-                }}
-                className="w-56 accent-[#F4F6FA] cursor-pointer"
-              />
-            </label>
-            <label className="flex items-center justify-between gap-4 text-xs text-[#9BA3B4]">
-              <span className="font-mono-tech">8D Depth: {eightDDepth}%</span>
-              <input
-                type="range"
-                min={10}
-                max={100}
-                step={5}
-                value={eightDDepth}
-                onChange={(e) => {
-                  const v = Number(e.target.value);
-                  setEightDDepth(v);
-                  pushSpatial(widening3d, eightDEnabled, eightDSpeed, v);
-                }}
-                className="w-56 accent-[#F4F6FA] cursor-pointer"
-              />
-            </label>
-          </>
-        )}
-
-        <label className="flex items-center justify-between gap-4 text-xs text-[#9BA3B4]">
-          <span className="font-mono-tech">Studio Reverb Mix: {reverbMix}%</span>
-          <input
-            type="range"
-            min={0}
-            max={60}
-            step={5}
-            value={reverbMix}
-            onChange={(e) => {
-              const v = Number(e.target.value);
-              setReverbMix(v);
-              pushSpatial(widening3d, eightDEnabled, eightDSpeed, eightDDepth, v);
-            }}
-            className="w-56 accent-[#F4F6FA] cursor-pointer"
-          />
-        </label>
-
-        {reverbMix > 0 && (
-          <label className="flex items-center justify-between gap-4 text-xs text-[#9BA3B4]">
-            <span className="font-mono-tech">Reverb Room Size: {reverbRoom}%</span>
-            <input
-              type="range"
-              min={10}
-              max={100}
-              step={5}
-              value={reverbRoom}
-              onChange={(e) => {
-                const v = Number(e.target.value);
-                setReverbRoom(v);
-                pushSpatial(widening3d, eightDEnabled, eightDSpeed, eightDDepth, reverbMix, v);
-              }}
-              className="w-56 accent-[#F4F6FA] cursor-pointer"
-            />
-          </label>
         )}
       </div>
     </div>

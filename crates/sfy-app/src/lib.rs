@@ -242,6 +242,10 @@ impl SoftifyApp {
         self.log(format!("Quality preference set to {pref:?}"));
     }
 
+    pub fn set_eq_enabled(&self, enabled: bool) {
+        self.engine.set_eq_enabled(enabled);
+    }
+
     pub fn set_eq_bands(&self, gains_db: Vec<f32>, preamp_db: f32) {
         self.engine.set_eq_bands(&gains_db, preamp_db);
     }
@@ -253,22 +257,31 @@ impl SoftifyApp {
         ));
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn set_spatial_config(
         &self,
+        widening_enabled: bool,
         widening_3d_pct: u32,
         eight_d_enabled: bool,
         eight_d_speed_hz: f32,
         eight_d_depth_pct: u32,
+        reverb_enabled: bool,
         reverb_mix_pct: u32,
         reverb_room_pct: u32,
+        reverb_damp_pct: u32,
+        mono_enabled: bool,
     ) {
         self.engine.set_spatial_config(
+            widening_enabled,
             widening_3d_pct,
             eight_d_enabled,
             eight_d_speed_hz,
             eight_d_depth_pct,
+            reverb_enabled,
             reverb_mix_pct,
             reverb_room_pct,
+            reverb_damp_pct,
+            mono_enabled,
         );
     }
 
