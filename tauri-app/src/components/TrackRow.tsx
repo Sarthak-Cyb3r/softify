@@ -26,8 +26,13 @@ export function TrackRow({
         <p className="text-sm font-medium text-[#F4F6FA] truncate">{track.title}</p>
         <p className="text-xs text-[#9BA3B4] truncate">{trackArtist(track)}</p>
       </div>
-      <span className="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-mono-tech uppercase bg-[#1F2536] text-[#E2E8F5] border border-[#262C3D]">
-        {track.provider}
+      <span className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-medium tracking-wide bg-white/[0.03] text-[#9BA3B4]/85 border border-white/[0.06]">
+        <span
+          className={`w-1.5 h-1.5 rounded-full ${
+            track.provider === "jiosaavn" ? "bg-emerald-400/80" : "bg-rose-400/80"
+          }`}
+        />
+        {track.provider === "jiosaavn" ? "JioSaavn" : track.provider === "ytmusic" ? "YT Music" : track.provider}
       </span>
       <span className="hidden md:inline-block w-11 text-right text-xs font-mono-tech text-[#6E7687] tabular-nums">
         {formatMs(track.duration_ms)}

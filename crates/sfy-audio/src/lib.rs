@@ -620,12 +620,21 @@ impl EngineHandle {
     }
 }
 
+enum TrackDecoder {
+    Symphonia(Box<dyn symphonia::core::codecs::Decoder>),
+    Opus {
+        dec: Box<opus_pure::OpusDecoder>,
+        channels: usize,
+        out_buf: Vec<f32>,
+    },
+}
+
 struct DecodedTrack {
     format: Box<dyn symphonia::core::formats::FormatReader>,
     track_id: u32,
     src_channels: usize,
     out_channels: u16,
-    decoder: Box<dyn symphonia::core::codecs::Decoder>,
+    decoder: TrackDecoder,
     resampler: Option<FftFixedInOut<f32>>,
     pending_planar: Vec<Vec<f32>>,
     sample_buf: Option<SampleBuffer<f32>>,
@@ -682,6 +691,8 @@ impl DecodedTrack {
                     hint.with_extension("wav");
                 } else if candidate.url.contains(".ogg") {
                     hint.with_extension("ogg");
+                } else if candidate.url.contains("webm") {
+                    hint.with_extension("webm");
                 }
             }
         }
@@ -702,11 +713,36 @@ impl DecodedTrack {
             .cloned()
             .ok_or_else(|| "no default audio track".to_string())?;
 
-        let src_rate = track.codec_params.sample_rate.unwrap_or(44_100);
-        let src_channels = track.codec_params.channels.map(|c| c.count()).unwrap_or(2);
-        let decoder = symphonia::default::get_codecs()
-            .make(&track.codec_params, &DecoderOptions::default())
-            .map_err(|e| format!("decoder init: {e}"))?;
+        let is_opus = track.codec_params.codec == symphonia::core::codecs::CODEC_TYPE_OPUS;
+        let src_rate = if is_opus {
+            48_000
+        } else {
+            track.codec_params.sample_rate.unwrap_or(44_100)
+        };
+        let src_channels = if is_opus {
+            track
+                .codec_params
+                .channels
+                .map(|c| c.count())
+                .unwrap_or(2)
+                .clamp(1, 2)
+        } else {
+            track.codec_params.channels.map(|c| c.count()).unwrap_or(2)
+        };
+        let decoder = if is_opus {
+            let dec = opus_pure::OpusDecoder::new(48_000, src_channels)
+                .map_err(|e| format!("opus decoder init: {e:?}"))?;
+            TrackDecoder::Opus {
+                dec: Box::new(dec),
+                channels: src_channels,
+                out_buf: vec![0.0f32; 5760 * src_channels],
+            }
+        } else {
+            let dec = symphonia::default::get_codecs()
+                .make(&track.codec_params, &DecoderOptions::default())
+                .map_err(|e| format!("decoder init: {e}"))?;
+            TrackDecoder::Symphonia(dec)
+        };
 
         let resampled = src_rate != out_rate;
         let resampler = if resampled {
@@ -773,7 +809,14 @@ impl DecodedTrack {
             })
             .is_ok();
         if ok {
-            self.decoder.reset();
+            match &mut self.decoder {
+                TrackDecoder::Symphonia(dec) => dec.reset(),
+                TrackDecoder::Opus { dec, channels, .. } => {
+                    if let Ok(fresh) = opus_pure::OpusDecoder::new(48_000, *channels) {
+                        **dec = fresh;
+                    }
+                }
+            }
             for ch in &mut self.pending_planar {
                 ch.clear();
             }
@@ -798,22 +841,46 @@ impl DecodedTrack {
                 continue;
             }
 
-            let decoded = match self.decoder.decode(&packet) {
-                Ok(d) => d,
-                Err(symphonia::core::errors::Error::DecodeError(_)) => continue,
-                Err(e) => return Err(format!("decode error: {e}")),
-            };
-
-            let spec = *decoded.spec();
-            let frames = decoded.frames();
             let src_ch = self.src_channels;
-            let sb = self
-                .sample_buf
-                .get_or_insert_with(|| SampleBuffer::<f32>::new(frames as u64, spec));
-            if sb.capacity() < frames * src_ch {
-                *sb = SampleBuffer::<f32>::new(frames as u64, spec);
+            let frames: usize;
+            let interleaved_slice: &[f32];
+            match &mut self.decoder {
+                TrackDecoder::Symphonia(dec) => {
+                    let decoded = match dec.decode(&packet) {
+                        Ok(d) => d,
+                        Err(symphonia::core::errors::Error::DecodeError(_)) => continue,
+                        Err(e) => return Err(format!("decode error: {e}")),
+                    };
+                    let spec = *decoded.spec();
+                    frames = decoded.frames();
+                    let sb = self
+                        .sample_buf
+                        .get_or_insert_with(|| SampleBuffer::<f32>::new(frames as u64, spec));
+                    if sb.capacity() < frames * src_ch {
+                        *sb = SampleBuffer::<f32>::new(frames as u64, spec);
+                    }
+                    sb.copy_interleaved_ref(decoded);
+                    interleaved_slice = sb.samples();
+                }
+                TrackDecoder::Opus {
+                    dec,
+                    channels,
+                    out_buf,
+                } => {
+                    let pkt = packet.buf();
+                    if pkt.is_empty() {
+                        continue;
+                    }
+                    match dec.decode(pkt, 5760, out_buf) {
+                        Ok(decoded_frames) if decoded_frames > 0 => {
+                            frames = decoded_frames;
+                            interleaved_slice = &out_buf[..decoded_frames * (*channels)];
+                        }
+                        Ok(_) => continue,
+                        Err(_) => continue,
+                    }
+                }
             }
-            sb.copy_interleaved_ref(decoded);
 
             if let Some(ref mut rs) = self.resampler {
                 for frame_idx in 0..frames {
@@ -824,7 +891,7 @@ impl DecodedTrack {
                         .take(self.out_channels as usize)
                     {
                         let mapped_ch = ch.min(src_ch - 1);
-                        ch_buf.push(sb.samples()[frame_idx * src_ch + mapped_ch]);
+                        ch_buf.push(interleaved_slice[frame_idx * src_ch + mapped_ch]);
                     }
                 }
                 let chunk_frames = rs.input_frames_next();
@@ -850,7 +917,7 @@ impl DecodedTrack {
                     return Ok(Some(out_interleaved));
                 }
             } else {
-                let interleaved = sb.samples().to_vec();
+                let interleaved = interleaved_slice.to_vec();
                 if !interleaved.is_empty() {
                     return Ok(Some(interleaved));
                 }
