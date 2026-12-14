@@ -1880,11 +1880,13 @@ function DesktopPlayerBar({
           <button
             type="button"
             onClick={() =>
-              state.playback_status === "Playing" ? api.pause() : api.resume()
+              state.playback_status === "Playing" || state.playback_status === "Buffering"
+                ? api.pause()
+                : api.resume()
             }
             className="w-9 h-9 rounded-full bg-[#F4F6FA] text-[#0B0D12] flex items-center justify-center hover:scale-105 transition-transform"
           >
-            {state.playback_status === "Playing" ? (
+            {state.playback_status === "Playing" || state.playback_status === "Buffering" ? (
               <Pause className="w-4 h-4 fill-current" />
             ) : (
               <Play className="w-4 h-4 fill-current ml-0.5" />

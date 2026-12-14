@@ -143,7 +143,7 @@ impl SoftifyApp {
         store: Arc<dyn Store>,
         restored_from_backup: bool,
     ) -> Arc<Self> {
-        let (events_tx, _) = broadcast::channel(64);
+        let (events_tx, _) = broadcast::channel(256);
         let logs = Arc::new(Mutex::new(DiagnosticsRing::new(200)));
         logs.lock().unwrap().push(format!(
             "Core initialized (DB schema v{})",

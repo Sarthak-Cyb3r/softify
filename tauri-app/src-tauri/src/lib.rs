@@ -249,8 +249,14 @@ pub fn run() {
             let mut rx = core.subscribe();
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
-                while let Ok(snap) = rx.recv().await {
-                    let _ = handle.emit("softify://state", &snap);
+                loop {
+                    match rx.recv().await {
+                        Ok(snap) => {
+                            let _ = handle.emit("softify://state", &snap);
+                        }
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                    }
                 }
             });
 
