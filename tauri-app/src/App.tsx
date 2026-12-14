@@ -707,6 +707,10 @@ function LibraryView({
 }) {
   const [tab, setTab] = useState<"playlists" | "likes" | "history">("playlists");
   const [name, setName] = useState("");
+  const [importInput, setImportInput] = useState("");
+  const [importName, setImportName] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [importStatus, setImportStatus] = useState<string | null>(null);
   const favSet = useMemo(() => new Set(state.favorites.map(trackKey)), [state.favorites]);
 
   const create = async (e: React.FormEvent) => {
@@ -714,6 +718,25 @@ function LibraryView({
     if (!name.trim()) return;
     await api.createPlaylist(name.trim());
     setName("");
+  };
+
+  const runImport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!importInput.trim() || importing) return;
+    setImporting(true);
+    setImportStatus("Fetching & matching tracks...");
+    try {
+      const res = await api.importSpotifyPlaylist(importInput.trim(), importName.trim() || undefined);
+      setImportStatus(
+        `Imported "${res.playlist_name}": ${res.matched} matched, ${res.needs_review} review, ${res.failed} failed (of ${res.total})`,
+      );
+      setImportInput("");
+      setImportName("");
+    } catch (err) {
+      setImportStatus(`Import failed: ${String(err)}`);
+    } finally {
+      setImporting(false);
+    }
   };
 
   return (
@@ -759,6 +782,44 @@ function LibraryView({
               <Plus className="w-3.5 h-3.5" />
               Create
             </button>
+          </form>
+
+          <form
+            onSubmit={runImport}
+            className="rounded-2xl bg-[#131722] border border-[#1D2230] p-4 flex flex-col gap-3 max-w-2xl"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-semibold text-[#F4F6FA]">
+                Import Spotify Playlist (Link or CSV)
+              </span>
+              <span className="font-mono-tech text-[10px] text-[#9BA3B4]">
+                NO API KEY · NO RATE LIMIT
+              </span>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                value={importInput}
+                onChange={(e) => setImportInput(e.target.value)}
+                placeholder="Paste Spotify playlist URL/ID or Exportify CSV..."
+                className="flex-1 px-3.5 py-2 rounded-xl bg-[#0B0D12] border border-[#262C3D] text-xs text-[#F4F6FA] placeholder-[#6E7687] focus:outline-none focus:border-[#F4F6FA]"
+              />
+              <input
+                value={importName}
+                onChange={(e) => setImportName(e.target.value)}
+                placeholder="Custom name (optional)"
+                className="sm:w-44 px-3.5 py-2 rounded-xl bg-[#0B0D12] border border-[#262C3D] text-xs text-[#F4F6FA] placeholder-[#6E7687] focus:outline-none focus:border-[#F4F6FA]"
+              />
+              <button
+                type="submit"
+                disabled={importing || !importInput.trim()}
+                className="px-4 py-2 rounded-xl bg-[#F4F6FA] text-[#0B0D12] text-xs font-semibold disabled:opacity-50"
+              >
+                {importing ? "Importing..." : "Import"}
+              </button>
+            </div>
+            {importStatus && (
+              <p className="font-mono-tech text-[11px] text-[#9BA3B4]">{importStatus}</p>
+            )}
           </form>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -864,6 +925,25 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
   const [gainsDb, setGainsDb] = useState<number[]>(() => Array(14).fill(0));
   const [preampDb, setPreampDb] = useState(0);
   const [quality, setQuality] = useState("320");
+  const [gapless, setGapless] = useState(true);
+  const [crossfadeSec, setCrossfadeSec] = useState(0);
+  const [widening3d, setWidening3d] = useState(0);
+  const [eightDEnabled, setEightDEnabled] = useState(false);
+  const [eightDSpeed, setEightDSpeed] = useState(0.16);
+  const [eightDDepth, setEightDDepth] = useState(75);
+  const [reverbMix, setReverbMix] = useState(0);
+  const [reverbRoom, setReverbRoom] = useState(55);
+
+  const pushSpatial = (
+    w = widening3d,
+    ed = eightDEnabled,
+    sp = eightDSpeed,
+    dp = eightDDepth,
+    rm = reverbMix,
+    rr = reverbRoom,
+  ) => {
+    api.setSpatialConfig(w, ed, sp, dp, rm, rr).catch(() => {});
+  };
   const bands = ["32", "64", "125", "250", "500", "1k", "2k", "3k", "4k", "6k", "8k", "10k", "12k", "16k"];
   const presetGains: Record<string, number[]> = {
     Flat: Array(14).fill(0),
@@ -990,6 +1070,169 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
             {state.format_report.source_sample_rate_hz} Hz -&gt;{" "}
             {state.format_report.output_sample_rate_hz} Hz · f32 interleaved PCM
           </p>
+        )}
+      </div>
+
+      <div className="rounded-2xl bg-[#131722] border border-[#1D2230] p-5 flex flex-col gap-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-base font-semibold text-[#F4F6FA]">Gapless & Crossfade</h2>
+            <p className="text-xs text-[#9BA3B4]">
+              Seamless zero-gap transitions and equal-power track blending
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const next = !gapless;
+              setGapless(next);
+              api.setMixConfig(next, Math.round(crossfadeSec * 1000)).catch(() => {});
+            }}
+            className={`w-11 h-6 rounded-full transition-colors p-0.5 ${
+              gapless ? "bg-[#F4F6FA]" : "bg-[#262C3D]"
+            }`}
+          >
+            <div
+              className={`w-5 h-5 rounded-full transition-transform ${
+                gapless ? "translate-x-5 bg-[#0B0D12]" : "translate-x-0 bg-[#9BA3B4]"
+              }`}
+            />
+          </button>
+        </div>
+
+        <label className="flex items-center justify-between gap-4 text-xs text-[#9BA3B4]">
+          <span className="font-mono-tech">Crossfade Duration: {crossfadeSec.toFixed(1)}s</span>
+          <input
+            type="range"
+            min={0}
+            max={12}
+            step={0.5}
+            value={crossfadeSec}
+            onChange={(e) => {
+              const sec = Number(e.target.value);
+              setCrossfadeSec(sec);
+              api.setMixConfig(gapless, Math.round(sec * 1000)).catch(() => {});
+            }}
+            className="w-56 accent-[#F4F6FA] cursor-pointer"
+          />
+        </label>
+      </div>
+
+      <div className="rounded-2xl bg-[#131722] border border-[#1D2230] p-5 flex flex-col gap-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-base font-semibold text-[#F4F6FA]">
+              Mochy Spatial Engine (3D · 8D · Reverb)
+            </h2>
+            <p className="text-xs text-[#9BA3B4]">
+              Real-time mid/side 3D widening, 8D orbital rotation, and studio reverb
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const next = !eightDEnabled;
+              setEightDEnabled(next);
+              pushSpatial(widening3d, next);
+            }}
+            className={`px-3.5 py-1.5 rounded-full text-xs font-medium ${
+              eightDEnabled
+                ? "bg-[#F4F6FA] text-[#0B0D12]"
+                : "bg-[#1B202E] text-[#9BA3B4]"
+            }`}
+          >
+            8D Audio: {eightDEnabled ? "ON" : "OFF"}
+          </button>
+        </div>
+
+        <label className="flex items-center justify-between gap-4 text-xs text-[#9BA3B4]">
+          <span className="font-mono-tech">3D Stereo Widening: {widening3d}%</span>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={5}
+            value={widening3d}
+            onChange={(e) => {
+              const v = Number(e.target.value);
+              setWidening3d(v);
+              pushSpatial(v);
+            }}
+            className="w-56 accent-[#F4F6FA] cursor-pointer"
+          />
+        </label>
+
+        {eightDEnabled && (
+          <>
+            <label className="flex items-center justify-between gap-4 text-xs text-[#9BA3B4]">
+              <span className="font-mono-tech">8D Speed: {eightDSpeed.toFixed(2)} Hz</span>
+              <input
+                type="range"
+                min={0.05}
+                max={1.0}
+                step={0.05}
+                value={eightDSpeed}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setEightDSpeed(v);
+                  pushSpatial(widening3d, eightDEnabled, v);
+                }}
+                className="w-56 accent-[#F4F6FA] cursor-pointer"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-4 text-xs text-[#9BA3B4]">
+              <span className="font-mono-tech">8D Depth: {eightDDepth}%</span>
+              <input
+                type="range"
+                min={10}
+                max={100}
+                step={5}
+                value={eightDDepth}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setEightDDepth(v);
+                  pushSpatial(widening3d, eightDEnabled, eightDSpeed, v);
+                }}
+                className="w-56 accent-[#F4F6FA] cursor-pointer"
+              />
+            </label>
+          </>
+        )}
+
+        <label className="flex items-center justify-between gap-4 text-xs text-[#9BA3B4]">
+          <span className="font-mono-tech">Studio Reverb Mix: {reverbMix}%</span>
+          <input
+            type="range"
+            min={0}
+            max={60}
+            step={5}
+            value={reverbMix}
+            onChange={(e) => {
+              const v = Number(e.target.value);
+              setReverbMix(v);
+              pushSpatial(widening3d, eightDEnabled, eightDSpeed, eightDDepth, v);
+            }}
+            className="w-56 accent-[#F4F6FA] cursor-pointer"
+          />
+        </label>
+
+        {reverbMix > 0 && (
+          <label className="flex items-center justify-between gap-4 text-xs text-[#9BA3B4]">
+            <span className="font-mono-tech">Reverb Room Size: {reverbRoom}%</span>
+            <input
+              type="range"
+              min={10}
+              max={100}
+              step={5}
+              value={reverbRoom}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                setReverbRoom(v);
+                pushSpatial(widening3d, eightDEnabled, eightDSpeed, eightDDepth, reverbMix, v);
+              }}
+              className="w-56 accent-[#F4F6FA] cursor-pointer"
+            />
+          </label>
         )}
       </div>
     </div>

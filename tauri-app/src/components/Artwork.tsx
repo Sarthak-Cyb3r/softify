@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Disc3 } from "lucide-react";
 
 export function Artwork({
@@ -49,13 +49,40 @@ export function ArtworkBackdrop({
   title?: string;
   reduceEffects: boolean;
 }) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    setReady(false);
+    if (reduceEffects || !url) return;
+    let cancelled = false;
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      if (cancelled || !canvasRef.current) return;
+      const ctx = canvasRef.current.getContext("2d");
+      if (!ctx) return;
+      ctx.clearRect(0, 0, 32, 32);
+      ctx.filter = "blur(4px)";
+      ctx.drawImage(img, -4, -4, 40, 40);
+      setReady(true);
+    };
+    img.src = url;
+    return () => {
+      cancelled = true;
+    };
+  }, [url, reduceEffects]);
+
   if (!reduceEffects && url) {
     return (
       <div className="absolute inset-0 pointer-events-none overflow-hidden">
-        <img
-          src={url}
-          alt=""
-          className="w-full h-full object-cover opacity-25 blur-2xl scale-110"
+        <canvas
+          ref={canvasRef}
+          width={32}
+          height={32}
+          className={`w-full h-full object-cover transition-opacity duration-500 ${
+            ready ? "opacity-35" : "opacity-0"
+          }`}
         />
         <div className="absolute inset-0 bg-gradient-to-b from-[#0B0D12]/65 via-[#0B0D12]/80 to-[#0B0D12]" />
       </div>

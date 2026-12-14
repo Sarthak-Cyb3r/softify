@@ -45,6 +45,16 @@ pub struct PlaylistSummaryDto {
     pub track_count: u32,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ImportSummaryDto {
+    pub playlist_id: String,
+    pub playlist_name: String,
+    pub total: usize,
+    pub matched: usize,
+    pub needs_review: usize,
+    pub failed: usize,
+}
+
 impl Default for AppStateSnapshot {
     fn default() -> Self {
         Self {
@@ -107,6 +117,7 @@ pub struct SoftifyApp {
     logs: Arc<Mutex<DiagnosticsRing>>,
     quality_pref: Arc<Mutex<QualityPreference>>,
     events_tx: broadcast::Sender<AppStateSnapshot>,
+    play_generation: std::sync::atomic::AtomicU64,
 }
 
 fn track_id_for_meta(track: &TrackMeta) -> TrackId {
@@ -195,6 +206,7 @@ impl SoftifyApp {
             logs,
             quality_pref: Arc::new(Mutex::new(QualityPreference::Prefer320)),
             events_tx,
+            play_generation: std::sync::atomic::AtomicU64::new(0),
         });
 
         let app_weak = Arc::downgrade(&app);
@@ -232,6 +244,32 @@ impl SoftifyApp {
 
     pub fn set_eq_bands(&self, gains_db: Vec<f32>, preamp_db: f32) {
         self.engine.set_eq_bands(&gains_db, preamp_db);
+    }
+
+    pub fn set_mix_config(&self, gapless: bool, crossfade_ms: u32) {
+        self.engine.set_mix_config(gapless, crossfade_ms);
+        self.log(format!(
+            "Audio mix config: gapless={gapless}, crossfade_ms={crossfade_ms}"
+        ));
+    }
+
+    pub fn set_spatial_config(
+        &self,
+        widening_3d_pct: u32,
+        eight_d_enabled: bool,
+        eight_d_speed_hz: f32,
+        eight_d_depth_pct: u32,
+        reverb_mix_pct: u32,
+        reverb_room_pct: u32,
+    ) {
+        self.engine.set_spatial_config(
+            widening_3d_pct,
+            eight_d_enabled,
+            eight_d_speed_hz,
+            eight_d_depth_pct,
+            reverb_mix_pct,
+            reverb_room_pct,
+        );
     }
 
     pub fn set_reduce_effects(&self, enabled: bool) {
@@ -315,6 +353,90 @@ impl SoftifyApp {
             .unwrap_or_default()
     }
 
+    pub async fn import_spotify_playlist(
+        &self,
+        input: &str,
+        name_override: Option<String>,
+    ) -> Result<ImportSummaryDto, String> {
+        let trimmed = input.trim();
+        if trimmed.is_empty() {
+            return Err("Provide a Spotify playlist URL, ID, or CSV export".into());
+        }
+        let (fetched_name, tracks) = if sfy_import::parse_spotify_playlist_id(trimmed).is_some() {
+            sfy_import::SpotifyPublicImporter::new()
+                .fetch_playlist(trimmed)
+                .await?
+        } else {
+            let parsed = sfy_import::parse_spotify_csv(trimmed);
+            if parsed.is_empty() {
+                return Err("No tracks found in Spotify URL or CSV".into());
+            }
+            ("Imported Spotify Playlist".to_string(), parsed)
+        };
+
+        let playlist_name = name_override
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or(fetched_name);
+
+        let playlist_id = self
+            .library
+            .create_playlist(&playlist_name)
+            .map_err(|e| e.to_string())?;
+
+        let total = tracks.len();
+        let mut matched = 0usize;
+        let mut needs_review = 0usize;
+        let mut failed = 0usize;
+
+        for item in tracks {
+            let artist_q = item.artists.first().map(|s| s.as_str()).unwrap_or("");
+            let query = format!("{} {}", item.title, artist_q).trim().to_string();
+            let (candidates, _) = self.router.search(&query, 8).await;
+            let (best, conf, _) = sfy_import::pick_best_match(&item, &candidates);
+            match (best, conf) {
+                (Some(track), sfy_import::MatchConfidence::AutoAccepted)
+                    if self.library.add_to_playlist(&playlist_id, &track).is_ok() =>
+                {
+                    matched += 1;
+                }
+                (Some(track), sfy_import::MatchConfidence::NeedsReview)
+                    if self.library.add_to_playlist(&playlist_id, &track).is_ok() =>
+                {
+                    needs_review += 1;
+                }
+                _ => {
+                    failed += 1;
+                }
+            }
+        }
+
+        let playlists = self
+            .library
+            .list_playlists()
+            .unwrap_or_default()
+            .into_iter()
+            .map(to_playlist_dto)
+            .collect();
+        {
+            let mut st = self.state.lock().unwrap();
+            st.playlists = playlists;
+            let _ = self.events_tx.send(st.clone());
+        }
+        self.log(format!(
+            "Imported '{playlist_name}': {matched} matched, {needs_review} review, {failed} failed (of {total})"
+        ));
+
+        Ok(ImportSummaryDto {
+            playlist_id: playlist_id.0,
+            playlist_name,
+            total,
+            matched,
+            needs_review,
+            failed,
+        })
+    }
+
     fn to_saved_state(st: &AppStateSnapshot) -> SavedPlaybackState {
         SavedPlaybackState {
             queue: st.queue.clone(),
@@ -347,8 +469,9 @@ impl SoftifyApp {
 
     fn apply_engine_snapshot(&self, eng: PlaybackSnapshot) -> bool {
         let mut st = self.state.lock().unwrap();
-        let finished_naturally =
-            st.playback_status == PlaybackStatus::Playing && eng.status == PlaybackStatus::Stopped;
+        let finished_naturally = st.playback_status == PlaybackStatus::Playing
+            && eng.status == PlaybackStatus::Stopped
+            && eng.last_error.is_none();
         if finished_naturally {
             if let Some(cur) = &st.current_track {
                 self.feedback.lock().unwrap().record_completion(cur);
@@ -511,7 +634,18 @@ impl SoftifyApp {
         let app = self.clone();
         let pref = *self.quality_pref.lock().unwrap();
         tokio::spawn(async move {
-            let _ = app.router.resolve_for_playback(&track, pref).await;
+            if let Ok(res) = app.router.resolve_for_playback(&track, pref).await {
+                let (gapless, crossfade_ms) = app.engine.mix_config();
+                if gapless || crossfade_ms > 0 {
+                    app.engine
+                        .send(EngineCommand::QueueNext {
+                            candidate: res.selected,
+                            duration_ms: res.track.duration_ms,
+                            refresher: None,
+                        })
+                        .await;
+                }
+            }
         });
     }
 
@@ -689,9 +823,20 @@ impl SoftifyApp {
     }
 
     async fn play_resolved(&self, track: &TrackMeta) -> Result<(), String> {
+        let gen_id = self
+            .play_generation
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+            + 1;
         let pref = *self.quality_pref.lock().unwrap();
         match self.router.resolve_for_playback(track, pref).await {
             Ok(res) => {
+                if self
+                    .play_generation
+                    .load(std::sync::atomic::Ordering::SeqCst)
+                    != gen_id
+                {
+                    return Ok(());
+                }
                 for note in &res.fallback_notes {
                     self.log(format!("Fallback: {note}"));
                 }

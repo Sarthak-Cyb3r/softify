@@ -8,9 +8,10 @@ use rtrb::RingBuffer;
 use rubato::{FftFixedInOut, Resampler};
 use serde::{Deserialize, Serialize};
 use sfy_domain::{BitrateSource, Codec, StreamCandidate};
-use sfy_dsp::{Equalizer14, SharedEqState};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Arc;
+use sfy_dsp::{Equalizer14, SharedEqState, SharedSpatialState, SpatialEngine};
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use symphonia::core::audio::SampleBuffer;
 use symphonia::core::codecs::DecoderOptions;
@@ -283,8 +284,55 @@ impl AudioSink for CpalSink {
     }
 }
 
+/// Lock-free gapless & crossfade mix configuration shared with the decode thread.
+#[derive(Debug)]
+pub struct SharedMixConfig {
+    pub gapless: AtomicBool,
+    pub crossfade_ms: AtomicU32,
+}
+
+impl Default for SharedMixConfig {
+    fn default() -> Self {
+        Self {
+            gapless: AtomicBool::new(true),
+            crossfade_ms: AtomicU32::new(0),
+        }
+    }
+}
+
+impl SharedMixConfig {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn set(&self, gapless: bool, crossfade_ms: u32) {
+        self.gapless.store(gapless, Ordering::Relaxed);
+        self.crossfade_ms
+            .store(crossfade_ms.min(12_000), Ordering::Relaxed);
+    }
+
+    pub fn get(&self) -> (bool, u32) {
+        (
+            self.gapless.load(Ordering::Relaxed),
+            self.crossfade_ms.load(Ordering::Relaxed),
+        )
+    }
+}
+
+#[derive(Clone)]
+struct QueuedTrack {
+    candidate: StreamCandidate,
+    duration_ms: Option<u64>,
+    refresher: Option<UrlRefresher>,
+}
+
 pub enum EngineCommand {
     LoadAndPlay {
+        candidate: StreamCandidate,
+        duration_ms: Option<u64>,
+        refresher: Option<UrlRefresher>,
+    },
+    QueueNext {
         candidate: StreamCandidate,
         duration_ms: Option<u64>,
         refresher: Option<UrlRefresher>,
@@ -303,6 +351,8 @@ pub struct EngineHandle {
     tx: mpsc::Sender<EngineCommand>,
     pub snapshots: watch::Receiver<PlaybackSnapshot>,
     pub eq_state: Arc<SharedEqState>,
+    pub spatial_state: Arc<SharedSpatialState>,
+    pub mix_config: Arc<SharedMixConfig>,
 }
 
 impl EngineHandle {
@@ -325,13 +375,18 @@ impl EngineHandle {
         let (tx, mut rx) = mpsc::channel::<EngineCommand>(32);
         let (snap_tx, snap_rx) = watch::channel(PlaybackSnapshot::default());
         let eq_state = Arc::new(SharedEqState::new());
+        let spatial_state = Arc::new(SharedSpatialState::new());
+        let mix_config = Arc::new(SharedMixConfig::new());
         let worker_eq = eq_state.clone();
+        let worker_spatial = spatial_state.clone();
+        let worker_mix = mix_config.clone();
 
         tokio::spawn(async move {
             let mut active_stop: Option<Arc<AtomicBool>> = None;
             let mut active_paused: Option<Arc<AtomicBool>> = None;
             let mut active_seek: Option<Arc<AtomicU64>> = None;
             let mut active_seek_pending: Option<Arc<AtomicBool>> = None;
+            let mut active_queued_next: Option<Arc<Mutex<Option<QueuedTrack>>>> = None;
 
             while let Some(cmd) = rx.recv().await {
                 match cmd {
@@ -343,14 +398,19 @@ impl EngineHandle {
                         if let Some(prev) = active_stop.take() {
                             prev.store(true, Ordering::SeqCst);
                         }
+                        if let Some(prev_q) = active_queued_next.take() {
+                            *prev_q.lock().unwrap() = None;
+                        }
                         let stop = Arc::new(AtomicBool::new(false));
                         let paused = Arc::new(AtomicBool::new(false));
                         let seek_ms = Arc::new(AtomicU64::new(0));
                         let seek_pending = Arc::new(AtomicBool::new(false));
+                        let queued_next = Arc::new(Mutex::new(None));
                         active_stop = Some(stop.clone());
                         active_paused = Some(paused.clone());
                         active_seek = Some(seek_ms.clone());
                         active_seek_pending = Some(seek_pending.clone());
+                        active_queued_next = Some(queued_next.clone());
 
                         let fetcher = fetcher.clone();
                         let sink_factory = sink_factory.clone();
@@ -366,6 +426,8 @@ impl EngineHandle {
                         });
 
                         let eq_for_worker = worker_eq.clone();
+                        let spatial_for_worker = worker_spatial.clone();
+                        let mix_for_worker = worker_mix.clone();
                         std::thread::spawn(move || {
                             run_decode_loop(
                                 candidate,
@@ -379,8 +441,24 @@ impl EngineHandle {
                                 seek_ms,
                                 seek_pending,
                                 eq_for_worker,
+                                spatial_for_worker,
+                                mix_for_worker,
+                                queued_next,
                             );
                         });
+                    }
+                    EngineCommand::QueueNext {
+                        candidate,
+                        duration_ms,
+                        refresher,
+                    } => {
+                        if let Some(q) = &active_queued_next {
+                            *q.lock().unwrap() = Some(QueuedTrack {
+                                candidate,
+                                duration_ms,
+                                refresher,
+                            });
+                        }
                     }
                     EngineCommand::Pause => {
                         if let Some(p) = &active_paused {
@@ -398,17 +476,24 @@ impl EngineHandle {
                         if let (Some(sm), Some(sp)) = (&active_seek, &active_seek_pending) {
                             sm.store(ms, Ordering::SeqCst);
                             sp.store(true, Ordering::SeqCst);
+                            snap_tx.send_modify(|s| s.position_ms = ms);
                         }
                     }
                     EngineCommand::Stop => {
                         if let Some(prev) = active_stop.take() {
                             prev.store(true, Ordering::SeqCst);
                         }
+                        if let Some(prev_q) = active_queued_next.take() {
+                            *prev_q.lock().unwrap() = None;
+                        }
                         let _ = snap_tx.send(PlaybackSnapshot::default());
                     }
                     EngineCommand::Shutdown => {
                         if let Some(prev) = active_stop.take() {
                             prev.store(true, Ordering::SeqCst);
+                        }
+                        if let Some(prev_q) = active_queued_next.take() {
+                            *prev_q.lock().unwrap() = None;
                         }
                         break;
                     }
@@ -420,6 +505,8 @@ impl EngineHandle {
             tx,
             snapshots: snap_rx,
             eq_state,
+            spatial_state,
+            mix_config,
         }
     }
 
@@ -427,8 +514,304 @@ impl EngineHandle {
         self.eq_state.set_bands(gains_db, preamp_db);
     }
 
+    pub fn set_spatial_config(
+        &self,
+        widening_3d_pct: u32,
+        eight_d_enabled: bool,
+        eight_d_speed_hz: f32,
+        eight_d_depth_pct: u32,
+        reverb_mix_pct: u32,
+        reverb_room_pct: u32,
+    ) {
+        self.spatial_state.set_config(
+            widening_3d_pct,
+            eight_d_enabled,
+            eight_d_speed_hz,
+            eight_d_depth_pct,
+            reverb_mix_pct,
+            reverb_room_pct,
+        );
+    }
+
+    pub fn set_mix_config(&self, gapless: bool, crossfade_ms: u32) {
+        self.mix_config.set(gapless, crossfade_ms);
+    }
+
+    pub fn mix_config(&self) -> (bool, u32) {
+        self.mix_config.get()
+    }
+
     pub async fn send(&self, cmd: EngineCommand) {
         let _ = self.tx.send(cmd).await;
+    }
+}
+
+struct DecodedTrack {
+    format: Box<dyn symphonia::core::formats::FormatReader>,
+    track_id: u32,
+    src_channels: usize,
+    out_channels: u16,
+    decoder: Box<dyn symphonia::core::codecs::Decoder>,
+    resampler: Option<FftFixedInOut<f32>>,
+    pending_planar: Vec<Vec<f32>>,
+    sample_buf: Option<SampleBuffer<f32>>,
+    report: AudioFormatReport,
+    duration_ms: Option<u64>,
+}
+
+impl DecodedTrack {
+    fn open(
+        candidate: &StreamCandidate,
+        duration_ms: Option<u64>,
+        refresher: Option<UrlRefresher>,
+        fetcher: Arc<dyn RangeFetcher>,
+        out_rate: u32,
+        out_channels: u16,
+        output_device: String,
+    ) -> Result<Self, String> {
+        let source = RecoverableRangeSource::open(
+            fetcher,
+            candidate.url.clone(),
+            candidate.headers.clone(),
+            refresher,
+        )
+        .map_err(|e| e.to_string())?;
+
+        let mut hint = Hint::new();
+        match candidate.container {
+            sfy_domain::Container::Mp4 => {
+                hint.with_extension("mp4");
+            }
+            sfy_domain::Container::Mp3 => {
+                hint.with_extension("mp3");
+            }
+            sfy_domain::Container::Flac => {
+                hint.with_extension("flac");
+            }
+            sfy_domain::Container::Wav => {
+                hint.with_extension("wav");
+            }
+            sfy_domain::Container::Ogg => {
+                hint.with_extension("ogg");
+            }
+            sfy_domain::Container::Webm => {
+                hint.with_extension("webm");
+            }
+            sfy_domain::Container::Unknown => {
+                if candidate.url.contains(".mp4") || candidate.url.contains(".m4a") {
+                    hint.with_extension("mp4");
+                } else if candidate.url.contains(".mp3") {
+                    hint.with_extension("mp3");
+                } else if candidate.url.contains(".flac") {
+                    hint.with_extension("flac");
+                } else if candidate.url.contains(".wav") {
+                    hint.with_extension("wav");
+                } else if candidate.url.contains(".ogg") {
+                    hint.with_extension("ogg");
+                }
+            }
+        }
+
+        let mss = MediaSourceStream::new(Box::new(source), Default::default());
+        let probed = symphonia::default::get_probe()
+            .format(
+                &hint,
+                mss,
+                &FormatOptions::default(),
+                &MetadataOptions::default(),
+            )
+            .map_err(|e| format!("probe failed: {e}"))?;
+
+        let format = probed.format;
+        let track = format
+            .default_track()
+            .cloned()
+            .ok_or_else(|| "no default audio track".to_string())?;
+
+        let src_rate = track.codec_params.sample_rate.unwrap_or(44_100);
+        let src_channels = track.codec_params.channels.map(|c| c.count()).unwrap_or(2);
+        let decoder = symphonia::default::get_codecs()
+            .make(&track.codec_params, &DecoderOptions::default())
+            .map_err(|e| format!("decoder init: {e}"))?;
+
+        let resampled = src_rate != out_rate;
+        let resampler = if resampled {
+            FftFixedInOut::<f32>::new(
+                src_rate as usize,
+                out_rate as usize,
+                1024,
+                out_channels as usize,
+            )
+            .ok()
+        } else {
+            None
+        };
+
+        let report = AudioFormatReport {
+            source_codec: candidate.codec,
+            source_bitrate_kbps: candidate.bitrate_kbps,
+            bitrate_source: candidate.bitrate_source,
+            source_sample_rate_hz: src_rate,
+            source_bit_depth: candidate
+                .bit_depth
+                .or_else(|| track.codec_params.bits_per_sample.map(|b| b as u8)),
+            decoded_pcm_format: "f32 interleaved PCM".into(),
+            output_sample_rate_hz: out_rate,
+            output_channels: out_channels,
+            output_device,
+            resampled,
+        };
+
+        Ok(Self {
+            format,
+            track_id: track.id,
+            src_channels,
+            out_channels,
+            decoder,
+            resampler,
+            pending_planar: vec![Vec::new(); out_channels as usize],
+            sample_buf: None,
+            report,
+            duration_ms,
+        })
+    }
+
+    fn seek(&mut self, target_ms: u64) -> bool {
+        let secs = target_ms / 1000;
+        let frac = (target_ms % 1000) as f64 / 1000.0;
+        let ok = self
+            .format
+            .seek(
+                SeekMode::Accurate,
+                SeekTo::Time {
+                    time: Time::new(secs, frac),
+                    track_id: Some(self.track_id),
+                },
+            )
+            .or_else(|_| {
+                self.format.seek(
+                    SeekMode::Coarse,
+                    SeekTo::Time {
+                        time: Time::new(secs, frac),
+                        track_id: Some(self.track_id),
+                    },
+                )
+            })
+            .is_ok();
+        if ok {
+            self.decoder.reset();
+            for ch in &mut self.pending_planar {
+                ch.clear();
+            }
+        }
+        ok
+    }
+
+    /// Decode the next chunk of interleaved `f32` PCM at `(out_rate, out_channels)` with EQ applied.
+    /// Returns `Ok(None)` on EOF.
+    fn next_pcm_chunk(
+        &mut self,
+        eq: &mut Equalizer14,
+        eq_state: &SharedEqState,
+        spatial: &mut SpatialEngine,
+        spatial_state: &SharedSpatialState,
+        stop: &AtomicBool,
+    ) -> Result<Option<Vec<f32>>, String> {
+        while !stop.load(Ordering::Relaxed) {
+            let packet = match self.format.next_packet() {
+                Ok(p) => p,
+                Err(symphonia::core::errors::Error::IoError(ref io_err))
+                    if io_err.kind() == std::io::ErrorKind::UnexpectedEof =>
+                {
+                    return Ok(None);
+                }
+                Err(e) => return Err(format!("demux error: {e}")),
+            };
+            if packet.track_id() != self.track_id {
+                continue;
+            }
+
+            let decoded = match self.decoder.decode(&packet) {
+                Ok(d) => d,
+                Err(symphonia::core::errors::Error::DecodeError(_)) => continue,
+                Err(e) => return Err(format!("decode error: {e}")),
+            };
+
+            let spec = *decoded.spec();
+            let frames = decoded.frames();
+            let src_ch = self.src_channels;
+            let sb = self
+                .sample_buf
+                .get_or_insert_with(|| SampleBuffer::<f32>::new(frames as u64, spec));
+            if sb.capacity() < frames * src_ch {
+                *sb = SampleBuffer::<f32>::new(frames as u64, spec);
+            }
+            sb.copy_interleaved_ref(decoded);
+            eq.sync_from(eq_state);
+
+            if let Some(ref mut rs) = self.resampler {
+                for frame_idx in 0..frames {
+                    for (ch, ch_buf) in self
+                        .pending_planar
+                        .iter_mut()
+                        .enumerate()
+                        .take(self.out_channels as usize)
+                    {
+                        let mapped_ch = ch.min(src_ch - 1);
+                        ch_buf.push(sb.samples()[frame_idx * src_ch + mapped_ch]);
+                    }
+                }
+                let chunk_frames = rs.input_frames_next();
+                let mut out_interleaved = Vec::new();
+                while self.pending_planar[0].len() >= chunk_frames && !stop.load(Ordering::Relaxed)
+                {
+                    let block: Vec<Vec<f32>> = self
+                        .pending_planar
+                        .iter_mut()
+                        .map(|ch| ch.drain(..chunk_frames).collect())
+                        .collect();
+                    if let Ok(out_planar) = rs.process(&block, None) {
+                        let out_frames = out_planar[0].len();
+                        out_interleaved.reserve(out_frames * self.out_channels as usize);
+                        for f in 0..out_frames {
+                            for ch_vec in &out_planar {
+                                out_interleaved.push(ch_vec[f]);
+                            }
+                        }
+                    }
+                }
+                if !out_interleaved.is_empty() {
+                    eq.process_interleaved(&mut out_interleaved);
+                    spatial.sync_from(spatial_state);
+                    spatial.process_interleaved(&mut out_interleaved);
+                    return Ok(Some(out_interleaved));
+                }
+            } else {
+                let mut interleaved = sb.samples().to_vec();
+                eq.process_interleaved(&mut interleaved);
+                spatial.sync_from(spatial_state);
+                spatial.process_interleaved(&mut interleaved);
+                if !interleaved.is_empty() {
+                    return Ok(Some(interleaved));
+                }
+            }
+        }
+        Ok(None)
+    }
+}
+
+fn push_samples_to_ring(
+    prod: &mut rtrb::Producer<f32>,
+    samples: impl IntoIterator<Item = f32>,
+    stop: &AtomicBool,
+) {
+    for s in samples {
+        while prod.push(s).is_err() {
+            if stop.load(Ordering::Relaxed) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
     }
 }
 
@@ -445,99 +828,10 @@ fn run_decode_loop(
     seek_ms: Arc<AtomicU64>,
     seek_pending: Arc<AtomicBool>,
     eq_state: Arc<SharedEqState>,
+    spatial_state: Arc<SharedSpatialState>,
+    mix_config: Arc<SharedMixConfig>,
+    queued_next: Arc<Mutex<Option<QueuedTrack>>>,
 ) {
-    let source = match RecoverableRangeSource::open(
-        fetcher,
-        candidate.url.clone(),
-        candidate.headers.clone(),
-        refresher,
-    ) {
-        Ok(s) => s,
-        Err(e) => {
-            snap_tx.send_modify(|s| {
-                s.status = PlaybackStatus::Error;
-                s.last_error = Some(e.to_string());
-            });
-            return;
-        }
-    };
-
-    let mut hint = Hint::new();
-    match candidate.container {
-        sfy_domain::Container::Mp4 => {
-            hint.with_extension("mp4");
-        }
-        sfy_domain::Container::Mp3 => {
-            hint.with_extension("mp3");
-        }
-        sfy_domain::Container::Flac => {
-            hint.with_extension("flac");
-        }
-        sfy_domain::Container::Wav => {
-            hint.with_extension("wav");
-        }
-        sfy_domain::Container::Ogg => {
-            hint.with_extension("ogg");
-        }
-        sfy_domain::Container::Webm => {
-            hint.with_extension("webm");
-        }
-        sfy_domain::Container::Unknown => {
-            if candidate.url.contains(".mp4") || candidate.url.contains(".m4a") {
-                hint.with_extension("mp4");
-            } else if candidate.url.contains(".mp3") {
-                hint.with_extension("mp3");
-            } else if candidate.url.contains(".flac") {
-                hint.with_extension("flac");
-            } else if candidate.url.contains(".wav") {
-                hint.with_extension("wav");
-            } else if candidate.url.contains(".ogg") {
-                hint.with_extension("ogg");
-            }
-        }
-    }
-
-    let mss = MediaSourceStream::new(Box::new(source), Default::default());
-    let probed = match symphonia::default::get_probe().format(
-        &hint,
-        mss,
-        &FormatOptions::default(),
-        &MetadataOptions::default(),
-    ) {
-        Ok(p) => p,
-        Err(e) => {
-            snap_tx.send_modify(|s| {
-                s.status = PlaybackStatus::Error;
-                s.last_error = Some(format!("probe failed: {e}"));
-            });
-            return;
-        }
-    };
-
-    let mut format = probed.format;
-    let Some(track) = format.default_track().cloned() else {
-        snap_tx.send_modify(|s| {
-            s.status = PlaybackStatus::Error;
-            s.last_error = Some("no default audio track".into());
-        });
-        return;
-    };
-
-    let src_rate = track.codec_params.sample_rate.unwrap_or(44_100);
-    let src_channels = track.codec_params.channels.map(|c| c.count()).unwrap_or(2);
-    let mut decoder = match symphonia::default::get_codecs()
-        .make(&track.codec_params, &DecoderOptions::default())
-    {
-        Ok(d) => d,
-        Err(e) => {
-            snap_tx.send_modify(|s| {
-                s.status = PlaybackStatus::Error;
-                s.last_error = Some(format!("decoder init: {e}"));
-            });
-            return;
-        }
-    };
-
     let mut sink = match sink_factory() {
         Ok(s) => s,
         Err(e) => {
@@ -551,21 +845,29 @@ fn run_decode_loop(
 
     let out_rate = sink.sample_rate_hz();
     let out_channels = sink.channels();
-    let resampled = src_rate != out_rate;
-    let mut resampler = if resampled {
-        FftFixedInOut::<f32>::new(
-            src_rate as usize,
-            out_rate as usize,
-            1024,
-            out_channels as usize,
-        )
-        .ok()
-    } else {
-        None
+    let output_device = sink.device_name();
+
+    let mut current = match DecodedTrack::open(
+        &candidate,
+        duration_ms,
+        refresher,
+        fetcher.clone(),
+        out_rate,
+        out_channels,
+        output_device.clone(),
+    ) {
+        Ok(t) => t,
+        Err(e) => {
+            snap_tx.send_modify(|s| {
+                s.status = PlaybackStatus::Error;
+                s.last_error = Some(e);
+            });
+            return;
+        }
     };
 
-    let (mut prod, cons) = RingBuffer::<f32>::new(out_rate as usize * out_channels as usize * 2);
-    let ring_cap_samples = (out_rate as u64) * (out_channels as u64) * 2;
+    let ring_cap_samples = (out_rate as usize) * (out_channels as usize) * 2;
+    let (mut prod, cons) = RingBuffer::<f32>::new(ring_cap_samples);
     let delivered_samples = Arc::new(AtomicU64::new(0));
     let mut base_seek_ms = 0u64;
     let mut skip_old_samples = 0u64;
@@ -578,172 +880,180 @@ fn run_decode_loop(
         return;
     }
 
-    let report = AudioFormatReport {
-        source_codec: candidate.codec,
-        source_bitrate_kbps: candidate.bitrate_kbps,
-        bitrate_source: candidate.bitrate_source,
-        source_sample_rate_hz: src_rate,
-        source_bit_depth: candidate
-            .bit_depth
-            .or_else(|| track.codec_params.bits_per_sample.map(|b| b as u8)),
-        decoded_pcm_format: "f32 interleaved PCM".into(),
-        output_sample_rate_hz: out_rate,
-        output_channels: out_channels,
-        output_device: sink.device_name(),
-        resampled,
-    };
-
     snap_tx.send_modify(|s| {
         s.status = if paused.load(Ordering::Relaxed) {
             PlaybackStatus::Paused
         } else {
             PlaybackStatus::Playing
         };
-        s.format_report = Some(report);
+        s.format_report = Some(current.report.clone());
+        if current.duration_ms.is_some() {
+            s.duration_ms = current.duration_ms;
+        }
     });
 
-    let mut sample_buf: Option<SampleBuffer<f32>> = None;
-    let mut pending_planar: Vec<Vec<f32>> = vec![Vec::new(); out_channels as usize];
     let mut eq = Equalizer14::new(out_rate, out_channels);
+    let mut spatial = SpatialEngine::new(out_rate, out_channels);
+    let mut tail_buf: VecDeque<f32> = VecDeque::new();
 
-    while !stop.load(Ordering::Relaxed) {
+    'track_loop: while !stop.load(Ordering::Relaxed) {
         if seek_pending.swap(false, Ordering::SeqCst) {
             let target_ms = seek_ms.load(Ordering::SeqCst);
-            let secs = target_ms / 1000;
-            let frac = (target_ms % 1000) as f64 / 1000.0;
-            if format
-                .seek(
-                    SeekMode::Accurate,
-                    SeekTo::Time {
-                        time: Time::new(secs, frac),
-                        track_id: Some(track.id),
-                    },
-                )
-                .is_ok()
-            {
-                decoder.reset();
-                let old_queued = ring_cap_samples.saturating_sub(prod.slots() as u64);
+            if current.seek(target_ms) {
+                let old_queued = (ring_cap_samples as u64).saturating_sub(prod.slots() as u64);
                 skip_old_samples = old_queued;
                 delivered_samples.store(0, Ordering::SeqCst);
                 base_seek_ms = target_ms;
-                for ch in &mut pending_planar {
-                    ch.clear();
-                }
+                tail_buf.clear();
             }
         }
 
-        let packet = match format.next_packet() {
-            Ok(p) => p,
-            Err(symphonia::core::errors::Error::IoError(ref io_err))
-                if io_err.kind() == std::io::ErrorKind::UnexpectedEof =>
-            {
-                break;
-            }
-            Err(e) => {
+        let (gapless, crossfade_ms) = mix_config.get();
+        let target_tail_samples =
+            ((out_rate as u64 * crossfade_ms as u64) / 1000) as usize * out_channels as usize;
+
+        match current.next_pcm_chunk(&mut eq, &eq_state, &mut spatial, &spatial_state, &stop) {
+            Ok(Some(chunk)) => {
+                tail_buf.extend(chunk);
+                if tail_buf.len() > target_tail_samples {
+                    let excess = tail_buf.len() - target_tail_samples;
+                    push_samples_to_ring(&mut prod, tail_buf.drain(..excess), &stop);
+                }
+
+                // Update sample-accurate playback position from delivered output samples.
+                let delivered = delivered_samples.load(Ordering::Relaxed);
+                let frames_delivered =
+                    delivered.saturating_sub(skip_old_samples) / out_channels.max(1) as u64;
+                let pos_ms = base_seek_ms + (frames_delivered * 1000) / out_rate.max(1) as u64;
+                let cur_dur = current.duration_ms;
                 snap_tx.send_modify(|s| {
-                    s.status = PlaybackStatus::Error;
-                    s.last_error = Some(format!("demux error: {e}"));
-                });
-                break;
-            }
-        };
-        if packet.track_id() != track.id {
-            continue;
-        }
-
-        let decoded = match decoder.decode(&packet) {
-            Ok(d) => d,
-            Err(symphonia::core::errors::Error::DecodeError(_)) => continue,
-            Err(e) => {
-                snap_tx.send_modify(|s| {
-                    s.status = PlaybackStatus::Error;
-                    s.last_error = Some(format!("decode error: {e}"));
-                });
-                break;
-            }
-        };
-
-        let spec = *decoded.spec();
-        let frames = decoded.frames();
-        let sb = sample_buf.get_or_insert_with(|| SampleBuffer::<f32>::new(frames as u64, spec));
-        if sb.capacity() < frames * src_channels {
-            *sb = SampleBuffer::<f32>::new(frames as u64, spec);
-        }
-        sb.copy_interleaved_ref(decoded);
-        eq.sync_from(&eq_state);
-
-        if let Some(ref mut rs) = resampler {
-            for frame_idx in 0..frames {
-                for (ch, ch_buf) in pending_planar
-                    .iter_mut()
-                    .enumerate()
-                    .take(out_channels as usize)
-                {
-                    let src_ch = ch.min(src_channels - 1);
-                    ch_buf.push(sb.samples()[frame_idx * src_channels + src_ch]);
-                }
-            }
-            let chunk_frames = rs.input_frames_next();
-            while pending_planar[0].len() >= chunk_frames && !stop.load(Ordering::Relaxed) {
-                let block: Vec<Vec<f32>> = pending_planar
-                    .iter_mut()
-                    .map(|ch| ch.drain(..chunk_frames).collect())
-                    .collect();
-                if let Ok(out_planar) = rs.process(&block, None) {
-                    let out_frames = out_planar[0].len();
-                    let mut interleaved = Vec::with_capacity(out_frames * out_channels as usize);
-                    for f in 0..out_frames {
-                        for ch_vec in &out_planar {
-                            interleaved.push(ch_vec[f]);
-                        }
+                    s.position_ms = pos_ms;
+                    if cur_dur.is_some() {
+                        s.duration_ms = cur_dur;
                     }
-                    eq.process_interleaved(&mut interleaved);
-                    for s in interleaved {
-                        while prod.push(s).is_err() {
-                            if stop.load(Ordering::Relaxed) {
-                                break;
-                            }
-                            std::thread::sleep(Duration::from_millis(2));
-                        }
-                    }
-                }
+                });
             }
-        } else {
-            let mut interleaved = sb.samples().to_vec();
-            eq.process_interleaved(&mut interleaved);
-            for s in interleaved {
-                while prod.push(s).is_err() {
-                    if stop.load(Ordering::Relaxed) {
+            Ok(None) => {
+                if stop.load(Ordering::Relaxed) {
+                    break;
+                }
+                let next_opt = if gapless || crossfade_ms > 0 {
+                    queued_next.lock().unwrap().take()
+                } else {
+                    None
+                };
+
+                let Some(next) = next_opt else {
+                    // No next track (or gapless+crossfade disabled): flush tail and finish.
+                    push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop);
+                    break;
+                };
+
+                let mut next_track = match DecodedTrack::open(
+                    &next.candidate,
+                    next.duration_ms,
+                    next.refresher,
+                    fetcher.clone(),
+                    out_rate,
+                    out_channels,
+                    output_device.clone(),
+                ) {
+                    Ok(t) => t,
+                    Err(e) => {
+                        push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop);
+                        snap_tx.send_modify(|s| {
+                            s.status = PlaybackStatus::Error;
+                            s.last_error = Some(e);
+                        });
                         break;
                     }
-                    std::thread::sleep(Duration::from_millis(2));
+                };
+
+                let queued_in_ring = (ring_cap_samples as u64).saturating_sub(prod.slots() as u64);
+                skip_old_samples = queued_in_ring;
+                delivered_samples.store(0, Ordering::SeqCst);
+                base_seek_ms = 0;
+
+                snap_tx.send_modify(|s| {
+                    s.status = if paused.load(Ordering::Relaxed) {
+                        PlaybackStatus::Paused
+                    } else {
+                        PlaybackStatus::Playing
+                    };
+                    s.position_ms = 0;
+                    s.duration_ms = next_track.duration_ms;
+                    s.format_report = Some(next_track.report.clone());
+                });
+
+                if crossfade_ms > 0 && !tail_buf.is_empty() {
+                    let ch = out_channels.max(1) as usize;
+                    let mut incoming: VecDeque<f32> = VecDeque::new();
+                    while incoming.len() < tail_buf.len() && !stop.load(Ordering::Relaxed) {
+                        match next_track.next_pcm_chunk(
+                            &mut eq,
+                            &eq_state,
+                            &mut spatial,
+                            &spatial_state,
+                            &stop,
+                        ) {
+                            Ok(Some(c)) => incoming.extend(c),
+                            Ok(None) => break,
+                            Err(e) => {
+                                snap_tx.send_modify(|s| {
+                                    s.status = PlaybackStatus::Error;
+                                    s.last_error = Some(e);
+                                });
+                                break 'track_loop;
+                            }
+                        }
+                    }
+
+                    let mix_frames = tail_buf.len().min(incoming.len()) / ch;
+                    if mix_frames > 0 {
+                        let mut mixed_out = Vec::with_capacity(mix_frames * ch);
+                        for f in 0..mix_frames {
+                            let t = (f as f32 + 0.5) / (mix_frames as f32);
+                            let fade_out = (t * std::f32::consts::FRAC_PI_2).cos();
+                            let fade_in = (t * std::f32::consts::FRAC_PI_2).sin();
+                            for _ in 0..ch {
+                                let a = tail_buf.pop_front().unwrap_or(0.0);
+                                let b = incoming.pop_front().unwrap_or(0.0);
+                                mixed_out.push((a * fade_out + b * fade_in).clamp(-1.0, 1.0));
+                            }
+                        }
+                        push_samples_to_ring(&mut prod, mixed_out, &stop);
+                    }
+                    // Flush any leftover outgoing tail (if incoming was shorter than crossfade).
+                    if !tail_buf.is_empty() {
+                        push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop);
+                    }
+                    // Retain any leftover incoming samples in tail_buf for the new track.
+                    tail_buf = incoming;
+                } else {
+                    // Pure gapless: flush any remaining samples and hand off with zero silence.
+                    push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop);
                 }
+
+                current = next_track;
+            }
+            Err(e) => {
+                snap_tx.send_modify(|s| {
+                    s.status = PlaybackStatus::Error;
+                    s.last_error = Some(e);
+                });
+                break;
             }
         }
-
-        // Update sample-accurate playback position from delivered output samples.
-        let delivered = delivered_samples.load(Ordering::Relaxed);
-        let frames_delivered =
-            delivered.saturating_sub(skip_old_samples) / out_channels.max(1) as u64;
-        let pos_ms = base_seek_ms + (frames_delivered * 1000) / out_rate.max(1) as u64;
-        snap_tx.send_modify(|s| {
-            s.position_ms = pos_ms;
-            if duration_ms.is_some() {
-                s.duration_ms = duration_ms;
-            }
-        });
     }
 
     // Allow remaining ring-buffer samples to drain unless stopped.
-    while !stop.load(Ordering::Relaxed)
-        && prod.slots() < out_rate as usize * out_channels as usize * 2
-    {
+    while !stop.load(Ordering::Relaxed) && prod.slots() < ring_cap_samples {
         let delivered = delivered_samples.load(Ordering::Relaxed);
         let frames_delivered =
             delivered.saturating_sub(skip_old_samples) / out_channels.max(1) as u64;
         let pos_ms = base_seek_ms + (frames_delivered * 1000) / out_rate.max(1) as u64;
         snap_tx.send_modify(|s| s.position_ms = pos_ms);
-        if cons_empty_check(&prod, out_rate as usize * out_channels as usize * 2) {
+        if cons_empty_check(&prod, ring_cap_samples) {
             break;
         }
         std::thread::sleep(Duration::from_millis(10));
@@ -923,6 +1233,175 @@ mod tests {
         assert!(saw_resampled);
         assert!(!captured.lock().unwrap().is_empty());
         handle.send(EngineCommand::Shutdown).await;
+    }
+
+    fn make_wav_candidate(url: &str, sample_rate_hz: u32) -> StreamCandidate {
+        StreamCandidate {
+            url: url.into(),
+            expires_at_unix: None,
+            codec: Codec::Pcm,
+            container: sfy_domain::Container::Wav,
+            bitrate_kbps: Some(1536),
+            bitrate_source: BitrateSource::Measured,
+            sample_rate_hz: Some(sample_rate_hz),
+            bit_depth: Some(16),
+            headers: vec![],
+            needs_refresh: false,
+        }
+    }
+
+    #[tokio::test]
+    async fn gapless_transition_has_zero_silence_gap() {
+        let wav = make_test_wav(1, 48_000);
+        let single_track_samples = 48_000usize * 2;
+        let fetcher = Arc::new(FaultInjectingFetcher {
+            bytes: wav,
+            fail_first_with_403: AtomicBool::new(false),
+            transient_drops_left: AtomicUsize::new(0),
+        });
+        let captured = Arc::new(Mutex::new(Vec::<f32>::new()));
+        let captured_clone = captured.clone();
+
+        let sink_factory: SinkFactory = Arc::new(move || {
+            let mut s = FakeSink::new(48_000, 2);
+            s.captured = captured_clone.clone();
+            Ok(Box::new(s))
+        });
+
+        let handle = EngineHandle::spawn(fetcher, sink_factory);
+        handle.set_mix_config(true, 0);
+        assert_eq!(handle.mix_config(), (true, 0));
+
+        let cand1 = make_wav_candidate("https://fresh.invalid/track1.wav", 48_000);
+        let cand2 = make_wav_candidate("https://fresh.invalid/track2.wav", 48_000);
+
+        handle
+            .send(EngineCommand::LoadAndPlay {
+                candidate: cand1,
+                duration_ms: Some(1000),
+                refresher: None,
+            })
+            .await;
+        handle
+            .send(EngineCommand::QueueNext {
+                candidate: cand2,
+                duration_ms: Some(1000),
+                refresher: None,
+            })
+            .await;
+
+        let mut saw_playing = false;
+        let mut saw_stopped_before_second = false;
+        for _ in 0..80 {
+            let snap = handle.snapshots.borrow().clone();
+            let len = captured.lock().unwrap().len();
+            if snap.status == PlaybackStatus::Playing || len > 0 {
+                saw_playing = true;
+            }
+            if saw_playing && snap.status == PlaybackStatus::Stopped {
+                if len < single_track_samples * 2 {
+                    saw_stopped_before_second = true;
+                }
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        handle.send(EngineCommand::Shutdown).await;
+
+        let samples = captured.lock().unwrap().clone();
+        assert!(saw_playing);
+        assert!(
+            !saw_stopped_before_second,
+            "must not emit Stopped between gapless tracks"
+        );
+        assert_eq!(samples.len(), single_track_samples * 2);
+
+        // Check around the track boundary for any consecutive zero-silence run.
+        let boundary = single_track_samples;
+        let window = &samples[boundary - 200..boundary + 200];
+        let max_zero_run = window
+            .split(|&s| s.abs() > 1e-6)
+            .map(|run| run.len())
+            .max()
+            .unwrap_or(0);
+        assert!(
+            max_zero_run <= 2,
+            "unexpected silence gap at boundary: max_zero_run={max_zero_run}"
+        );
+    }
+
+    #[tokio::test]
+    async fn crossfade_blends_outgoing_and_incoming_without_clipping() {
+        let wav = make_test_wav(1, 48_000);
+        let single_track_samples = 48_000usize * 2;
+        let fetcher = Arc::new(FaultInjectingFetcher {
+            bytes: wav,
+            fail_first_with_403: AtomicBool::new(false),
+            transient_drops_left: AtomicUsize::new(0),
+        });
+        let captured = Arc::new(Mutex::new(Vec::<f32>::new()));
+        let captured_clone = captured.clone();
+
+        let sink_factory: SinkFactory = Arc::new(move || {
+            let mut s = FakeSink::new(48_000, 2);
+            s.captured = captured_clone.clone();
+            Ok(Box::new(s))
+        });
+
+        let handle = EngineHandle::spawn(fetcher, sink_factory);
+        handle.set_mix_config(true, 200);
+        assert_eq!(handle.mix_config(), (true, 200));
+
+        // Also verify clamping to 12000ms.
+        handle.set_mix_config(true, 99_999);
+        assert_eq!(handle.mix_config(), (true, 12_000));
+        handle.set_mix_config(true, 200);
+
+        let cand1 = make_wav_candidate("https://fresh.invalid/track1.wav", 48_000);
+        let cand2 = make_wav_candidate("https://fresh.invalid/track2.wav", 48_000);
+
+        handle
+            .send(EngineCommand::LoadAndPlay {
+                candidate: cand1,
+                duration_ms: Some(1000),
+                refresher: None,
+            })
+            .await;
+        handle
+            .send(EngineCommand::QueueNext {
+                candidate: cand2,
+                duration_ms: Some(1000),
+                refresher: None,
+            })
+            .await;
+
+        let mut saw_playing = false;
+        for _ in 0..80 {
+            let snap = handle.snapshots.borrow().clone();
+            if snap.status == PlaybackStatus::Playing || !captured.lock().unwrap().is_empty() {
+                saw_playing = true;
+            }
+            if saw_playing && snap.status == PlaybackStatus::Stopped {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        handle.send(EngineCommand::Shutdown).await;
+
+        let samples = captured.lock().unwrap().clone();
+        assert!(saw_playing);
+        let expected_crossfade_samples = (48_000usize * 200 / 1000) * 2;
+        assert_eq!(
+            samples.len(),
+            single_track_samples * 2 - expected_crossfade_samples,
+            "crossfaded output should overlap by 200ms"
+        );
+        assert!(
+            samples
+                .iter()
+                .all(|s| s.is_finite() && (-1.0..=1.0).contains(s)),
+            "crossfade output clipped outside [-1.0, 1.0]"
+        );
     }
 
     #[tokio::test]

@@ -42,6 +42,15 @@ export interface PlaylistSummaryDto {
   track_count: number;
 }
 
+export interface ImportSummaryDto {
+  playlist_id: string;
+  playlist_name: string;
+  total: number;
+  matched: number;
+  needs_review: number;
+  failed: number;
+}
+
 export interface LyricLine {
   start_ms: number;
   end_ms: number | null;
@@ -113,6 +122,26 @@ export const api = {
   setQualityMode: (mode: string) => invoke<void>("set_quality_mode", { mode }),
   setEqBands: (gainsDb: number[], preampDb: number) =>
     invoke<void>("set_eq_bands", { gainsDb, preampDb }),
+  setMixConfig: (gapless: boolean, crossfadeMs: number) =>
+    invoke<void>("set_mix_config", { gapless, crossfadeMs }),
+  setSpatialConfig: (
+    widening3dPct: number,
+    eightDEnabled: boolean,
+    eightDSpeedHz: number,
+    eightDDepthPct: number,
+    reverbMixPct: number,
+    reverbRoomPct: number,
+  ) =>
+    invoke<void>("set_spatial_config", {
+      widening3dPct,
+      eightDEnabled,
+      eightDSpeedHz,
+      eightDDepthPct,
+      reverbMixPct,
+      reverbRoomPct,
+    }),
+  importSpotifyPlaylist: (input: string, name?: string) =>
+    invoke<ImportSummaryDto>("import_spotify_playlist", { input, name: name ?? null }),
   toggleFavorite: (track: TrackMeta) => invoke<boolean>("toggle_favorite", { track }),
   createPlaylist: (name: string) => invoke<string>("create_playlist", { name }),
   addToPlaylist: (playlistId: string, track: TrackMeta) =>

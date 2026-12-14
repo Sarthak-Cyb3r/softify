@@ -1,7 +1,7 @@
 //! Modular real-time-safe DSP effects: 14-band peaking biquad equalizer + preamp.
 
 use std::f32::consts::PI;
-use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering};
 
 pub const EQ_BAND_FREQS_HZ: [f32; 14] = [
     32.0, 64.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 3000.0, 4000.0, 6000.0, 8000.0, 10000.0,
@@ -175,6 +175,270 @@ impl Equalizer14 {
     }
 }
 
+/// Lock-free parameters for Mochy-style 3D widening, 8D orbital panning, and studio reverb.
+pub struct SharedSpatialState {
+    widening_3d_pct: AtomicU32,
+    eight_d_enabled: AtomicBool,
+    eight_d_speed_mhz: AtomicU32,
+    eight_d_depth_pct: AtomicU32,
+    reverb_mix_pct: AtomicU32,
+    reverb_room_pct: AtomicU32,
+    version: AtomicU64,
+}
+
+impl Default for SharedSpatialState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl SharedSpatialState {
+    pub fn new() -> Self {
+        Self {
+            widening_3d_pct: AtomicU32::new(0),
+            eight_d_enabled: AtomicBool::new(false),
+            eight_d_speed_mhz: AtomicU32::new(160),
+            eight_d_depth_pct: AtomicU32::new(75),
+            reverb_mix_pct: AtomicU32::new(0),
+            reverb_room_pct: AtomicU32::new(55),
+            version: AtomicU64::new(1),
+        }
+    }
+
+    pub fn set_config(
+        &self,
+        widening_3d_pct: u32,
+        eight_d_enabled: bool,
+        eight_d_speed_hz: f32,
+        eight_d_depth_pct: u32,
+        reverb_mix_pct: u32,
+        reverb_room_pct: u32,
+    ) {
+        self.widening_3d_pct
+            .store(widening_3d_pct.min(100), Ordering::Relaxed);
+        self.eight_d_enabled
+            .store(eight_d_enabled, Ordering::Relaxed);
+        let mhz = (eight_d_speed_hz.clamp(0.05, 1.5) * 1000.0).round() as u32;
+        self.eight_d_speed_mhz.store(mhz, Ordering::Relaxed);
+        self.eight_d_depth_pct
+            .store(eight_d_depth_pct.min(100), Ordering::Relaxed);
+        self.reverb_mix_pct
+            .store(reverb_mix_pct.min(65), Ordering::Relaxed);
+        self.reverb_room_pct
+            .store(reverb_room_pct.min(100), Ordering::Relaxed);
+        self.version.fetch_add(1, Ordering::Release);
+    }
+}
+
+struct CombFilter {
+    buf: Vec<f32>,
+    idx: usize,
+    filter_store: f32,
+}
+
+impl CombFilter {
+    fn new(len: usize) -> Self {
+        Self {
+            buf: vec![0.0; len.max(1)],
+            idx: 0,
+            filter_store: 0.0,
+        }
+    }
+
+    #[inline]
+    fn process(&mut self, input: f32, feedback: f32, damp: f32) -> f32 {
+        let out = self.buf[self.idx];
+        self.filter_store = out * (1.0 - damp) + self.filter_store * damp;
+        if self.filter_store.abs() < 1e-18 {
+            self.filter_store = 0.0;
+        }
+        self.buf[self.idx] = input + self.filter_store * feedback;
+        self.idx = (self.idx + 1) % self.buf.len();
+        out
+    }
+}
+
+struct AllpassFilter {
+    buf: Vec<f32>,
+    idx: usize,
+}
+
+impl AllpassFilter {
+    fn new(len: usize) -> Self {
+        Self {
+            buf: vec![0.0; len.max(1)],
+            idx: 0,
+        }
+    }
+
+    #[inline]
+    fn process(&mut self, input: f32) -> f32 {
+        let buf_out = self.buf[self.idx];
+        let out = -input + buf_out;
+        self.buf[self.idx] = input + buf_out * 0.5;
+        self.idx = (self.idx + 1) % self.buf.len();
+        out
+    }
+}
+
+/// Real-time Mochy-style spatial processor: 3D widening + 8D orbital panner + Freeverb tank.
+pub struct SpatialEngine {
+    sample_rate: u32,
+    channels: usize,
+    last_version: u64,
+    widening_3d: f32,
+    eight_d_enabled: bool,
+    eight_d_speed_hz: f32,
+    eight_d_depth: f32,
+    reverb_mix: f32,
+    reverb_room: f32,
+    phase_8d: f32,
+    lp_back_l: f32,
+    lp_back_r: f32,
+    haas_buf: Vec<f32>,
+    haas_idx: usize,
+    combs_l: Vec<CombFilter>,
+    combs_r: Vec<CombFilter>,
+    allpass_l: Vec<AllpassFilter>,
+    allpass_r: Vec<AllpassFilter>,
+}
+
+impl SpatialEngine {
+    pub fn new(sample_rate: u32, channels: u16) -> Self {
+        let sr = sample_rate.max(8_000) as f32;
+        let scale = sr / 44_100.0;
+        let comb_tunings = [1116usize, 1188, 1277, 1356];
+        let allpass_tunings = [556usize, 441];
+        let spread = 23usize;
+        let haas_len = ((0.012 * sr) as usize).max(16);
+
+        Self {
+            sample_rate: sample_rate.max(8_000),
+            channels: channels.max(1) as usize,
+            last_version: 0,
+            widening_3d: 0.0,
+            eight_d_enabled: false,
+            eight_d_speed_hz: 0.16,
+            eight_d_depth: 0.75,
+            reverb_mix: 0.0,
+            reverb_room: 0.55,
+            phase_8d: 0.0,
+            lp_back_l: 0.0,
+            lp_back_r: 0.0,
+            haas_buf: vec![0.0; haas_len],
+            haas_idx: 0,
+            combs_l: comb_tunings
+                .iter()
+                .map(|&t| CombFilter::new(((t as f32) * scale) as usize))
+                .collect(),
+            combs_r: comb_tunings
+                .iter()
+                .map(|&t| CombFilter::new((((t + spread) as f32) * scale) as usize))
+                .collect(),
+            allpass_l: allpass_tunings
+                .iter()
+                .map(|&t| AllpassFilter::new(((t as f32) * scale) as usize))
+                .collect(),
+            allpass_r: allpass_tunings
+                .iter()
+                .map(|&t| AllpassFilter::new((((t + spread) as f32) * scale) as usize))
+                .collect(),
+        }
+    }
+
+    pub fn sync_from(&mut self, shared: &SharedSpatialState) {
+        let ver = shared.version.load(Ordering::Acquire);
+        if ver == self.last_version {
+            return;
+        }
+        self.last_version = ver;
+        self.widening_3d = shared.widening_3d_pct.load(Ordering::Relaxed) as f32 / 100.0;
+        self.eight_d_enabled = shared.eight_d_enabled.load(Ordering::Relaxed);
+        self.eight_d_speed_hz = shared.eight_d_speed_mhz.load(Ordering::Relaxed) as f32 / 1000.0;
+        self.eight_d_depth = shared.eight_d_depth_pct.load(Ordering::Relaxed) as f32 / 100.0;
+        self.reverb_mix = shared.reverb_mix_pct.load(Ordering::Relaxed) as f32 / 100.0;
+        self.reverb_room = shared.reverb_room_pct.load(Ordering::Relaxed) as f32 / 100.0;
+    }
+
+    pub fn process_interleaved(&mut self, samples: &mut [f32]) {
+        if self.channels < 2
+            || (self.widening_3d <= 0.001 && !self.eight_d_enabled && self.reverb_mix <= 0.001)
+        {
+            return;
+        }
+
+        let phase_step = (2.0 * PI * self.eight_d_speed_hz) / (self.sample_rate as f32);
+        let feedback = 0.65 + self.reverb_room * 0.28;
+        let damp = 0.28;
+
+        for frame in samples.chunks_exact_mut(self.channels) {
+            let mut l = frame[0];
+            let mut r = frame[1];
+
+            // 1. 3D Stereo Widening (Mid/Side + subtle 12ms Haas side ambience)
+            if self.widening_3d > 0.001 {
+                let mid = 0.5 * (l + r);
+                let side = 0.5 * (l - r);
+                let haas_side = self.haas_buf[self.haas_idx];
+                self.haas_buf[self.haas_idx] = side;
+                self.haas_idx = (self.haas_idx + 1) % self.haas_buf.len();
+
+                let wide_side =
+                    side * (1.0 + 1.15 * self.widening_3d) + haas_side * (0.22 * self.widening_3d);
+                l = mid + wide_side;
+                r = mid - wide_side;
+            }
+
+            // 2. 8D Orbital Auto-Panner + rear low-pass air absorption
+            if self.eight_d_enabled {
+                let pan = self.phase_8d.sin() * self.eight_d_depth;
+                let back = ((-self.phase_8d.cos()) * 0.5 + 0.5) * self.eight_d_depth;
+                self.phase_8d += phase_step;
+                if self.phase_8d >= 2.0 * PI {
+                    self.phase_8d -= 2.0 * PI;
+                }
+
+                let gain_l = ((1.0 - pan) * 0.5).clamp(0.05, 1.0).sqrt() * 1.18;
+                let gain_r = ((1.0 + pan) * 0.5).clamp(0.05, 1.0).sqrt() * 1.18;
+                let raw_l = l * gain_l;
+                let raw_r = r * gain_r;
+                self.lp_back_l = self.lp_back_l * 0.72 + raw_l * 0.28;
+                self.lp_back_r = self.lp_back_r * 0.72 + raw_r * 0.28;
+                let air = back * 0.45;
+                l = raw_l * (1.0 - air) + self.lp_back_l * air;
+                r = raw_r * (1.0 - air) + self.lp_back_r * air;
+            }
+
+            // 3. Studio Reverb (Freeverb parallel combs + series allpass)
+            if self.reverb_mix > 0.001 {
+                let mono_in = (l + r) * 0.015;
+                let mut wet_l = 0.0;
+                let mut wet_r = 0.0;
+                for c in &mut self.combs_l {
+                    wet_l += c.process(mono_in, feedback, damp);
+                }
+                for c in &mut self.combs_r {
+                    wet_r += c.process(mono_in, feedback, damp);
+                }
+                for a in &mut self.allpass_l {
+                    wet_l = a.process(wet_l);
+                }
+                for a in &mut self.allpass_r {
+                    wet_r = a.process(wet_r);
+                }
+                let dry = 1.0 - self.reverb_mix * 0.45;
+                let wet = self.reverb_mix * 1.25;
+                l = l * dry + wet_l * wet;
+                r = r * dry + wet_r * wet;
+            }
+
+            // 4. Soft Limiter
+            frame[0] = (l * 0.98).tanh();
+            frame[1] = (r * 0.98).tanh();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -213,5 +477,29 @@ mod tests {
             high_rms < 0.10,
             "expected -10dB cut at 8kHz, got {high_rms}"
         );
+    }
+
+    #[test]
+    fn spatial_3d_8d_and_reverb_process_without_nans_or_clipping() {
+        let shared = SharedSpatialState::new();
+        shared.set_config(80, true, 0.5, 85, 35, 70);
+        let mut engine = SpatialEngine::new(48_000, 2);
+        engine.sync_from(&shared);
+
+        let mut stereo = vec![0.0f32; 4800 * 2];
+        for i in 0..4800 {
+            let s = 0.4 * (2.0 * PI * 440.0 * (i as f32) / 48_000.0).sin();
+            stereo[i * 2] = s;
+            stereo[i * 2 + 1] = s;
+        }
+        engine.process_interleaved(&mut stereo);
+        assert!(stereo.iter().all(|v| v.is_finite() && v.abs() <= 1.0));
+        let diff: f32 = stereo
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|lr| (lr[0] - lr[1]).abs())
+            .sum();
+        assert!(diff > 10.0, "expected 3D/8D stereo separation, diff={diff}");
     }
 }

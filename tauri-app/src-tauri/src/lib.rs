@@ -1,4 +1,4 @@
-use sfy_app::{AppStateSnapshot, SoftifyApp};
+use sfy_app::{AppStateSnapshot, ImportSummaryDto, SoftifyApp};
 use sfy_audio::EngineHandle;
 use sfy_domain::{QualityPreference, TrackMeta};
 use sfy_ports::{MusicProvider, PlatformServices};
@@ -105,6 +105,40 @@ fn set_eq_bands(state: State<'_, AppState>, gains_db: Vec<f32>, preamp_db: f32) 
 }
 
 #[tauri::command]
+fn set_mix_config(state: State<'_, AppState>, gapless: bool, crossfade_ms: u32) {
+    state.app.set_mix_config(gapless, crossfade_ms);
+}
+
+#[tauri::command]
+fn set_spatial_config(
+    state: State<'_, AppState>,
+    widening_3d_pct: u32,
+    eight_d_enabled: bool,
+    eight_d_speed_hz: f32,
+    eight_d_depth_pct: u32,
+    reverb_mix_pct: u32,
+    reverb_room_pct: u32,
+) {
+    state.app.set_spatial_config(
+        widening_3d_pct,
+        eight_d_enabled,
+        eight_d_speed_hz,
+        eight_d_depth_pct,
+        reverb_mix_pct,
+        reverb_room_pct,
+    );
+}
+
+#[tauri::command]
+async fn import_spotify_playlist(
+    state: State<'_, AppState>,
+    input: String,
+    name: Option<String>,
+) -> Result<ImportSummaryDto, String> {
+    state.app.import_spotify_playlist(&input, name).await
+}
+
+#[tauri::command]
 fn toggle_favorite(state: State<'_, AppState>, track: TrackMeta) -> bool {
     state.app.toggle_favorite(track)
 }
@@ -201,6 +235,9 @@ pub fn run() {
             prev,
             set_quality_mode,
             set_eq_bands,
+            set_mix_config,
+            set_spatial_config,
+            import_spotify_playlist,
             toggle_favorite,
             create_playlist,
             add_to_playlist,

@@ -9,6 +9,7 @@ serde.workspace = true
 serde_json.workspace = true
 sfy-audio = { path = "../sfy-audio" }
 sfy-domain = { path = "../sfy-domain" }
+sfy-import = { path = "../sfy-import" }
 sfy-library = { path = "../sfy-library" }
 sfy-lyrics = { path = "../sfy-lyrics" }
 sfy-ports = { path = "../sfy-ports" }

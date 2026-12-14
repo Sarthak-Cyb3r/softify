@@ -181,7 +181,7 @@ impl RecoverableRangeSource {
             refresher,
             pos: 0,
             total_len: None,
-            chunk_size: 64 * 1024,
+            chunk_size: 512 * 1024,
             max_retries: 3,
             cache_start: 0,
             cache_buf: Vec::new(),

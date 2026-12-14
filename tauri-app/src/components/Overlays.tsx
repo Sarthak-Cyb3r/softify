@@ -81,19 +81,31 @@ function NowPlayingProgress({
   durationMs: number | null;
 }) {
   const smoothPos = useSmoothPositionMs(status, positionMs);
+  const [dragPos, setDragPos] = useState<number | null>(null);
   const dur = Math.max(1, durationMs ?? 1);
+  const shown = Math.min(dur, Math.max(0, dragPos ?? smoothPos));
+  const commitSeek = () => {
+    if (dragPos !== null) {
+      const target = dragPos;
+      setDragPos(null);
+      api.seek(target);
+    }
+  };
   return (
     <div className="w-full max-w-md flex flex-col gap-2">
       <input
         type="range"
         min={0}
         max={dur}
-        value={Math.min(dur, Math.max(0, smoothPos))}
-        onChange={(e) => api.seek(Number(e.target.value))}
+        value={shown}
+        onChange={(e) => setDragPos(Number(e.target.value))}
+        onMouseUp={commitSeek}
+        onTouchEnd={commitSeek}
+        onKeyUp={commitSeek}
         className="w-full accent-[#F4F6FA] cursor-pointer h-1.5 bg-[#262C3D] rounded-lg"
       />
       <div className="flex justify-between text-[11px] font-mono-tech text-[#9BA3B4] tabular-nums">
-        <span>{formatMs(smoothPos)}</span>
+        <span>{formatMs(shown)}</span>
         <span>{formatMs(durationMs)}</span>
       </div>
     </div>
@@ -541,7 +553,10 @@ export function LyricsOverlay({
           </div>
         </div>
 
-        <div className="h-full overflow-y-auto pr-4 py-28 flex flex-col gap-7">
+        <div
+          className="h-full overflow-y-auto pr-4 py-28 flex flex-col gap-7"
+          style={{ contain: "layout style" }}
+        >
           {!lyrics || !lyrics.lines.length ? (
             <div className="my-auto flex flex-col items-center gap-2">
               <p className="text-base text-[#9BA3B4]">No lyrics available for this track</p>
