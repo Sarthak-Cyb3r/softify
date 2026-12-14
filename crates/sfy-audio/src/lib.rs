@@ -223,7 +223,7 @@ impl AudioSink for CpalSink {
     }
     fn start(
         &mut self,
-        mut consumer: rtrb::Consumer<f32>,
+        consumer: rtrb::Consumer<f32>,
         delivered_samples: Arc<AtomicU64>,
         paused: Arc<AtomicBool>,
         eq_state: Arc<SharedEqState>,
