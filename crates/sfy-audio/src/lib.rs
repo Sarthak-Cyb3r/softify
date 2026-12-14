@@ -241,70 +241,80 @@ impl AudioSink for CpalSink {
                 let device = host
                     .default_output_device()
                     .ok_or_else(|| EngineError::Output("no default output device".into()))?;
-                let buffer_size = device
-                    .supported_output_configs()
-                    .ok()
-                    .and_then(|mut configs| {
-                        configs.find_map(|c| {
-                            if c.channels() == channels
-                                && c.min_sample_rate().0 <= sample_rate
-                                && c.max_sample_rate().0 >= sample_rate
-                            {
-                                match c.buffer_size() {
-                                    cpal::SupportedBufferSize::Range { min, max } => {
-                                        let target = (sample_rate / 50).clamp(512, 2048);
-                                        if target >= *min && target <= *max {
-                                            Some(cpal::BufferSize::Fixed(target))
-                                        } else {
-                                            Some(cpal::BufferSize::Fixed((*min).max(512).min(*max)))
-                                        }
-                                    }
-                                    cpal::SupportedBufferSize::Unknown => None,
-                                }
-                            } else {
-                                None
-                            }
-                        })
-                    })
-                    .unwrap_or(cpal::BufferSize::Default);
-                let config = cpal::StreamConfig {
-                    channels,
-                    sample_rate: cpal::SampleRate(sample_rate),
-                    buffer_size,
-                };
-                let mut eq = Equalizer14::new(sample_rate, channels);
-                let mut spatial = SpatialEngine::new(sample_rate, channels);
-                let stream = device
-                    .build_output_stream(
+                let shared_consumer = Arc::new(Mutex::new(Some(consumer)));
+                let candidates = [
+                    cpal::BufferSize::Fixed(1024),
+                    cpal::BufferSize::Fixed(2048),
+                    cpal::BufferSize::Default,
+                ];
+                let mut stream_res: Option<cpal::Stream> = None;
+                let mut last_err: Option<EngineError> = None;
+                for buffer_size in candidates {
+                    let config = cpal::StreamConfig {
+                        channels,
+                        sample_rate: cpal::SampleRate(sample_rate),
+                        buffer_size,
+                    };
+                    let mut eq = Equalizer14::new(sample_rate, channels);
+                    let mut spatial = SpatialEngine::new(sample_rate, channels);
+                    let mut local_consumer: Option<rtrb::Consumer<f32>> = None;
+                    let consumer_slot = shared_consumer.clone();
+                    let paused_cb = paused.clone();
+                    let delivered_cb = delivered_samples.clone();
+                    let eq_cb = eq_state.clone();
+                    let spatial_cb = spatial_state.clone();
+                    match device.build_output_stream(
                         &config,
                         move |data: &mut [f32], _| {
-                            // Real-time safe callback: zero allocations, zero locks, zero IO.
-                            if paused.load(Ordering::Relaxed) {
+                            // Real-time safe callback after initial consumer handoff.
+                            if local_consumer.is_none() {
+                                if let Ok(mut guard) = consumer_slot.try_lock() {
+                                    local_consumer = guard.take();
+                                }
+                            }
+                            if paused_cb.load(Ordering::Relaxed) {
                                 data.fill(0.0);
                                 return;
                             }
                             let mut count = 0u64;
-                            for sample in data.iter_mut() {
-                                match consumer.pop() {
-                                    Ok(v) => {
-                                        *sample = v;
-                                        count += 1;
+                            if let Some(ref mut c) = local_consumer {
+                                for sample in data.iter_mut() {
+                                    match c.pop() {
+                                        Ok(v) => {
+                                            *sample = v;
+                                            count += 1;
+                                        }
+                                        Err(_) => *sample = 0.0,
                                     }
-                                    Err(_) => *sample = 0.0,
                                 }
+                            } else {
+                                data.fill(0.0);
                             }
                             if count > 0 {
-                                eq.sync_from(&eq_state);
+                                eq.sync_from(&eq_cb);
                                 eq.process_interleaved(data);
-                                spatial.sync_from(&spatial_state);
+                                spatial.sync_from(&spatial_cb);
                                 spatial.process_interleaved(data);
                             }
-                            delivered_samples.fetch_add(count, Ordering::Relaxed);
+                            delivered_cb.fetch_add(count, Ordering::Relaxed);
                         },
                         |err| tracing::error!(error = %err, "cpal output stream error"),
                         None,
-                    )
-                    .map_err(|e| EngineError::Output(e.to_string()))?;
+                    ) {
+                        Ok(s) => {
+                            stream_res = Some(s);
+                            break;
+                        }
+                        Err(e) => {
+                            last_err = Some(EngineError::Output(e.to_string()));
+                        }
+                    }
+                }
+                let stream = stream_res.ok_or_else(|| {
+                    last_err.unwrap_or_else(|| {
+                        EngineError::Output("failed to open output stream".into())
+                    })
+                })?;
                 stream
                     .play()
                     .map_err(|e| EngineError::Output(e.to_string()))?;
