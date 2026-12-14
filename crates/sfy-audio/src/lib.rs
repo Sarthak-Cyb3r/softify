@@ -92,6 +92,8 @@ pub trait AudioSink: Send {
         consumer: rtrb::Consumer<f32>,
         delivered_samples: Arc<AtomicU64>,
         paused: Arc<AtomicBool>,
+        eq_state: Arc<SharedEqState>,
+        spatial_state: Arc<SharedSpatialState>,
     ) -> Result<(), EngineError>;
     fn stop(&mut self);
 }
@@ -134,22 +136,35 @@ impl AudioSink for FakeSink {
         mut consumer: rtrb::Consumer<f32>,
         delivered_samples: Arc<AtomicU64>,
         paused: Arc<AtomicBool>,
+        eq_state: Arc<SharedEqState>,
+        spatial_state: Arc<SharedSpatialState>,
     ) -> Result<(), EngineError> {
         self.stop_flag.store(false, Ordering::SeqCst);
         let stop = self.stop_flag.clone();
         let captured = self.captured.clone();
+        let mut eq = Equalizer14::new(self.sample_rate, self.channels);
+        let mut spatial = SpatialEngine::new(self.sample_rate, self.channels);
         self.worker = Some(std::thread::spawn(move || {
+            let mut batch = Vec::with_capacity(2048);
             while !stop.load(Ordering::Relaxed) {
                 if paused.load(Ordering::Relaxed) {
                     std::thread::sleep(Duration::from_millis(5));
                     continue;
                 }
-                let mut drained = 0u64;
+                batch.clear();
                 while let Ok(s) = consumer.pop() {
-                    captured.lock().unwrap().push(s);
-                    drained += 1;
+                    batch.push(s);
+                    if batch.len() >= 2048 {
+                        break;
+                    }
                 }
-                if drained > 0 {
+                if !batch.is_empty() {
+                    let drained = batch.len() as u64;
+                    eq.sync_from(&eq_state);
+                    eq.process_interleaved(&mut batch);
+                    spatial.sync_from(&spatial_state);
+                    spatial.process_interleaved(&mut batch);
+                    captured.lock().unwrap().extend_from_slice(&batch);
                     delivered_samples.fetch_add(drained, Ordering::Relaxed);
                 } else {
                     std::thread::sleep(Duration::from_millis(2));
@@ -211,6 +226,8 @@ impl AudioSink for CpalSink {
         mut consumer: rtrb::Consumer<f32>,
         delivered_samples: Arc<AtomicU64>,
         paused: Arc<AtomicBool>,
+        eq_state: Arc<SharedEqState>,
+        spatial_state: Arc<SharedSpatialState>,
     ) -> Result<(), EngineError> {
         let (stop_tx, stop_rx) = std::sync::mpsc::channel::<()>();
         let (init_tx, init_rx) = std::sync::mpsc::channel::<Result<(), EngineError>>();
@@ -229,6 +246,8 @@ impl AudioSink for CpalSink {
                     sample_rate: cpal::SampleRate(sample_rate),
                     buffer_size: cpal::BufferSize::Default,
                 };
+                let mut eq = Equalizer14::new(sample_rate, channels);
+                let mut spatial = SpatialEngine::new(sample_rate, channels);
                 let stream = device
                     .build_output_stream(
                         &config,
@@ -247,6 +266,12 @@ impl AudioSink for CpalSink {
                                     }
                                     Err(_) => *sample = 0.0,
                                 }
+                            }
+                            if count > 0 {
+                                eq.sync_from(&eq_state);
+                                eq.process_interleaved(data);
+                                spatial.sync_from(&spatial_state);
+                                spatial.process_interleaved(data);
                             }
                             delivered_samples.fetch_add(count, Ordering::Relaxed);
                         },
@@ -722,14 +747,7 @@ impl DecodedTrack {
 
     /// Decode the next chunk of interleaved `f32` PCM at `(out_rate, out_channels)` with EQ applied.
     /// Returns `Ok(None)` on EOF.
-    fn next_pcm_chunk(
-        &mut self,
-        eq: &mut Equalizer14,
-        eq_state: &SharedEqState,
-        spatial: &mut SpatialEngine,
-        spatial_state: &SharedSpatialState,
-        stop: &AtomicBool,
-    ) -> Result<Option<Vec<f32>>, String> {
+    fn next_pcm_chunk(&mut self, stop: &AtomicBool) -> Result<Option<Vec<f32>>, String> {
         while !stop.load(Ordering::Relaxed) {
             let packet = match self.format.next_packet() {
                 Ok(p) => p,
@@ -760,7 +778,6 @@ impl DecodedTrack {
                 *sb = SampleBuffer::<f32>::new(frames as u64, spec);
             }
             sb.copy_interleaved_ref(decoded);
-            eq.sync_from(eq_state);
 
             if let Some(ref mut rs) = self.resampler {
                 for frame_idx in 0..frames {
@@ -794,16 +811,10 @@ impl DecodedTrack {
                     }
                 }
                 if !out_interleaved.is_empty() {
-                    eq.process_interleaved(&mut out_interleaved);
-                    spatial.sync_from(spatial_state);
-                    spatial.process_interleaved(&mut out_interleaved);
                     return Ok(Some(out_interleaved));
                 }
             } else {
-                let mut interleaved = sb.samples().to_vec();
-                eq.process_interleaved(&mut interleaved);
-                spatial.sync_from(spatial_state);
-                spatial.process_interleaved(&mut interleaved);
+                let interleaved = sb.samples().to_vec();
                 if !interleaved.is_empty() {
                     return Ok(Some(interleaved));
                 }
@@ -879,13 +890,19 @@ fn run_decode_loop(
         }
     };
 
-    let ring_cap_samples = (out_rate as usize) * (out_channels as usize) / 2;
+    let ring_cap_samples = (out_rate as usize) * (out_channels as usize) * 2;
     let (mut prod, cons) = RingBuffer::<f32>::new(ring_cap_samples);
     let delivered_samples = Arc::new(AtomicU64::new(0));
     let mut base_seek_ms = 0u64;
     let mut skip_old_samples = 0u64;
 
-    if let Err(e) = sink.start(cons, delivered_samples.clone(), paused.clone()) {
+    if let Err(e) = sink.start(
+        cons,
+        delivered_samples.clone(),
+        paused.clone(),
+        eq_state,
+        spatial_state,
+    ) {
         snap_tx.send_modify(|s| {
             s.status = PlaybackStatus::Error;
             s.last_error = Some(e.to_string());
@@ -905,8 +922,6 @@ fn run_decode_loop(
         }
     });
 
-    let mut eq = Equalizer14::new(out_rate, out_channels);
-    let mut spatial = SpatialEngine::new(out_rate, out_channels);
     let mut tail_buf: VecDeque<f32> = VecDeque::new();
 
     'track_loop: while !stop.load(Ordering::Relaxed) {
@@ -925,7 +940,7 @@ fn run_decode_loop(
         let target_tail_samples =
             ((out_rate as u64 * crossfade_ms as u64) / 1000) as usize * out_channels as usize;
 
-        match current.next_pcm_chunk(&mut eq, &eq_state, &mut spatial, &spatial_state, &stop) {
+        match current.next_pcm_chunk(&stop) {
             Ok(Some(chunk)) => {
                 tail_buf.extend(chunk);
                 if tail_buf.len() > target_tail_samples {
@@ -1002,13 +1017,7 @@ fn run_decode_loop(
                     let ch = out_channels.max(1) as usize;
                     let mut incoming: VecDeque<f32> = VecDeque::new();
                     while incoming.len() < tail_buf.len() && !stop.load(Ordering::Relaxed) {
-                        match next_track.next_pcm_chunk(
-                            &mut eq,
-                            &eq_state,
-                            &mut spatial,
-                            &spatial_state,
-                            &stop,
-                        ) {
+                        match next_track.next_pcm_chunk(&stop) {
                             Ok(Some(c)) => incoming.extend(c),
                             Ok(None) => break,
                             Err(e) => {
