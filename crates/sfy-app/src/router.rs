@@ -206,7 +206,7 @@ impl ProviderRouter {
 
         // Boost official soundtracks / real albums vs self-titled single uploads.
         if a_norm.contains("original motion picture soundtrack") || a_norm.contains("ost") {
-            score += 20.0;
+            score += 12.0;
         } else if !a_norm.is_empty() && a_norm != t_norm {
             score += 8.0;
         }
@@ -223,8 +223,12 @@ impl ProviderRouter {
             }
         }
 
-        // Small tie-breaker favoring higher-priority provider (e.g. JioSaavn 320k when equally relevant).
-        score += providers_count.saturating_sub(provider_idx) as f64 * 2.0;
+        // Prefer higher-priority provider (JioSaavn 320kbps, ~150ms) when it has a clean match.
+        if !has_unrequested_variant && t_norm == q_norm {
+            score += providers_count.saturating_sub(provider_idx) as f64 * 6.0;
+        } else {
+            score += providers_count.saturating_sub(provider_idx) as f64 * 2.0;
+        }
         score
     }
 

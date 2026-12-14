@@ -401,6 +401,9 @@ impl SoftifyApp {
                 st.queue_index = Some(0);
             }
             st.current_track = Some(track.clone());
+            st.playback_status = PlaybackStatus::Buffering;
+            st.position_ms = 0;
+            st.duration_ms = track.duration_ms;
             let _ = self.events_tx.send(st.clone());
             let remaining = st
                 .queue_index
@@ -411,6 +414,8 @@ impl SoftifyApp {
         let res = self.play_resolved(&track).await;
         if needs_recs {
             self.spawn_recommendations(track);
+        } else {
+            self.prefetch_next();
         }
         res
     }
@@ -491,6 +496,22 @@ impl SoftifyApp {
         let app = self.clone();
         tokio::spawn(async move {
             app.populate_recommendations(&seed).await;
+            app.prefetch_next();
+        });
+    }
+
+    fn prefetch_next(self: &Arc<Self>) {
+        let next_track = {
+            let st = self.state.lock().unwrap();
+            st.queue_index.and_then(|i| st.queue.get(i + 1).cloned())
+        };
+        let Some(track) = next_track else {
+            return;
+        };
+        let app = self.clone();
+        let pref = *self.quality_pref.lock().unwrap();
+        tokio::spawn(async move {
+            let _ = app.router.resolve_for_playback(&track, pref).await;
         });
     }
 
@@ -573,6 +594,9 @@ impl SoftifyApp {
                     st.queue_index = Some(idx);
                     let t = st.queue[idx].clone();
                     st.current_track = Some(t.clone());
+                    st.playback_status = PlaybackStatus::Buffering;
+                    st.position_ms = 0;
+                    st.duration_ms = t.duration_ms;
                     let _ = self.events_tx.send(st.clone());
                     (None, Some(t))
                 } else {
@@ -615,6 +639,8 @@ impl SoftifyApp {
             };
             if need_more {
                 self.spawn_recommendations(cur_t);
+            } else {
+                self.prefetch_next();
             }
             return last_res;
         }

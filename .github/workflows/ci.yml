@@ -20,6 +20,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
       - name: Format check
         run: cargo fmt --check
       - name: Clippy
@@ -94,7 +95,6 @@ jobs:
             --clobber
 
   build-tauri-linux:
-    needs: rust-checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -104,6 +104,7 @@ jobs:
             libwebkit2gtk-4.1-dev libgtk-3-dev libasound2-dev librsvg2-dev \
             libayatana-appindicator3-dev libssl-dev pkg-config
       - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-node@v4
         with:
           node-version: "22"

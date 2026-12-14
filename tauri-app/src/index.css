@@ -49,24 +49,7 @@
   animation: spin-slow 9s linear infinite;
 }
 
-@keyframes ambient-glow {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) scale(1);
-    opacity: 0.75;
-  }
-  50% {
-    transform: translate3d(-2%, 2%, 0) scale(1.06);
-    opacity: 1;
-  }
-}
-
-.animate-ambient-glow {
-  animation: ambient-glow 12s ease-in-out infinite;
-  will-change: transform, opacity;
-}
-
 .lyric-active-glow {
   color: #ffffff;
-  text-shadow: 0 0 24px rgba(244, 246, 250, 0.35);
+  text-shadow: 0 0 24px rgba(244, 246, 250, 0.38);
 }

@@ -32,6 +32,11 @@ const GURU_CONS: Record<string, string> = {
   ਖ਼: "kh", ਗ਼: "gh", ਜ਼: "z", ਫ਼: "f", ੜ: "r",
 };
 
+const GURU_VOWEL_INDEP: Record<string, string> = {
+  ਅ: "a", ਆ: "aa", ਇ: "i", ਈ: "ee", ਉ: "u", ਊ: "oo",
+  ਏ: "e", ਐ: "ai", ਓ: "o", ਔ: "au", ੲ: "", ੳ: "",
+};
+
 const GURU_MATRA: Record<string, string> = {
   "ਾ": "aa", "ਿ": "i", "ੀ": "ee", "ੁ": "u", "ੂ": "oo",
   "ੇ": "e", "ੈ": "ai", "ੋ": "o", "ੌ": "au",
@@ -80,6 +85,11 @@ function romanizeIndic(
       }
     } else if (indep[ch]) {
       out += indep[ch];
+    } else if (ch === "ੱ") {
+      const next = chars[i + 1];
+      if (next && cons[next]) {
+        out += cons[next].charAt(0);
+      }
     } else if (nasals.includes(ch)) {
       out += "n";
     } else if (matras[ch]) {
@@ -102,7 +112,7 @@ export function romanizeText(text: string): string {
     res = romanizeIndic(res, DEVA_CONS, DEVA_MATRA, DEVA_VOWEL_INDEP, "्", ["ं", "ँ"]);
   }
   if (/[\u0A00-\u0A7F]/.test(res)) {
-    res = romanizeIndic(res, GURU_CONS, GURU_MATRA, {}, "੍", ["ੰ", "ਂ"]);
+    res = romanizeIndic(res, GURU_CONS, GURU_MATRA, GURU_VOWEL_INDEP, "੍", ["ੰ", "ਂ"]);
   }
   if (/[\u0400-\u04FF]/.test(res)) {
     res = Array.from(res)

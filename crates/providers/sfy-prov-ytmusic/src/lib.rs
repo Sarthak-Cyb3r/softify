@@ -545,6 +545,16 @@ impl MusicProvider for YtMusicProvider {
             }
         }
 
+        #[cfg(not(target_os = "android"))]
+        if self.config.cookie.is_none() && self.config.piped_instances.is_empty() {
+            if let Ok(cands) = resolve_via_ytdlp(&id.0).await {
+                if let Ok(mut cache) = self.stream_cache.lock() {
+                    cache.insert(id.0.clone(), (std::time::Instant::now(), cands.clone()));
+                }
+                return Ok(cands);
+            }
+        }
+
         let body = json!({
             "context": {
                 "client": {
