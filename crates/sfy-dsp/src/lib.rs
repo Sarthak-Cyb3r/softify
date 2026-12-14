@@ -453,27 +453,27 @@ impl SpatialEngine {
 
             // 2. 8D Orbital Auto-Panner + rear low-pass air absorption
             if self.eight_d_enabled {
-                let pan = self.phase_8d.sin() * self.eight_d_depth * 0.95;
+                let pan = self.phase_8d.sin() * self.eight_d_depth;
                 let back = ((-self.phase_8d.cos()) * 0.5 + 0.5) * self.eight_d_depth;
                 self.phase_8d += phase_step;
                 if self.phase_8d >= 2.0 * PI {
                     self.phase_8d -= 2.0 * PI;
                 }
 
-                let gain_l = ((1.0 - pan) * 0.5).clamp(0.02, 1.0).sqrt() * 1.25;
-                let gain_r = ((1.0 + pan) * 0.5).clamp(0.02, 1.0).sqrt() * 1.25;
+                let gain_l = ((1.0 - pan) * 0.5).clamp(0.005, 1.0).sqrt() * 1.32;
+                let gain_r = ((1.0 + pan) * 0.5).clamp(0.005, 1.0).sqrt() * 1.32;
                 let raw_l = l * gain_l;
                 let raw_r = r * gain_r;
                 self.lp_back_l = self.lp_back_l * 0.72 + raw_l * 0.28;
                 self.lp_back_r = self.lp_back_r * 0.72 + raw_r * 0.28;
-                let air = back * 0.5;
+                let air = back * 0.55;
                 l = raw_l * (1.0 - air) + self.lp_back_l * air;
                 r = raw_r * (1.0 - air) + self.lp_back_r * air;
             }
 
             // 3. Studio Reverb (Freeverb parallel combs + series allpass)
             if self.reverb_enabled && self.reverb_mix > 0.001 {
-                let mono_in = (l + r) * 0.045;
+                let mono_in = (l + r) * 0.11;
                 let mut wet_l = 0.0;
                 let mut wet_r = 0.0;
                 for c in &mut self.combs_l {
@@ -488,8 +488,8 @@ impl SpatialEngine {
                 for a in &mut self.allpass_r {
                     wet_r = a.process(wet_r);
                 }
-                let dry = 1.0 - self.reverb_mix * 0.35;
-                let wet = self.reverb_mix * 1.65;
+                let dry = 1.0 - self.reverb_mix * 0.45;
+                let wet = self.reverb_mix * 1.4;
                 l = l * dry + wet_l * wet;
                 r = r * dry + wet_r * wet;
             }
@@ -563,5 +563,123 @@ mod tests {
             .map(|lr| (lr[0] - lr[1]).abs())
             .sum();
         assert!(diff > 10.0, "expected 3D/8D stereo separation, diff={diff}");
+    }
+
+    #[test]
+    fn eight_d_pans_strongly_left_and_right_over_cycle() {
+        let shared = SharedSpatialState::new();
+        shared.set_config(false, 0, true, 1.0, 100, false, 0, 50, 50, false);
+        let mut engine = SpatialEngine::new(48_000, 2);
+        engine.sync_from(&shared);
+
+        // 1 full cycle at 1.0 Hz = 48,000 frames; check 4 quarters of 12,000 frames.
+        let mut max_r_over_l = 0.0f32;
+        let mut max_l_over_r = 0.0f32;
+        for q in 0..8 {
+            let mut buf = vec![0.0f32; 6000 * 2];
+            for i in 0..6000 {
+                let n = q * 6000 + i;
+                let s = 0.35 * (2.0 * PI * 440.0 * (n as f32) / 48_000.0).sin();
+                buf[i * 2] = s;
+                buf[i * 2 + 1] = s;
+            }
+            engine.process_interleaved(&mut buf);
+            let l_rms = (buf.iter().step_by(2).map(|v| v * v).sum::<f32>() / 6000.0).sqrt();
+            let r_rms = (buf.iter().skip(1).step_by(2).map(|v| v * v).sum::<f32>() / 6000.0).sqrt();
+            max_r_over_l = max_r_over_l.max(r_rms / l_rms.max(1e-6));
+            max_l_over_r = max_l_over_r.max(l_rms / r_rms.max(1e-6));
+        }
+        assert!(
+            max_r_over_l > 3.0,
+            "8D should pan strongly right, ratio={max_r_over_l}"
+        );
+        assert!(
+            max_l_over_r > 3.0,
+            "8D should pan strongly left, ratio={max_l_over_r}"
+        );
+    }
+
+    #[test]
+    fn reverb_produces_audible_decay_tail_after_impulse() {
+        let shared = SharedSpatialState::new();
+        shared.set_config(false, 0, false, 0.16, 85, true, 45, 75, 40, false);
+        let mut engine = SpatialEngine::new(48_000, 2);
+        engine.sync_from(&shared);
+
+        // Feed a 50ms burst followed by 350ms of silence.
+        let total = 48_000 * 400 / 1000;
+        let burst = 48_000 * 50 / 1000;
+        let mut stereo = vec![0.0f32; total * 2];
+        for i in 0..burst {
+            let s = 0.5 * (2.0 * PI * 330.0 * (i as f32) / 48_000.0).sin();
+            stereo[i * 2] = s;
+            stereo[i * 2 + 1] = s;
+        }
+        engine.process_interleaved(&mut stereo);
+        assert!(stereo.iter().all(|v| v.is_finite() && v.abs() <= 1.0));
+
+        // Measure tail energy well after the burst ends (skip first 40ms of silence).
+        let tail_start = (burst + 48_000 * 40 / 1000) * 2;
+        let tail = &stereo[tail_start..];
+        let tail_rms = (tail.iter().map(|v| v * v).sum::<f32>() / tail.len() as f32).sqrt();
+        assert!(
+            tail_rms > 0.02,
+            "reverb tail should be clearly audible, tail_rms={tail_rms}"
+        );
+    }
+
+    #[test]
+    fn widening_3d_expands_stereo_side_energy() {
+        let shared = SharedSpatialState::new();
+        shared.set_config(true, 80, false, 0.16, 85, false, 0, 50, 50, false);
+        let mut engine = SpatialEngine::new(48_000, 2);
+        engine.sync_from(&shared);
+
+        let mut buf = vec![0.0f32; 4800 * 2];
+        for i in 0..4800 {
+            let l = 0.35 * (2.0 * PI * 440.0 * (i as f32) / 48_000.0).sin();
+            let r = 0.25 * (2.0 * PI * 440.0 * (i as f32) / 48_000.0 + 0.4).sin();
+            buf[i * 2] = l;
+            buf[i * 2 + 1] = r;
+        }
+        let orig_side: f32 = buf
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|lr| (lr[0] - lr[1]).abs())
+            .sum();
+        engine.process_interleaved(&mut buf);
+        let wide_side: f32 = buf
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|lr| (lr[0] - lr[1]).abs())
+            .sum();
+        assert!(
+            wide_side > orig_side * 1.5,
+            "3D widening should boost side energy: orig={orig_side}, wide={wide_side}"
+        );
+    }
+
+    #[test]
+    fn mono_collapses_stereo_difference_to_zero() {
+        let shared = SharedSpatialState::new();
+        shared.set_config(false, 0, false, 0.16, 85, false, 0, 50, 50, true);
+        let mut engine = SpatialEngine::new(48_000, 2);
+        engine.sync_from(&shared);
+
+        let mut buf = vec![0.0f32; 1024 * 2];
+        for i in 0..1024 {
+            buf[i * 2] = 0.5;
+            buf[i * 2 + 1] = -0.2;
+        }
+        engine.process_interleaved(&mut buf);
+        let diff: f32 = buf
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|lr| (lr[0] - lr[1]).abs())
+            .sum();
+        assert!(diff < 1e-5, "mono should collapse L-R to zero, diff={diff}");
     }
 }
