@@ -634,7 +634,7 @@ async fn resolve_via_ytdlp(video_id: &str) -> Result<Vec<StreamCandidate>, Provi
         let output = std::process::Command::new("yt-dlp")
             .args([
                 "-f",
-                "140/bestaudio[ext=m4a]/bestaudio",
+                "251/bestaudio[acodec=opus]/bestaudio[ext=webm]/bestaudio",
                 "--print",
                 "%(ext)s\t%(acodec)s\t%(abr)s\t%(asr)s\t%(url)s",
                 "--no-playlist",

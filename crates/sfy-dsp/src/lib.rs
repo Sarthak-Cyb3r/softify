@@ -67,7 +67,7 @@ impl SharedEqState {
     }
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy)]
 struct BiquadCoeffs {
     b0: f32,
     b1: f32,
@@ -75,6 +75,19 @@ struct BiquadCoeffs {
     a1: f32,
     a2: f32,
     bypass: bool,
+}
+
+impl Default for BiquadCoeffs {
+    fn default() -> Self {
+        Self {
+            b0: 1.0,
+            b1: 0.0,
+            b2: 0.0,
+            a1: 0.0,
+            a2: 0.0,
+            bypass: true,
+        }
+    }
 }
 
 impl BiquadCoeffs {
@@ -187,7 +200,7 @@ impl Equalizer14 {
                     st.y1 = y;
                     x = y;
                 }
-                *sample = x.clamp(-0.99, 0.99);
+                *sample = if x.abs() > 0.85 { x.tanh() } else { x };
             }
         }
     }
@@ -681,5 +694,22 @@ mod tests {
             .map(|lr| (lr[0] - lr[1]).abs())
             .sum();
         assert!(diff < 1e-5, "mono should collapse L-R to zero, diff={diff}");
+    }
+
+    #[test]
+    fn eq_bypass_passes_audio_unchanged_when_disabled() {
+        let shared = SharedEqState::new();
+        let mut gains = [0.0f32; 14];
+        gains[1] = 10.0;
+        shared.set_bands(&gains, 0.0);
+        shared.set_enabled(false);
+
+        let mut eq = Equalizer14::new(48_000, 2);
+        eq.sync_from(&shared);
+
+        let orig = [0.25f32, -0.4, 0.5, -0.15];
+        let mut buf = orig;
+        eq.process_interleaved(&mut buf);
+        assert_eq!(buf, orig, "disabled EQ must pass audio unchanged");
     }
 }

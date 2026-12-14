@@ -94,6 +94,25 @@ export default function App() {
     api.subscribe((snap) => setState(snap)).then((fn) => {
       unlisten = fn;
     });
+    const savedLab = loadAudioLabSettings();
+    api.setEqEnabled(savedLab.eqEnabled).catch(() => {});
+    api.setEqBands(savedLab.gainsDb, savedLab.preampDb).catch(() => {});
+    api
+      .setSpatialConfig({
+        wideningEnabled: savedLab.wideningEnabled,
+        widening3dPct: savedLab.widening3d,
+        eightDEnabled: savedLab.eightDEnabled,
+        eightDSpeedHz: savedLab.eightDSpeed,
+        eightDDepthPct: savedLab.eightDDepth,
+        reverbEnabled: savedLab.reverbEnabled,
+        reverbMixPct: savedLab.reverbMix,
+        reverbRoomPct: savedLab.reverbRoom,
+        reverbDampPct: savedLab.reverbDamp,
+        monoEnabled: savedLab.monoEnabled,
+      })
+      .catch(() => {});
+    api.setMixConfig(savedLab.gapless, savedLab.crossfadeSec * 1000).catch(() => {});
+    api.setQualityMode(savedLab.quality).catch(() => {});
     return () => unlisten?.();
   }, []);
 
@@ -944,27 +963,141 @@ function SwitchToggle({
   );
 }
 
-function AudioLabView({ state }: { state: AppStateSnapshot }) {
-  const [eqEnabled, setEqEnabled] = useState(true);
-  const [preset, setPreset] = useState("Flat");
-  const [gainsDb, setGainsDb] = useState<number[]>(() => Array(14).fill(0));
-  const [preampDb, setPreampDb] = useState(0);
-  const [quality, setQuality] = useState("320");
-  const [gapless, setGapless] = useState(true);
-  const [crossfadeSec, setCrossfadeSec] = useState(0);
+type AudioLabSettings = {
+  eqEnabled: boolean;
+  preset: string;
+  gainsDb: number[];
+  preampDb: number;
+  quality: string;
+  gapless: boolean;
+  crossfadeSec: number;
+  wideningEnabled: boolean;
+  widening3d: number;
+  eightDEnabled: boolean;
+  eightDPreset: "Chill" | "Balanced" | "Extreme";
+  eightDSpeed: number;
+  eightDDepth: number;
+  reverbEnabled: boolean;
+  reverbPreset: "Room" | "Studio" | "Hall" | "Cathedral" | "Dreamy";
+  reverbMix: number;
+  reverbRoom: number;
+  reverbDamp: number;
+  monoEnabled: boolean;
+};
 
-  const [wideningEnabled, setWideningEnabled] = useState(false);
-  const [widening3d, setWidening3d] = useState(65);
-  const [eightDEnabled, setEightDEnabled] = useState(false);
-  const [eightDPreset, setEightDPreset] = useState<"Chill" | "Balanced" | "Extreme">("Balanced");
-  const [eightDSpeed, setEightDSpeed] = useState(0.16);
-  const [eightDDepth, setEightDDepth] = useState(85);
-  const [reverbEnabled, setReverbEnabled] = useState(false);
-  const [reverbPreset, setReverbPreset] = useState<"Room" | "Studio" | "Hall" | "Cathedral" | "Dreamy">("Room");
-  const [reverbMix, setReverbMix] = useState(35);
-  const [reverbRoom, setReverbRoom] = useState(55);
-  const [reverbDamp, setReverbDamp] = useState(45);
-  const [monoEnabled, setMonoEnabled] = useState(false);
+const DEFAULT_AUDIO_LAB_SETTINGS: AudioLabSettings = {
+  eqEnabled: true,
+  preset: "Flat",
+  gainsDb: Array(14).fill(0),
+  preampDb: 0,
+  quality: "320",
+  gapless: true,
+  crossfadeSec: 0,
+  wideningEnabled: false,
+  widening3d: 65,
+  eightDEnabled: false,
+  eightDPreset: "Balanced",
+  eightDSpeed: 0.16,
+  eightDDepth: 85,
+  reverbEnabled: false,
+  reverbPreset: "Room",
+  reverbMix: 35,
+  reverbRoom: 55,
+  reverbDamp: 45,
+  monoEnabled: false,
+};
+
+function loadAudioLabSettings(): AudioLabSettings {
+  try {
+    const raw = localStorage.getItem("softify.audiolab.v1");
+    if (!raw) return DEFAULT_AUDIO_LAB_SETTINGS;
+    const parsed = JSON.parse(raw) as Partial<AudioLabSettings>;
+    return {
+      ...DEFAULT_AUDIO_LAB_SETTINGS,
+      ...parsed,
+      gainsDb:
+        Array.isArray(parsed.gainsDb) && parsed.gainsDb.length === 14
+          ? parsed.gainsDb
+          : DEFAULT_AUDIO_LAB_SETTINGS.gainsDb,
+    };
+  } catch {
+    return DEFAULT_AUDIO_LAB_SETTINGS;
+  }
+}
+
+function AudioLabView({ state }: { state: AppStateSnapshot }) {
+  const [init] = useState<AudioLabSettings>(() => loadAudioLabSettings());
+  const [eqEnabled, setEqEnabled] = useState(init.eqEnabled);
+  const [preset, setPreset] = useState(init.preset);
+  const [gainsDb, setGainsDb] = useState<number[]>(init.gainsDb);
+  const [preampDb, setPreampDb] = useState(init.preampDb);
+  const [quality, setQuality] = useState(init.quality);
+  const [gapless, setGapless] = useState(init.gapless);
+  const [crossfadeSec, setCrossfadeSec] = useState(init.crossfadeSec);
+
+  const [wideningEnabled, setWideningEnabled] = useState(init.wideningEnabled);
+  const [widening3d, setWidening3d] = useState(init.widening3d);
+  const [eightDEnabled, setEightDEnabled] = useState(init.eightDEnabled);
+  const [eightDPreset, setEightDPreset] = useState<"Chill" | "Balanced" | "Extreme">(init.eightDPreset);
+  const [eightDSpeed, setEightDSpeed] = useState(init.eightDSpeed);
+  const [eightDDepth, setEightDDepth] = useState(init.eightDDepth);
+  const [reverbEnabled, setReverbEnabled] = useState(init.reverbEnabled);
+  const [reverbPreset, setReverbPreset] = useState<"Room" | "Studio" | "Hall" | "Cathedral" | "Dreamy">(
+    init.reverbPreset,
+  );
+  const [reverbMix, setReverbMix] = useState(init.reverbMix);
+  const [reverbRoom, setReverbRoom] = useState(init.reverbRoom);
+  const [reverbDamp, setReverbDamp] = useState(init.reverbDamp);
+  const [monoEnabled, setMonoEnabled] = useState(init.monoEnabled);
+
+  useEffect(() => {
+    try {
+      const payload: AudioLabSettings = {
+        eqEnabled,
+        preset,
+        gainsDb,
+        preampDb,
+        quality,
+        gapless,
+        crossfadeSec,
+        wideningEnabled,
+        widening3d,
+        eightDEnabled,
+        eightDPreset,
+        eightDSpeed,
+        eightDDepth,
+        reverbEnabled,
+        reverbPreset,
+        reverbMix,
+        reverbRoom,
+        reverbDamp,
+        monoEnabled,
+      };
+      localStorage.setItem("softify.audiolab.v1", JSON.stringify(payload));
+    } catch {
+      // ignore storage errors
+    }
+  }, [
+    eqEnabled,
+    preset,
+    gainsDb,
+    preampDb,
+    quality,
+    gapless,
+    crossfadeSec,
+    wideningEnabled,
+    widening3d,
+    eightDEnabled,
+    eightDPreset,
+    eightDSpeed,
+    eightDDepth,
+    reverbEnabled,
+    reverbPreset,
+    reverbMix,
+    reverbRoom,
+    reverbDamp,
+    monoEnabled,
+  ]);
 
   const reportErr = (err: unknown) => {
     window.dispatchEvent(
