@@ -235,6 +235,16 @@ pub fn run() {
             app.manage(AppState { app: core });
             Ok(())
         })
+        .on_window_event(|window, event| {
+            if matches!(
+                event,
+                tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed
+            ) {
+                if let Some(state) = window.try_state::<AppState>() {
+                    state.app.persist_playback_snapshot();
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             get_state,
             search,

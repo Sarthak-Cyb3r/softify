@@ -241,10 +241,36 @@ impl AudioSink for CpalSink {
                 let device = host
                     .default_output_device()
                     .ok_or_else(|| EngineError::Output("no default output device".into()))?;
+                let buffer_size = device
+                    .supported_output_configs()
+                    .ok()
+                    .and_then(|mut configs| {
+                        configs.find_map(|c| {
+                            if c.channels() == channels
+                                && c.min_sample_rate().0 <= sample_rate
+                                && c.max_sample_rate().0 >= sample_rate
+                            {
+                                match c.buffer_size() {
+                                    cpal::SupportedBufferSize::Range { min, max } => {
+                                        let target = (sample_rate / 50).clamp(512, 2048);
+                                        if target >= *min && target <= *max {
+                                            Some(cpal::BufferSize::Fixed(target))
+                                        } else {
+                                            Some(cpal::BufferSize::Fixed((*min).max(512).min(*max)))
+                                        }
+                                    }
+                                    cpal::SupportedBufferSize::Unknown => None,
+                                }
+                            } else {
+                                None
+                            }
+                        })
+                    })
+                    .unwrap_or(cpal::BufferSize::Default);
                 let config = cpal::StreamConfig {
                     channels,
                     sample_rate: cpal::SampleRate(sample_rate),
-                    buffer_size: cpal::BufferSize::Default,
+                    buffer_size,
                 };
                 let mut eq = Equalizer14::new(sample_rate, channels);
                 let mut spatial = SpatialEngine::new(sample_rate, channels);

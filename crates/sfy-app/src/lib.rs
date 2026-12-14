@@ -179,6 +179,7 @@ impl SoftifyApp {
             logs: logs.lock().unwrap().snapshot(),
             queue: saved.queue,
             queue_index: saved.current_index,
+            duration_ms: current_track.as_ref().and_then(|t| t.duration_ms),
             current_track,
             position_ms: saved.position_ms,
             repeat_mode: if saved.repeat_mode.is_empty() {
@@ -460,7 +461,7 @@ impl SoftifyApp {
         }
     }
 
-    fn persist_playback_snapshot(&self) {
+    pub fn persist_playback_snapshot(&self) {
         let saved = {
             let st = self.state.lock().unwrap();
             Self::to_saved_state(&st)
@@ -928,13 +929,35 @@ impl SoftifyApp {
 
     pub async fn pause(&self) {
         self.engine.send(EngineCommand::Pause).await;
+        self.persist_playback_snapshot();
     }
 
     pub async fn resume(&self) {
+        let (needs_start, track_to_play, seek_to_ms) = {
+            let st = self.state.lock().unwrap();
+            let stopped = matches!(
+                st.playback_status,
+                PlaybackStatus::Stopped | PlaybackStatus::Error
+            );
+            (stopped, st.current_track.clone(), st.position_ms)
+        };
+        if needs_start {
+            if let Some(track) = track_to_play {
+                if self.play_resolved(&track).await.is_ok() && seek_to_ms > 1000 {
+                    self.engine.send(EngineCommand::Seek(seek_to_ms)).await;
+                }
+                return;
+            }
+        }
         self.engine.send(EngineCommand::Resume).await;
     }
 
     pub async fn seek(&self, position_ms: u64) {
+        {
+            let mut st = self.state.lock().unwrap();
+            st.position_ms = position_ms;
+        }
+        self.persist_playback_snapshot();
         self.engine.send(EngineCommand::Seek(position_ms)).await;
     }
 

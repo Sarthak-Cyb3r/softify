@@ -367,7 +367,7 @@ impl SpatialEngine {
             reverb_room: 0.55,
             reverb_damp: 0.45,
             mono_enabled: false,
-            phase_8d: 0.0,
+            phase_8d: std::f32::consts::FRAC_PI_2,
             lp_back_l: 0.0,
             lp_back_r: 0.0,
             haas_buf: vec![0.0; haas_len],
@@ -399,7 +399,11 @@ impl SpatialEngine {
         self.last_version = ver;
         self.widening_enabled = shared.widening_enabled.load(Ordering::Relaxed);
         self.widening_3d = shared.widening_3d_pct.load(Ordering::Relaxed) as f32 / 100.0;
-        self.eight_d_enabled = shared.eight_d_enabled.load(Ordering::Relaxed);
+        let next_8d = shared.eight_d_enabled.load(Ordering::Relaxed);
+        if next_8d && !self.eight_d_enabled {
+            self.phase_8d = std::f32::consts::FRAC_PI_2;
+        }
+        self.eight_d_enabled = next_8d;
         self.eight_d_speed_hz = shared.eight_d_speed_mhz.load(Ordering::Relaxed) as f32 / 1000.0;
         self.eight_d_depth = shared.eight_d_depth_pct.load(Ordering::Relaxed) as f32 / 100.0;
         self.reverb_enabled = shared.reverb_enabled.load(Ordering::Relaxed);
