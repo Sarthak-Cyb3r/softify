@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Music } from "lucide-react";
 
 export interface ArtworkProps {
@@ -18,15 +18,21 @@ export const Artwork: React.FC<ArtworkProps> = ({
   className = "",
   showVinylAccent = false,
 }) => {
-  const [loaded, setLoaded] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+
+  const cleanUrl = url?.trim() || null;
+  const isLoaded = Boolean(cleanUrl) && loadedUrl === cleanUrl;
+  const isFailed = Boolean(cleanUrl) && failedUrl === cleanUrl;
+  const showImage = Boolean(cleanUrl) && !isFailed;
 
   useEffect(() => {
-    setLoaded(false);
-    setFailed(false);
-  }, [url]);
-
-  const showImage = Boolean(url) && !failed;
+    const img = imgRef.current;
+    if (cleanUrl && img && img.complete && img.naturalWidth > 0) {
+      setLoadedUrl(cleanUrl);
+    }
+  }, [cleanUrl]);
 
   return (
     <div
@@ -34,26 +40,27 @@ export const Artwork: React.FC<ArtworkProps> = ({
       style={{ background: "var(--sf-grad-artwork-fallback)" }}
     >
       {/* Subtle warm fallback */}
-      <div
-        className={`absolute inset-0 flex items-center justify-center transition-opacity duration-200 ${
-          showImage && loaded ? "opacity-0" : "opacity-100"
-        }`}
-      >
-        <Music className="h-[36%] w-[36%] text-[var(--sf-text-muted)] opacity-60" strokeWidth={1.6} />
-      </div>
+      {!isLoaded && (
+        <div className="absolute inset-0 flex items-center justify-center">
+          <Music
+            className="h-[36%] w-[36%] text-[var(--sf-text-muted)] opacity-60"
+            strokeWidth={1.6}
+          />
+        </div>
+      )}
 
       {showImage && (
         <img
-          key={url}
-          src={url as string}
+          ref={imgRef}
+          key={cleanUrl}
+          src={cleanUrl as string}
           alt={title}
-          loading="lazy"
+          loading="eager"
           decoding="async"
-          onLoad={() => setLoaded(true)}
-          onError={() => setFailed(true)}
-          className={`h-full w-full object-cover transition-opacity duration-300 ${
-            loaded ? "opacity-100 sf-artwork-fade" : "opacity-0"
-          }`}
+          referrerPolicy="no-referrer"
+          onLoad={() => setLoadedUrl(cleanUrl)}
+          onError={() => setFailedUrl(cleanUrl)}
+          className="relative h-full w-full object-cover"
         />
       )}
 
