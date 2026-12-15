@@ -86,7 +86,7 @@ export default function App() {
 
   // Overlays & modals
   const [nowPlayingOpen, setNowPlayingOpen] = useState(false);
-  const [nowPlayingTab, setNowPlayingTab] = useState<"lyrics" | "queue">("lyrics");
+  const [nowPlayingTab, setNowPlayingTab] = useState<"player" | "lyrics" | "queue">("player");
   const [queueSheetOpen, setQueueSheetOpen] = useState(false);
   const [createPlaylistOpen, setCreatePlaylistOpen] = useState(false);
   const [spotifyImportOpen, setSpotifyImportOpen] = useState(false);
@@ -532,7 +532,7 @@ export default function App() {
               onAddToPlaylist={(t) => setAddToPlaylistTrack(t)}
               onOpenArtist={openArtist}
               onOpenNowPlaying={() => {
-                setNowPlayingTab("lyrics");
+                setNowPlayingTab("player");
                 setNowPlayingOpen(true);
               }}
               onNavigate={(tab) => setActiveTab(tab)}
@@ -598,8 +598,8 @@ export default function App() {
         </div>
       </main>
 
-      {/* Bottom Dock: Mini-Player + Primary Pill Navigation */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-3 z-40 flex flex-col items-center gap-2 px-3 sm:px-4">
+      {/* Bottom Dock: Compact Mini-Player + Full-Width Bottom Navigation */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex flex-col items-center gap-1.5">
         <MiniPlayerDock
           track={currentTrack}
           playbackStatus={snap?.playback_status ?? "Stopped"}
@@ -612,7 +612,7 @@ export default function App() {
           onPrev={() => api.prev().catch(() => {})}
           onToggleFavorite={() => currentTrack && handleToggleFavorite(currentTrack)}
           onOpenNowPlaying={() => {
-            setNowPlayingTab("lyrics");
+            setNowPlayingTab("player");
             setNowPlayingOpen(true);
           }}
           onOpenQueue={() => setQueueSheetOpen(true)}
@@ -634,7 +634,7 @@ export default function App() {
 
         <nav
           aria-label="Primary"
-          className="sf-glass-chrome pointer-events-auto flex items-center gap-1 rounded-full border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-playerbar)] p-1 shadow-[0_12px_32px_rgba(0,0,0,0.5)]"
+          className="sf-glass-chrome pointer-events-auto grid w-full grid-cols-4 border-t border-[var(--sf-border-subtle)] bg-[var(--sf-surface-playerbar)] px-2 py-1.5"
         >
           {navItems.map(({ id, label, icon: Icon }) => {
             const isActive = !artistRoute && !albumRoute && activeTab === id;
@@ -650,14 +650,14 @@ export default function App() {
                   if (id === "settings") setSettingsSection("general");
                   setActiveTab(id);
                 }}
-                className={`flex items-center gap-2 rounded-full px-4 py-2 text-xs font-medium transition-colors sm:text-sm ${
+                className={`flex flex-col items-center justify-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-medium transition-colors sm:flex-row sm:gap-2 sm:py-2 sm:text-xs ${
                   isActive
-                    ? "bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] shadow-sm"
+                    ? "bg-[var(--sf-bg-accent-soft)] text-[var(--sf-accent)]"
                     : "text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface)] hover:text-[var(--sf-text-primary)]"
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
-                <span className="hidden sm:inline">{label}</span>
+                <span>{label}</span>
               </button>
             );
           })}

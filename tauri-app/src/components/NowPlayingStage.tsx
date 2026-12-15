@@ -32,7 +32,7 @@ import { Artwork } from "./Artwork";
 
 export interface NowPlayingStageProps {
   open: boolean;
-  initialTab?: "lyrics" | "queue";
+  initialTab?: "player" | "lyrics" | "queue";
   track: TrackMeta | null;
   playbackStatus: AppStateSnapshot["playback_status"];
   positionMs: number;
@@ -101,7 +101,7 @@ function getActiveLineIndex(lyrics: LyricsDocument | null, posMs: number): numbe
 
 export function NowPlayingStage({
   open,
-  initialTab = "lyrics",
+  initialTab = "player",
   track,
   playbackStatus,
   positionMs,
@@ -129,7 +129,7 @@ export function NowPlayingStage({
   onClearQueue,
   onAdjustLyricsOffset,
 }: NowPlayingStageProps) {
-  const [activeTab, setActiveTab] = useState<"lyrics" | "queue">(initialTab);
+  const [activeTab, setActiveTab] = useState<"player" | "lyrics" | "queue">(initialTab);
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [scrubMs, setScrubMs] = useState(0);
   const [offsetOpen, setOffsetOpen] = useState(false);
@@ -234,36 +234,78 @@ export function NowPlayingStage({
       aria-label="Now Playing"
     >
       {/* Top Bar */}
-      <header className="relative z-10 flex shrink-0 items-center justify-between px-5 py-4 sm:px-8 sm:py-5">
-        <div className="flex items-center gap-3">
-          <span className="type-meta text-xs font-medium uppercase tracking-[0.18em] text-[var(--sf-text-muted)]">
-            Now Playing
+      <header className="relative z-10 flex shrink-0 items-center justify-between gap-2 px-4 py-3.5 sm:px-8 sm:py-4">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="type-meta truncate text-xs font-medium uppercase tracking-[0.18em] text-[var(--sf-text-muted)]">
+            {activeTab === "lyrics"
+              ? "Lyrics"
+              : activeTab === "queue"
+                ? "Up Next"
+                : "Now Playing"}
           </span>
           <span
-            className="type-meta rounded-full bg-[var(--sf-surface-pill)] px-3 py-1 text-[11px] font-medium text-[var(--sf-text-secondary)]"
+            className="type-meta hidden rounded-full bg-[var(--sf-surface-pill)] px-3 py-1 text-[11px] font-medium text-[var(--sf-text-secondary)] sm:inline-flex"
             style={{ border: "1px solid var(--sf-border-subtle)" }}
           >
             {qualityLabel}
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={onClose}
-          title="Minimize Now Playing"
-          aria-label="Minimize Now Playing"
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--sf-surface-pill)] text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-text-primary)]"
-          style={{ border: "1px solid var(--sf-border-subtle)" }}
-        >
-          <ChevronDown className="h-5 w-5" />
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              setActiveTab((prev) => (prev === "lyrics" ? "player" : "lyrics"))
+            }
+            aria-pressed={activeTab === "lyrics"}
+            className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+              activeTab === "lyrics"
+                ? "bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)]"
+                : "bg-[var(--sf-surface-pill)] text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-text-primary)]"
+            }`}
+            style={{ border: "1px solid var(--sf-border-subtle)" }}
+          >
+            <Mic2 className="h-3.5 w-3.5" />
+            <span>{activeTab === "lyrics" ? "Player" : "Lyrics"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              setActiveTab((prev) => (prev === "queue" ? "player" : "queue"))
+            }
+            aria-pressed={activeTab === "queue"}
+            title="Up Next"
+            className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+              activeTab === "queue"
+                ? "bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)]"
+                : "bg-[var(--sf-surface-pill)] text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-text-primary)]"
+            }`}
+            style={{ border: "1px solid var(--sf-border-subtle)" }}
+          >
+            <ListMusic className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Queue</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onClose}
+            title="Minimize Now Playing"
+            aria-label="Minimize Now Playing"
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--sf-surface-pill)] text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-text-primary)]"
+            style={{ border: "1px solid var(--sf-border-subtle)" }}
+          >
+            <ChevronDown className="h-5 w-5" />
+          </button>
+        </div>
       </header>
 
-      {/* Main Content: Two-pane on desktop, scrollable on narrow widths */}
-      <div className="relative z-10 flex-1 overflow-y-auto px-5 pb-8 sm:px-8 lg:overflow-hidden">
-        <div className="mx-auto grid h-full max-w-6xl grid-cols-1 gap-8 lg:grid-cols-12 lg:items-center lg:gap-12">
-          {/* Left Stage: Artwork + Metadata + Scrubber + Transport */}
-          <section className="flex flex-col items-center lg:col-span-5 lg:items-start">
+      {/* Main Content: Separate Player, Lyrics, and Queue Screens */}
+      <div className="relative z-10 flex-1 overflow-y-auto px-5 pb-8 sm:px-8">
+        {activeTab === "player" ? (
+          <div className="mx-auto flex min-h-full max-w-xl flex-col items-center justify-center py-2">
+            {/* Player Stage: Artwork + Metadata + Scrubber + Transport */}
+            <section className="flex w-full flex-col items-center">
             {/* Pure-CSS subtle warm radial ambient glow behind artwork */}
             <div className="relative flex w-full max-w-[230px] items-center justify-center sm:max-w-[320px] lg:max-w-[400px]">
               <div
@@ -445,12 +487,61 @@ export function NowPlayingStage({
                 <ListPlus className="h-3.5 w-3.5" />
                 <span>Add to Playlist</span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab("lyrics")}
+                className="flex items-center gap-2 rounded-full bg-[var(--sf-bg-accent-soft)] px-4 py-2 text-xs font-medium text-[var(--sf-accent)] hover:opacity-90"
+                style={{ border: "1px solid var(--sf-border-subtle)" }}
+              >
+                <Mic2 className="h-3.5 w-3.5" />
+                <span>Show Lyrics</span>
+              </button>
             </div>
           </section>
+          </div>
+        ) : (
+          <div className="mx-auto flex h-full max-w-3xl flex-col">
+            {/* Compact Track Strip inside Lyrics / Queue Screen */}
+            <div
+              className="mb-3 flex shrink-0 items-center justify-between gap-3 rounded-2xl bg-[var(--sf-bg-elevated)] px-3.5 py-2.5"
+              style={{ border: "1px solid var(--sf-border-subtle)" }}
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <Artwork
+                  url={track.artwork_url}
+                  title={track.title}
+                  sizeClass="w-10 h-10"
+                  roundedClass="rounded-xl"
+                />
+                <div className="min-w-0">
+                  <p className="type-body truncate text-sm font-medium text-[var(--sf-text-primary)]">
+                    {track.title}
+                  </p>
+                  <p className="type-meta truncate text-xs text-[var(--sf-text-secondary)]">
+                    {trackArtist(track)}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onTogglePlayPause}
+                aria-label={isPlaying ? "Pause" : "Play"}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)]"
+              >
+                {isBuffering ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : isPlaying ? (
+                  <Pause className="h-4 w-4 fill-current" />
+                ) : (
+                  <Play className="h-4 w-4 translate-x-[0.5px] fill-current" />
+                )}
+              </button>
+            </div>
 
-          {/* Right Stage: Switcher + Lyrics / Up Next */}
+          {/* Dedicated Lyrics / Up Next Card */}
           <section
-            className="flex h-[520px] flex-col overflow-hidden rounded-3xl bg-[var(--sf-bg-elevated)] lg:col-span-7 lg:h-[min(76vh,680px)]"
+            className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl bg-[var(--sf-bg-elevated)]"
             style={{ border: "1px solid var(--sf-border-subtle)" }}
           >
             {/* Switcher Header */}
@@ -751,7 +842,8 @@ export function NowPlayingStage({
               </div>
             )}
           </section>
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );
