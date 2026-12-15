@@ -476,25 +476,25 @@ export function NowPlayingStage({
                 <button
                   type="button"
                   onClick={() => setActiveTab("lyrics")}
-                  className={`relative z-10 flex items-center justify-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium transition-colors ${
+                  className={`relative z-10 flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
                     activeTab === "lyrics"
                       ? "text-[var(--sf-text-primary)]"
                       : "text-[var(--sf-text-muted)] hover:text-[var(--sf-text-secondary)]"
                   }`}
                 >
-                  <Mic2 className="h-3.5 w-3.5" />
+                  <Mic2 className="h-3.5 w-3.5 shrink-0" />
                   <span>Lyrics</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab("queue")}
-                  className={`relative z-10 flex items-center justify-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium transition-colors ${
+                  className={`relative z-10 flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
                     activeTab === "queue"
                       ? "text-[var(--sf-text-primary)]"
                       : "text-[var(--sf-text-muted)] hover:text-[var(--sf-text-secondary)]"
                   }`}
                 >
-                  <ListMusic className="h-3.5 w-3.5" />
+                  <ListMusic className="h-3.5 w-3.5 shrink-0" />
                   <span>Up Next</span>
                 </button>
               </div>
@@ -628,19 +628,8 @@ export function NowPlayingStage({
                                 : "text-lg font-medium sm:text-xl"
                             }`}
                           >
-                            {line.text || "♪"}
+                            {romanized ?? (line.text || "♪")}
                           </p>
-                          {romanized && (
-                            <p
-                              className={`type-body mt-1 text-sm italic transition-colors ${
-                                isActive
-                                  ? "text-[var(--sf-accent)]/90"
-                                  : "text-[var(--sf-text-muted)]/70"
-                              }`}
-                            >
-                              {romanized}
-                            </p>
-                          )}
                         </button>
                       );
                     })}
@@ -651,16 +640,14 @@ export function NowPlayingStage({
                       const trimmed = line.trim();
                       const showRomanized =
                         autoRomanize && trimmed && hasNonLatinScript(trimmed);
+                      const displayLine = showRomanized
+                        ? romanizeText(trimmed)
+                        : trimmed;
                       return (
                         <div key={i}>
                           <p className="type-body text-base leading-relaxed text-[var(--sf-text-primary)]/90 sm:text-lg">
-                            {trimmed || "\u00A0"}
+                            {displayLine || "\u00A0"}
                           </p>
-                          {showRomanized && (
-                            <p className="type-body mt-0.5 text-sm italic text-[var(--sf-text-secondary)]">
-                              {romanizeText(trimmed)}
-                            </p>
-                          )}
                         </div>
                       );
                     })}

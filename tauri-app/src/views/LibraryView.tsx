@@ -66,8 +66,8 @@ interface AggregatedAlbum {
 
 const TABS: { id: LibraryTab; label: string }[] = [
   { id: "overview", label: "Overview" },
-  { id: "liked", label: "Liked Songs" },
-  { id: "recent", label: "Recently Played" },
+  { id: "liked", label: "Liked" },
+  { id: "recent", label: "Recent" },
   { id: "playlists", label: "Playlists" },
   { id: "albums", label: "Albums" },
 ];
@@ -314,26 +314,24 @@ export function LibraryView({
           </h1>
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 sm:pb-0">
-          <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[var(--sf-surface-pill)] border border-[var(--sf-border-subtle)]">
-            {TABS.map((tab) => {
-              const active = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => handleTabChange(tab.id)}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors ${
-                    active
-                      ? "bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] shadow-sm"
-                      : "text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)]"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
+        <div className="flex flex-wrap items-center gap-1 p-1 rounded-2xl sm:rounded-full bg-[var(--sf-surface-pill)] border border-[var(--sf-border-subtle)] w-fit max-w-full">
+          {TABS.map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => handleTabChange(tab.id)}
+                className={`px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors ${
+                  active
+                    ? "bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] shadow-sm"
+                    : "text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)]"
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 

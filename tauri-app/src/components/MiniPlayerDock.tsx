@@ -76,7 +76,7 @@ export function MiniPlayerDock({
 
   if (!track) {
     return (
-      <div className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
+      <div className="pointer-events-none flex w-full justify-center">
         <div
           className="sf-glass-chrome pointer-events-auto flex items-center gap-3 rounded-3xl px-4 py-2 text-xs text-[var(--sf-text-muted)] shadow-[0_14px_38px_rgba(0,0,0,0.45)]"
           style={{
@@ -113,7 +113,7 @@ export function MiniPlayerDock({
   };
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
+    <div className="pointer-events-none flex w-full justify-center">
       <div
         className="sf-glass-chrome pointer-events-auto relative w-full max-w-3xl overflow-hidden rounded-3xl shadow-[0_18px_48px_rgba(0,0,0,0.58)] transition-all duration-200"
         style={{

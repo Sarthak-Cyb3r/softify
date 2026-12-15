@@ -1,15 +1,24 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ChevronRight,
   Clock,
+  Disc3,
   Heart,
   ListPlus,
   Loader2,
   Play,
   Search,
   Sparkles,
+  User,
   X,
 } from "lucide-react";
-import { api, trackArtist, trackKey, type TrackMeta } from "../api";
+import {
+  api,
+  trackArtist,
+  trackKey,
+  type ArtistProfileDto,
+  type TrackMeta,
+} from "../api";
 import { Artwork } from "../components/Artwork";
 import { TrackRow } from "../components/TrackRow";
 
@@ -71,9 +80,44 @@ export const SearchView: React.FC<SearchViewProps> = ({
   const [hasSearched, setHasSearched] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [recentSearches, setRecentSearches] = useState<string[]>(() => loadRecentSearches());
+  const [matchedArtistProfile, setMatchedArtistProfile] =
+    useState<ArtistProfileDto | null>(null);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const requestSeqRef = useRef(0);
+
+  const detectedArtistName = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (q.length < 2 || results.length === 0) return null;
+    for (const t of results) {
+      for (const a of t.artists) {
+        const name = a.name.trim();
+        if (name.toLowerCase().includes(q) || q.includes(name.toLowerCase())) {
+          return name;
+        }
+      }
+    }
+    return null;
+  }, [query, results]);
+
+  useEffect(() => {
+    if (!detectedArtistName) {
+      setMatchedArtistProfile(null);
+      return;
+    }
+    let cancelled = false;
+    api
+      .getArtistProfile(detectedArtistName)
+      .then((prof) => {
+        if (!cancelled) setMatchedArtistProfile(prof);
+      })
+      .catch(() => {
+        if (!cancelled) setMatchedArtistProfile(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [detectedArtistName]);
 
   const pushRecentSearch = useCallback((term: string) => {
     const trimmed = term.trim();
@@ -317,6 +361,55 @@ export const SearchView: React.FC<SearchViewProps> = ({
             className="mt-5 inline-flex items-center gap-2 rounded-full border border-[var(--sf-border-strong)] bg-[var(--sf-surface-pill)] px-4 py-2 text-xs font-medium text-[var(--sf-text-primary)] hover:bg-[var(--sf-bg-surface-hover)]"
           >
             Reset search
+          </button>
+        </section>
+      )}
+
+      {/* Matched Artist Profile Card when searching an artist */}
+      {detectedArtistName && results.length > 0 && (
+        <section className="sf-fade-in">
+          <button
+            type="button"
+            onClick={() => onOpenArtist(matchedArtistProfile?.name ?? detectedArtistName)}
+            className="flex w-full items-center justify-between gap-4 rounded-[24px] border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] p-4 text-left hover:border-[var(--sf-border-strong)] hover:bg-[var(--sf-surface-card-hover)]"
+          >
+            <div className="flex min-w-0 items-center gap-4">
+              <Artwork
+                url={
+                  matchedArtistProfile?.artwork_url ??
+                  results.find((r) =>
+                    r.artists.some((a) => a.name.toLowerCase() === detectedArtistName.toLowerCase())
+                  )?.artwork_url
+                }
+                title={detectedArtistName}
+                sizeClass="w-14 h-14 sm:w-16 sm:h-16"
+                roundedClass="rounded-full"
+                showVinylAccent
+              />
+              <div className="min-w-0">
+                <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--sf-accent)]">
+                  <User className="h-3 w-3" />
+                  Artist Profile
+                </span>
+                <p className="type-editorial truncate text-xl font-semibold text-[var(--sf-text-primary)]">
+                  {matchedArtistProfile?.name ?? detectedArtistName}
+                </p>
+                <p className="type-meta mt-0.5 flex items-center gap-2 text-xs text-[var(--sf-text-secondary)]">
+                  <Disc3 className="h-3.5 w-3.5 text-[var(--sf-text-muted)]" />
+                  <span>
+                    {matchedArtistProfile
+                      ? `${matchedArtistProfile.albums.length} ${
+                          matchedArtistProfile.albums.length === 1 ? "album" : "albums"
+                        } · ${matchedArtistProfile.top_tracks.length} tracks`
+                      : "View albums & top tracks"}
+                  </span>
+                </p>
+              </div>
+            </div>
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--sf-surface-pill)] px-3.5 py-1.5 text-xs font-medium text-[var(--sf-text-primary)] border border-[var(--sf-border-subtle)]">
+              <span className="hidden sm:inline">Open Profile</span>
+              <ChevronRight className="h-4 w-4" />
+            </span>
           </button>
         </section>
       )}

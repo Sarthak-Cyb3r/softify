@@ -12,6 +12,7 @@ import {
   api,
   trackKey,
   type AppStateSnapshot,
+  type ArtistAlbumDto,
   type ArtistProfileDto,
   type TrackMeta,
 } from "./api";
@@ -349,14 +350,14 @@ export default function App() {
   }, []);
 
   const openAlbumFromArtist = useCallback(
-    (albumTitle: string, artworkUrl?: string | null) => {
+    (album: ArtistAlbumDto) => {
       const matching = (artistProfile?.top_tracks ?? []).filter(
-        (t) => (t.album ?? "").toLowerCase() === albumTitle.toLowerCase()
+        (t) => (t.album ?? "").toLowerCase() === album.title.toLowerCase()
       );
       setAlbumRoute({
-        title: albumTitle,
+        title: album.title,
         artist: artistRoute ?? "Artist",
-        artworkUrl,
+        artworkUrl: album.artwork_url,
         tracks: matching.length > 0 ? matching : artistProfile?.top_tracks ?? [],
       });
     },
@@ -403,38 +404,6 @@ export default function App() {
               Softify
             </span>
           </button>
-
-          {/* Centered Pill Navigation */}
-          <nav
-            aria-label="Primary"
-            className="flex items-center gap-1 rounded-full border border-[var(--sf-border-subtle)] bg-[var(--sf-bg-elevated)] p-1"
-          >
-            {navItems.map(({ id, label, icon: Icon }) => {
-              const isActive = !artistRoute && !albumRoute && activeTab === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => {
-                    setNotifPopoverOpen(false);
-                    setArtistRoute(null);
-                    setAlbumRoute(null);
-                    if (id !== "library") setSelectedPlaylistId(null);
-                    if (id === "settings") setSettingsSection("general");
-                    setActiveTab(id);
-                  }}
-                  className={`flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors sm:text-sm ${
-                    isActive
-                      ? "bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] shadow-sm"
-                      : "text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface)] hover:text-[var(--sf-text-primary)]"
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  <span className="hidden md:inline">{label}</span>
-                </button>
-              );
-            })}
-          </nav>
 
           {/* Right Quick Actions */}
           <div ref={notifContainerRef} className="relative flex items-center gap-2">
@@ -513,7 +482,7 @@ export default function App() {
       </header>
 
       {/* Main Centered Scrollable Canvas */}
-      <main className="flex-1 overflow-y-auto px-4 pb-36 pt-6 sm:px-7">
+      <main className="flex-1 overflow-y-auto px-4 pb-44 pt-6 sm:px-7">
         <div className="mx-auto max-w-[1180px]">
           {albumRoute ? (
             <AlbumView
@@ -629,38 +598,71 @@ export default function App() {
         </div>
       </main>
 
-      {/* Floating Pill Mini-Player Dock */}
-      <MiniPlayerDock
-        track={currentTrack}
-        playbackStatus={snap?.playback_status ?? "Stopped"}
-        positionMs={snap?.position_ms ?? 0}
-        durationMs={snap?.duration_ms ?? currentTrack?.duration_ms ?? null}
-        isFavorite={currentFav}
-        queueCount={queueCount}
-        onTogglePlayPause={handleTogglePlayPause}
-        onNext={() => api.next().catch(() => {})}
-        onPrev={() => api.prev().catch(() => {})}
-        onToggleFavorite={() => currentTrack && handleToggleFavorite(currentTrack)}
-        onOpenNowPlaying={() => {
-          setNowPlayingTab("lyrics");
-          setNowPlayingOpen(true);
-        }}
-        onOpenQueue={() => setQueueSheetOpen(true)}
-        onOpenLyrics={() => {
-          setNowPlayingTab("lyrics");
-          setNowPlayingOpen(true);
-        }}
-        onOpenAudioLab={() => {
-          setNotifPopoverOpen(false);
-          setNowPlayingOpen(false);
-          setQueueSheetOpen(false);
-          setArtistRoute(null);
-          setAlbumRoute(null);
-          setSettingsSection("audiolab");
-          setActiveTab("settings");
-        }}
-        onOpenArtist={openArtist}
-      />
+      {/* Bottom Dock: Mini-Player + Primary Pill Navigation */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-3 z-40 flex flex-col items-center gap-2 px-3 sm:px-4">
+        <MiniPlayerDock
+          track={currentTrack}
+          playbackStatus={snap?.playback_status ?? "Stopped"}
+          positionMs={snap?.position_ms ?? 0}
+          durationMs={snap?.duration_ms ?? currentTrack?.duration_ms ?? null}
+          isFavorite={currentFav}
+          queueCount={queueCount}
+          onTogglePlayPause={handleTogglePlayPause}
+          onNext={() => api.next().catch(() => {})}
+          onPrev={() => api.prev().catch(() => {})}
+          onToggleFavorite={() => currentTrack && handleToggleFavorite(currentTrack)}
+          onOpenNowPlaying={() => {
+            setNowPlayingTab("lyrics");
+            setNowPlayingOpen(true);
+          }}
+          onOpenQueue={() => setQueueSheetOpen(true)}
+          onOpenLyrics={() => {
+            setNowPlayingTab("lyrics");
+            setNowPlayingOpen(true);
+          }}
+          onOpenAudioLab={() => {
+            setNotifPopoverOpen(false);
+            setNowPlayingOpen(false);
+            setQueueSheetOpen(false);
+            setArtistRoute(null);
+            setAlbumRoute(null);
+            setSettingsSection("audiolab");
+            setActiveTab("settings");
+          }}
+          onOpenArtist={openArtist}
+        />
+
+        <nav
+          aria-label="Primary"
+          className="sf-glass-chrome pointer-events-auto flex items-center gap-1 rounded-full border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-playerbar)] p-1 shadow-[0_12px_32px_rgba(0,0,0,0.5)]"
+        >
+          {navItems.map(({ id, label, icon: Icon }) => {
+            const isActive = !artistRoute && !albumRoute && activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  setNotifPopoverOpen(false);
+                  setArtistRoute(null);
+                  setAlbumRoute(null);
+                  if (id !== "library") setSelectedPlaylistId(null);
+                  if (id === "settings") setSettingsSection("general");
+                  setActiveTab(id);
+                }}
+                className={`flex items-center gap-2 rounded-full px-4 py-2 text-xs font-medium transition-colors sm:text-sm ${
+                  isActive
+                    ? "bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] shadow-sm"
+                    : "text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface)] hover:text-[var(--sf-text-primary)]"
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span className="hidden sm:inline">{label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </div>
 
       {/* Full-Screen Immersive Now Playing Stage */}
       <NowPlayingStage
