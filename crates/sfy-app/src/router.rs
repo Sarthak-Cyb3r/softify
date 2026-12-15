@@ -2,8 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use sfy_domain::{
-    Codec, Container, Cursor, ProviderError, QualityPreference, SearchQuery, StreamCandidate,
-    TrackMeta,
+    Cursor, ProviderError, QualityPreference, SearchQuery, StreamCandidate, TrackMeta,
 };
 use sfy_ports::MusicProvider;
 use std::collections::{HashMap, HashSet};
@@ -223,8 +222,10 @@ impl ProviderRouter {
             }
         }
 
-        // Prefer higher-priority provider (JioSaavn 320kbps, ~150ms) when it has a clean match.
-        if !has_unrequested_variant && t_norm == q_norm {
+        // Prefer YT Music for cleaner search metadata; playback still resolves 320 kbps JioSaavn first.
+        if track.provider.0 == "ytmusic" && !has_unrequested_variant {
+            score += 12.0;
+        } else if !has_unrequested_variant && t_norm == q_norm {
             score += providers_count.saturating_sub(provider_idx) as f64 * 6.0;
         } else {
             score += providers_count.saturating_sub(provider_idx) as f64 * 2.0;
@@ -329,7 +330,11 @@ impl ProviderRouter {
         quality_pref: QualityPreference,
     ) -> Result<ResolvedPlayback, ProviderError> {
         let mut ordered = self.ordered_providers();
-        if !self.prefer_highest_quality_across_providers {
+        let prioritize_320 = matches!(
+            quality_pref,
+            QualityPreference::Prefer320 | QualityPreference::MaxQuality
+        );
+        if !self.prefer_highest_quality_across_providers && !prioritize_320 {
             if let Some(pos) = ordered.iter().position(|p| p.id() == track.provider) {
                 if pos > 0 {
                     let p = ordered.remove(pos);
@@ -388,19 +393,7 @@ impl ProviderRouter {
                 }
             };
 
-            let compatible: Vec<StreamCandidate> = candidates
-                .iter()
-                .filter(|c| {
-                    !matches!(c.container, Container::Webm) && !matches!(c.codec, Codec::Opus)
-                })
-                .cloned()
-                .collect();
-            let pool = if compatible.is_empty() {
-                &candidates
-            } else {
-                &compatible
-            };
-            let Some(selected) = sfy_quality::select_best(pool, quality_pref) else {
+            let Some(selected) = sfy_quality::select_best(&candidates, quality_pref) else {
                 fallback_notes.push(format!("{pid} returned zero stream candidates"));
                 continue;
             };

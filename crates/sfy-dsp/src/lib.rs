@@ -437,7 +437,7 @@ impl SpatialEngine {
         }
 
         let phase_step = (2.0 * PI * self.eight_d_speed_hz) / (self.sample_rate as f32);
-        let feedback = 0.68 + self.reverb_room * 0.27;
+        let feedback = 0.60 + self.reverb_room * 0.24;
         let damp = 0.1 + self.reverb_damp * 0.55;
 
         for frame in samples.chunks_exact_mut(self.channels) {
@@ -480,7 +480,7 @@ impl SpatialEngine {
 
             // 3. Studio Reverb (Freeverb parallel combs + series allpass)
             if self.reverb_enabled && self.reverb_mix > 0.001 {
-                let mono_in = (l + r) * 0.11;
+                let mono_in = (l + r) * 0.055;
                 let mut wet_l = 0.0;
                 let mut wet_r = 0.0;
                 for c in &mut self.combs_l {
@@ -495,8 +495,10 @@ impl SpatialEngine {
                 for a in &mut self.allpass_r {
                     wet_r = a.process(wet_r);
                 }
-                let dry = 1.0 - self.reverb_mix * 0.45;
-                let wet = self.reverb_mix * 1.4;
+                wet_l = wet_l.tanh() * 0.9;
+                wet_r = wet_r.tanh() * 0.9;
+                let dry = (1.0 - self.reverb_mix * 0.40).max(0.40);
+                let wet = self.reverb_mix * 0.85;
                 l = l * dry + wet_l * wet;
                 r = r * dry + wet_r * wet;
             }
