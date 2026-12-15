@@ -46,14 +46,14 @@ export const TrackRow: React.FC<TrackRowProps> = ({
           onPlay(track);
         }
       }}
-      className={`group relative flex items-center gap-3 rounded-2xl px-3 py-2.5 transition-colors duration-150 ${
+      className={`group relative flex items-center gap-2.5 sm:gap-3 rounded-2xl px-2.5 sm:px-3 py-2.5 transition-colors duration-150 ${
         isCurrent
-          ? "bg-[var(--sf-bg-surface)] border border-[var(--sf-border-subtle)]"
+          ? "bg-[var(--sf-bg-surface)] border border-[var(--sf-border-subtle)] shadow-sm"
           : "border border-transparent hover:bg-[var(--sf-surface-card-hover)]"
       }`}
     >
       {/* Index or Play/Pause Indicator */}
-      <div className="flex w-7 shrink-0 items-center justify-center">
+      <div className="flex w-6 sm:w-7 shrink-0 items-center justify-center">
         {isCurrent ? (
           <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--sf-bg-accent-soft)] text-[var(--sf-accent)]">
             {isPlaying ? (
@@ -78,13 +78,13 @@ export const TrackRow: React.FC<TrackRowProps> = ({
       <Artwork
         url={track.artwork_url}
         title={track.title}
-        sizeClass="w-11 h-11"
+        sizeClass="w-10 h-10 sm:w-11 sm:h-11"
         roundedClass="rounded-xl"
       />
 
       {/* Title & Artist */}
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
           <p
             className={`truncate text-sm font-medium ${
               isCurrent ? "text-[var(--sf-accent)]" : "text-[var(--sf-text-primary)]"
@@ -98,7 +98,7 @@ export const TrackRow: React.FC<TrackRowProps> = ({
             </span>
           )}
         </div>
-        <div className="mt-0.5 flex items-center gap-1.5 text-xs text-[var(--sf-text-secondary)]">
+        <div className="mt-0.5 flex items-center gap-1.5 text-xs text-[var(--sf-text-secondary)] min-w-0">
           {onArtistClick && primaryArtist ? (
             <button
               type="button"
@@ -106,7 +106,7 @@ export const TrackRow: React.FC<TrackRowProps> = ({
                 e.stopPropagation();
                 onArtistClick(primaryArtist);
               }}
-              className="truncate text-left hover:text-[var(--sf-accent)] hover:underline"
+              className="truncate text-left hover:text-[var(--sf-accent)] hover:underline max-w-full"
             >
               {artistDisplay}
             </button>
@@ -115,7 +115,7 @@ export const TrackRow: React.FC<TrackRowProps> = ({
           )}
           {track.album && (
             <>
-              <span className="text-[var(--sf-text-muted)]">·</span>
+              <span className="hidden sm:inline shrink-0 text-[var(--sf-text-muted)]">·</span>
               <span className="hidden truncate text-[var(--sf-text-muted)] sm:inline">
                 {track.album}
               </span>
@@ -125,46 +125,48 @@ export const TrackRow: React.FC<TrackRowProps> = ({
       </div>
 
       {/* Hover-revealed Tactile Pill Actions (never crushes title on narrow widths) */}
-      <div
-        className="hidden shrink-0 items-center gap-1 group-hover:flex group-focus-within:flex max-sm:absolute max-sm:right-12 max-sm:top-1/2 max-sm:-translate-y-1/2 max-sm:rounded-full max-sm:border max-sm:border-[var(--sf-border-subtle)] max-sm:bg-[var(--sf-bg-surface)] max-sm:px-1.5 max-sm:py-0.5 max-sm:shadow-lg"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {onPlayNext && (
-          <button
-            type="button"
-            title="Play next"
-            aria-label="Play next"
-            onClick={() => onPlayNext(track)}
-            className="flex h-7 items-center gap-1 rounded-full border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-pill)] px-2.5 text-[11px] font-medium text-[var(--sf-text-secondary)] hover:border-[var(--sf-border-strong)] hover:text-[var(--sf-text-primary)]"
-          >
-            <ListEnd className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">Next</span>
-          </button>
-        )}
-        {onEnqueue && (
-          <button
-            type="button"
-            title="Add to queue"
-            aria-label="Add to queue"
-            onClick={() => onEnqueue(track)}
-            className="flex h-7 items-center gap-1 rounded-full border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-pill)] px-2.5 text-[11px] font-medium text-[var(--sf-text-secondary)] hover:border-[var(--sf-border-strong)] hover:text-[var(--sf-text-primary)]"
-          >
-            <ListPlus className="h-3.5 w-3.5" />
-            <span className="hidden lg:inline">Queue</span>
-          </button>
-        )}
-        {onAddToPlaylist && (
-          <button
-            type="button"
-            title="Add to playlist"
-            aria-label="Add to playlist"
-            onClick={() => onAddToPlaylist(track)}
-            className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-pill)] text-[var(--sf-text-secondary)] hover:border-[var(--sf-border-strong)] hover:text-[var(--sf-text-primary)]"
-          >
-            <Plus className="h-3.5 w-3.5" />
-          </button>
-        )}
-      </div>
+      {(onPlayNext || onEnqueue || onAddToPlaylist) && (
+        <div
+          className="hidden shrink-0 items-center gap-1 group-hover:flex group-focus-within:flex max-sm:absolute max-sm:right-12 max-sm:top-1/2 max-sm:-translate-y-1/2 max-sm:z-10 max-sm:rounded-full max-sm:border max-sm:border-[var(--sf-border-strong)] max-sm:bg-[var(--sf-bg-surface)] max-sm:px-1.5 max-sm:py-0.5 max-sm:shadow-lg"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {onPlayNext && (
+            <button
+              type="button"
+              title="Play next"
+              aria-label="Play next"
+              onClick={() => onPlayNext(track)}
+              className="flex h-7 items-center gap-1 rounded-full border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-pill)] px-2 sm:px-2.5 text-[11px] font-medium text-[var(--sf-text-secondary)] hover:border-[var(--sf-border-strong)] hover:text-[var(--sf-text-primary)]"
+            >
+              <ListEnd className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">Next</span>
+            </button>
+          )}
+          {onEnqueue && (
+            <button
+              type="button"
+              title="Add to queue"
+              aria-label="Add to queue"
+              onClick={() => onEnqueue(track)}
+              className="flex h-7 items-center gap-1 rounded-full border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-pill)] px-2 sm:px-2.5 text-[11px] font-medium text-[var(--sf-text-secondary)] hover:border-[var(--sf-border-strong)] hover:text-[var(--sf-text-primary)]"
+            >
+              <ListPlus className="h-3.5 w-3.5" />
+              <span className="hidden lg:inline">Queue</span>
+            </button>
+          )}
+          {onAddToPlaylist && (
+            <button
+              type="button"
+              title="Add to playlist"
+              aria-label="Add to playlist"
+              onClick={() => onAddToPlaylist(track)}
+              className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-pill)] text-[var(--sf-text-secondary)] hover:border-[var(--sf-border-strong)] hover:text-[var(--sf-text-primary)]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Favorite Toggle (always visible if favorited, otherwise hover-revealed) */}
       {onToggleFavorite && (
@@ -193,7 +195,7 @@ export const TrackRow: React.FC<TrackRowProps> = ({
       )}
 
       {/* Duration */}
-      <span className="type-meta w-11 shrink-0 text-right text-xs text-[var(--sf-text-muted)]">
+      <span className="type-meta w-10 sm:w-11 shrink-0 text-right text-xs text-[var(--sf-text-muted)]">
         {track.duration_ms ? formatMs(track.duration_ms) : "—"}
       </span>
     </div>

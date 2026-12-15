@@ -58,7 +58,7 @@ export const ArtistView: React.FC<ArtistViewProps> = ({
   };
 
   return (
-    <div className="sf-view-enter mx-auto max-w-6xl space-y-8 px-6 py-7 pb-16">
+    <div className="sf-view-enter mx-auto max-w-6xl space-y-7 px-4 sm:px-6 py-6 sm:py-7 pb-16">
       {/* Back Pill */}
       <div>
         <button
@@ -73,14 +73,14 @@ export const ArtistView: React.FC<ArtistViewProps> = ({
 
       {/* Warm Editorial Artist Banner */}
       <section
-        className="relative overflow-hidden rounded-[28px] border border-[var(--sf-border-subtle)] p-6 sm:p-9"
+        className="relative overflow-hidden rounded-[28px] border border-[var(--sf-border-subtle)] p-5 sm:p-9"
         style={{ background: "var(--sf-grad-artist)" }}
       >
-        <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-5 sm:gap-6 sm:flex-row sm:items-center">
           <Artwork
             url={profile?.artwork_url}
             title={displayTitle}
-            sizeClass="w-32 h-32 sm:w-40 sm:h-40"
+            sizeClass="w-28 h-28 sm:w-40 sm:h-40"
             roundedClass="rounded-full"
             showVinylAccent
             className="shadow-2xl"
@@ -141,7 +141,7 @@ export const ArtistView: React.FC<ArtistViewProps> = ({
               Top Tracks
             </h2>
 
-            <div className="rounded-[22px] border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] p-2">
+            <div className="rounded-[24px] border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] p-2">
               {topTracks.length === 0 ? (
                 <p className="px-4 py-10 text-center text-sm text-[var(--sf-text-muted)]">
                   No top tracks listed.
@@ -174,11 +174,11 @@ export const ArtistView: React.FC<ArtistViewProps> = ({
           {/* Right: Albums & Releases */}
           <section className="space-y-3 lg:col-span-5">
             <h2 className="type-heading px-1 text-base font-semibold text-[var(--sf-text-primary)]">
-              Albums & Releases
+              Albums &amp; Releases
             </h2>
 
             {albums.length === 0 ? (
-              <div className="rounded-[22px] border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] px-5 py-10 text-center">
+              <div className="rounded-[24px] border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] px-5 py-10 text-center">
                 <p className="text-sm text-[var(--sf-text-muted)]">No releases found.</p>
               </div>
             ) : (
@@ -188,13 +188,14 @@ export const ArtistView: React.FC<ArtistViewProps> = ({
                     key={album.title}
                     type="button"
                     onClick={() => onOpenAlbum(album)}
-                    className="group flex flex-col items-start gap-2.5 rounded-[20px] border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] p-3 text-left hover:border-[var(--sf-border-strong)] hover:bg-[var(--sf-surface-card-hover)]"
+                    className="group flex flex-col items-start gap-2.5 rounded-[22px] border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] p-3 text-left hover:border-[var(--sf-border-strong)] hover:bg-[var(--sf-surface-card-hover)]"
                   >
                     <Artwork
                       url={album.artwork_url}
                       title={album.title}
                       sizeClass="w-full aspect-square"
-                      roundedClass="rounded-[14px]"
+                      roundedClass="rounded-[15px]"
+                      showVinylAccent
                     />
                     <div className="w-full min-w-0">
                       <p className="truncate text-sm font-medium text-[var(--sf-text-primary)] group-hover:text-[var(--sf-accent)]">
@@ -268,7 +269,7 @@ export const AlbumView: React.FC<AlbumViewProps> = ({
   };
 
   return (
-    <div className="sf-view-enter mx-auto max-w-5xl space-y-8 px-6 py-7 pb-16">
+    <div className="sf-view-enter mx-auto max-w-5xl space-y-7 px-4 sm:px-6 py-6 sm:py-7 pb-16">
       {/* Back Pill */}
       <div>
         <button
@@ -283,14 +284,14 @@ export const AlbumView: React.FC<AlbumViewProps> = ({
 
       {/* Album Hero Header */}
       <section
-        className="rounded-[28px] border border-[var(--sf-border-subtle)] p-6 sm:p-8"
+        className="rounded-[28px] border border-[var(--sf-border-subtle)] p-5 sm:p-8"
         style={{ background: "var(--sf-grad-hero)" }}
       >
-        <div className="flex flex-col gap-6 sm:flex-row sm:items-end">
+        <div className="flex flex-col gap-5 sm:gap-6 sm:flex-row sm:items-end">
           <Artwork
             url={artworkUrl}
             title={albumTitle}
-            sizeClass="w-40 h-40 sm:w-48 sm:h-48"
+            sizeClass="w-36 h-36 sm:w-48 sm:h-48"
             roundedClass="rounded-[22px]"
             showVinylAccent
             className="shadow-2xl"
@@ -302,7 +303,7 @@ export const AlbumView: React.FC<AlbumViewProps> = ({
               <span>Album</span>
             </div>
 
-            <h1 className="type-editorial text-3xl font-semibold text-[var(--sf-text-primary)] sm:text-4xl">
+            <h1 className="type-editorial text-2xl sm:text-4xl font-semibold text-[var(--sf-text-primary)] break-words">
               {albumTitle}
             </h1>
 
@@ -322,7 +323,7 @@ export const AlbumView: React.FC<AlbumViewProps> = ({
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 pt-2">
+            <div className="flex flex-wrap items-center gap-3 pt-1">
               <button
                 type="button"
                 disabled={tracks.length === 0}
@@ -348,7 +349,7 @@ export const AlbumView: React.FC<AlbumViewProps> = ({
       </section>
 
       {/* Numbered Tracklist */}
-      <section className="rounded-[22px] border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] p-2">
+      <section className="rounded-[24px] border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] p-2">
         {tracks.length === 0 ? (
           <div className="px-4 py-12 text-center">
             <p className="type-body text-sm text-[var(--sf-text-muted)]">

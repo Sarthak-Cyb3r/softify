@@ -4,8 +4,9 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use sfy_domain::{TrackId, TrackMeta};
 use sfy_ports::{CachedLyrics, Store};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -877,6 +878,492 @@ impl LyricsSource for LyricsOvhSource {
     }
 }
 
+fn now_epoch_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn is_rate_limited(cooldown_until: &AtomicU64) -> bool {
+    cooldown_until.load(Ordering::Relaxed) > now_epoch_secs()
+}
+
+fn update_rate_limit(cooldown_until: &AtomicU64, resp: &reqwest::Response) {
+    if resp.status().as_u16() == 429 {
+        let retry_secs = resp
+            .headers()
+            .get("retry-after")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.trim().parse::<u64>().ok())
+            .unwrap_or(60)
+            .clamp(5, 300);
+        cooldown_until.store(now_epoch_secs() + retry_secs, Ordering::Relaxed);
+        return;
+    }
+    let remaining = resp
+        .headers()
+        .get("x-ratelimit-remaining")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.trim().parse::<u64>().ok());
+    if remaining == Some(0) {
+        let reset = resp
+            .headers()
+            .get("x-ratelimit-reset")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.trim().parse::<u64>().ok())
+            .unwrap_or_else(|| now_epoch_secs() + 60);
+        cooldown_until.store(reset.max(now_epoch_secs() + 5), Ordering::Relaxed);
+    }
+}
+
+pub struct LyricsPlusSource {
+    client: reqwest::Client,
+    base_url: String,
+    cooldown_until: AtomicU64,
+}
+
+impl Default for LyricsPlusSource {
+    fn default() -> Self {
+        Self::new("https://lyricsplus.prjktla.my.id")
+    }
+}
+
+impl LyricsPlusSource {
+    pub fn new(base_url: impl Into<String>) -> Self {
+        let client = reqwest::Client::builder()
+            .user_agent("Softify/5.0.0 (https://github.com/Sarthak-Cyb3r/softify)")
+            .timeout(Duration::from_secs(6))
+            .build()
+            .unwrap_or_default();
+        Self {
+            client,
+            base_url: base_url.into(),
+            cooldown_until: AtomicU64::new(0),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LyricsPlusResponse {
+    #[serde(rename = "type")]
+    kind: Option<String>,
+    #[serde(default)]
+    lyrics: Vec<LyricsPlusLine>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LyricsPlusLine {
+    start_time: Option<u64>,
+    #[allow(dead_code)]
+    end_time: Option<u64>,
+    #[serde(default)]
+    text: String,
+}
+
+#[async_trait]
+impl LyricsSource for LyricsPlusSource {
+    fn id(&self) -> &'static str {
+        "lyricsplus"
+    }
+
+    async fn fetch(&self, meta: &TrackMeta) -> Result<Option<LyricsCandidate>, LyricsError> {
+        if is_rate_limited(&self.cooldown_until) {
+            return Ok(None);
+        }
+        let artist = meta
+            .artists
+            .first()
+            .map(|a| a.name.as_str())
+            .unwrap_or_default()
+            .trim();
+        let title = meta.title.trim();
+        if title.is_empty() || artist.is_empty() {
+            return Ok(None);
+        }
+        let url = format!("{}/v2/lyrics/get", self.base_url.trim_end_matches('/'));
+        let mut req = self
+            .client
+            .get(&url)
+            .query(&[("title", title), ("artist", artist)]);
+        if let Some(album) = &meta.album {
+            if !album.trim().is_empty() {
+                req = req.query(&[("album", album.as_str())]);
+            }
+        }
+        if let Some(dur_ms) = meta.duration_ms {
+            req = req.query(&[("duration", ((dur_ms + 500) / 1000).to_string())]);
+        }
+        if let Some(isrc) = &meta.isrc {
+            if !isrc.trim().is_empty() {
+                req = req.query(&[("isrc", isrc.as_str())]);
+            }
+        }
+        let resp = req
+            .send()
+            .await
+            .map_err(|e| LyricsError::Http(e.to_string()))?;
+        update_rate_limit(&self.cooldown_until, &resp);
+        if !resp.status().is_success() {
+            return Ok(None);
+        }
+        let body: LyricsPlusResponse = resp
+            .json()
+            .await
+            .map_err(|e| LyricsError::Parse(e.to_string()))?;
+        if body.lyrics.is_empty() {
+            return Ok(None);
+        }
+        let is_unsync = body
+            .kind
+            .as_deref()
+            .is_some_and(|k| k.eq_ignore_ascii_case("UNSYNC"));
+        let plain = body
+            .lyrics
+            .iter()
+            .map(|l| l.text.trim())
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let synced_lrc = if is_unsync {
+            None
+        } else {
+            let timed: Vec<LyricLine> = body
+                .lyrics
+                .iter()
+                .filter_map(|l| {
+                    let start_ms = l.start_time?;
+                    let text = l.text.trim().to_string();
+                    if text.is_empty() {
+                        return None;
+                    }
+                    Some(LyricLine {
+                        start_ms,
+                        end_ms: l.end_time,
+                        text,
+                    })
+                })
+                .collect();
+            if timed.is_empty() {
+                None
+            } else {
+                Some(format_lrc(&timed))
+            }
+        };
+        if synced_lrc.is_none() && plain.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(LyricsCandidate {
+            source: "lyricsplus".into(),
+            track_name: title.to_string(),
+            artist_name: artist.to_string(),
+            album_name: meta.album.clone(),
+            duration_secs: meta.duration_ms.map(|d| d as f64 / 1000.0),
+            synced_lrc,
+            plain_lyrics: if plain.is_empty() { None } else { Some(plain) },
+            ttml: None,
+        }))
+    }
+}
+
+pub struct LrcRedSource {
+    client: reqwest::Client,
+    base_url: String,
+    cooldown_until: AtomicU64,
+}
+
+impl Default for LrcRedSource {
+    fn default() -> Self {
+        Self::new("https://lrc.red")
+    }
+}
+
+impl LrcRedSource {
+    pub fn new(base_url: impl Into<String>) -> Self {
+        let client = reqwest::Client::builder()
+            .user_agent("Softify/5.0.0 (https://github.com/Sarthak-Cyb3r/softify)")
+            .timeout(Duration::from_secs(6))
+            .build()
+            .unwrap_or_default();
+        Self {
+            client,
+            base_url: base_url.into(),
+            cooldown_until: AtomicU64::new(0),
+        }
+    }
+}
+
+#[async_trait]
+impl LyricsSource for LrcRedSource {
+    fn id(&self) -> &'static str {
+        "lrcred"
+    }
+
+    async fn fetch(&self, meta: &TrackMeta) -> Result<Option<LyricsCandidate>, LyricsError> {
+        if is_rate_limited(&self.cooldown_until) {
+            return Ok(None);
+        }
+        let Some(isrc) = meta
+            .isrc
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            return Ok(None);
+        };
+        let url = format!("{}/s/{isrc}.ttml", self.base_url.trim_end_matches('/'));
+        let resp = self
+            .client
+            .get(&url)
+            .send()
+            .await
+            .map_err(|e| LyricsError::Http(e.to_string()))?;
+        update_rate_limit(&self.cooldown_until, &resp);
+        if !resp.status().is_success() {
+            return Ok(None);
+        }
+        let ttml = resp
+            .text()
+            .await
+            .map_err(|e| LyricsError::Parse(e.to_string()))?;
+        if parse_ttml(&ttml).is_empty() {
+            return Ok(None);
+        }
+        let artist = meta
+            .artists
+            .first()
+            .map(|a| a.name.clone())
+            .unwrap_or_default();
+        Ok(Some(LyricsCandidate {
+            source: "lrcred".into(),
+            track_name: meta.title.clone(),
+            artist_name: artist,
+            album_name: meta.album.clone(),
+            duration_secs: meta.duration_ms.map(|d| d as f64 / 1000.0),
+            synced_lrc: None,
+            plain_lyrics: None,
+            ttml: Some(ttml),
+        }))
+    }
+}
+
+pub struct UnisonSource {
+    client: reqwest::Client,
+    base_url: String,
+    cooldown_until: AtomicU64,
+}
+
+impl Default for UnisonSource {
+    fn default() -> Self {
+        Self::new("https://unison.betterlyrics.org")
+    }
+}
+
+impl UnisonSource {
+    pub fn new(base_url: impl Into<String>) -> Self {
+        let client = reqwest::Client::builder()
+            .user_agent("Softify/5.0.0 (https://github.com/Sarthak-Cyb3r/softify)")
+            .timeout(Duration::from_secs(6))
+            .build()
+            .unwrap_or_default();
+        Self {
+            client,
+            base_url: base_url.into(),
+            cooldown_until: AtomicU64::new(0),
+        }
+    }
+}
+
+#[async_trait]
+impl LyricsSource for UnisonSource {
+    fn id(&self) -> &'static str {
+        "unison"
+    }
+
+    async fn fetch(&self, meta: &TrackMeta) -> Result<Option<LyricsCandidate>, LyricsError> {
+        if is_rate_limited(&self.cooldown_until) {
+            return Ok(None);
+        }
+        let artist = meta
+            .artists
+            .first()
+            .map(|a| a.name.as_str())
+            .unwrap_or_default()
+            .trim();
+        let title = meta.title.trim();
+        if title.is_empty() || artist.is_empty() {
+            return Ok(None);
+        }
+        let url = format!("{}/lyrics", self.base_url.trim_end_matches('/'));
+        let mut req = self
+            .client
+            .get(&url)
+            .query(&[("song", title), ("artist", artist)]);
+        if let Some(dur_ms) = meta.duration_ms {
+            req = req.query(&[("duration", ((dur_ms + 500) / 1000).to_string())]);
+        }
+        if let Some(isrc) = &meta.isrc {
+            if !isrc.trim().is_empty() {
+                req = req.query(&[("isrc", isrc.as_str())]);
+            }
+        }
+        let resp = req
+            .send()
+            .await
+            .map_err(|e| LyricsError::Http(e.to_string()))?;
+        update_rate_limit(&self.cooldown_until, &resp);
+        if !resp.status().is_success() {
+            return Ok(None);
+        }
+        let body: BetterLyricsResponse = resp
+            .json()
+            .await
+            .map_err(|e| LyricsError::Parse(e.to_string()))?;
+        let ttml = body.ttml.filter(|s| !s.trim().is_empty());
+        let lrc = body
+            .synced_lyrics
+            .or(body.lrc)
+            .filter(|s| !s.trim().is_empty());
+        let plain = body
+            .plain_lyrics
+            .or(body.lyrics)
+            .filter(|s| !s.trim().is_empty());
+        if ttml.is_none() && lrc.is_none() && plain.is_none() {
+            return Ok(None);
+        }
+        Ok(Some(LyricsCandidate {
+            source: "unison".into(),
+            track_name: title.to_string(),
+            artist_name: artist.to_string(),
+            album_name: meta.album.clone(),
+            duration_secs: meta.duration_ms.map(|d| d as f64 / 1000.0),
+            synced_lrc: lrc,
+            plain_lyrics: plain,
+            ttml,
+        }))
+    }
+}
+
+pub struct SimpMusicSource {
+    client: reqwest::Client,
+    base_url: String,
+    cooldown_until: AtomicU64,
+}
+
+impl Default for SimpMusicSource {
+    fn default() -> Self {
+        Self::new("https://api-lyrics.simpmusic.org")
+    }
+}
+
+impl SimpMusicSource {
+    pub fn new(base_url: impl Into<String>) -> Self {
+        let client = reqwest::Client::builder()
+            .user_agent("Softify/5.0.0 (https://github.com/Sarthak-Cyb3r/softify)")
+            .timeout(Duration::from_secs(6))
+            .build()
+            .unwrap_or_default();
+        Self {
+            client,
+            base_url: base_url.into(),
+            cooldown_until: AtomicU64::new(0),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct SimpMusicResponse {
+    #[serde(default)]
+    success: bool,
+    #[serde(default)]
+    data: Vec<SimpMusicRecord>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SimpMusicRecord {
+    song_title: Option<String>,
+    artist_name: Option<String>,
+    album_name: Option<String>,
+    duration_seconds: Option<f64>,
+    synced_lyrics: Option<String>,
+    plain_lyrics: Option<String>,
+    rich_sync_lyrics: Option<String>,
+}
+
+#[async_trait]
+impl LyricsSource for SimpMusicSource {
+    fn id(&self) -> &'static str {
+        "simpmusic"
+    }
+
+    async fn fetch(&self, meta: &TrackMeta) -> Result<Option<LyricsCandidate>, LyricsError> {
+        if is_rate_limited(&self.cooldown_until) {
+            return Ok(None);
+        }
+        let artist = meta
+            .artists
+            .first()
+            .map(|a| a.name.as_str())
+            .unwrap_or_default()
+            .trim();
+        let title = meta.title.trim();
+        if title.is_empty() || artist.is_empty() {
+            return Ok(None);
+        }
+        let url = format!("{}/v1/search", self.base_url.trim_end_matches('/'));
+        let q = format!("{title} {artist}");
+        let resp = self
+            .client
+            .get(&url)
+            .query(&[("q", q.as_str()), ("limit", "5")])
+            .send()
+            .await
+            .map_err(|e| LyricsError::Http(e.to_string()))?;
+        update_rate_limit(&self.cooldown_until, &resp);
+        if !resp.status().is_success() {
+            return Ok(None);
+        }
+        let body: SimpMusicResponse = resp
+            .json()
+            .await
+            .map_err(|e| LyricsError::Parse(e.to_string()))?;
+        if !body.success || body.data.is_empty() {
+            return Ok(None);
+        }
+        let best = body
+            .data
+            .into_iter()
+            .filter_map(|rec| {
+                let synced = rec
+                    .rich_sync_lyrics
+                    .filter(|s| !s.trim().is_empty() && !parse_lrc(s).is_empty())
+                    .or_else(|| rec.synced_lyrics.filter(|s| !s.trim().is_empty()));
+                let plain = rec.plain_lyrics.filter(|s| !s.trim().is_empty());
+                if synced.is_none() && plain.is_none() {
+                    return None;
+                }
+                let cand = LyricsCandidate {
+                    source: "simpmusic".into(),
+                    track_name: rec.song_title.unwrap_or_else(|| title.to_string()),
+                    artist_name: rec.artist_name.unwrap_or_else(|| artist.to_string()),
+                    album_name: rec.album_name,
+                    duration_secs: rec.duration_seconds,
+                    synced_lrc: synced,
+                    plain_lyrics: plain,
+                    ttml: None,
+                };
+                let score = score_candidate(meta, &cand);
+                (score >= 35).then_some((score, cand))
+            })
+            .max_by_key(|(s, _)| *s)
+            .map(|(_, c)| c);
+        Ok(best)
+    }
+}
+
 pub struct LyricsService {
     sources: Vec<Arc<dyn LyricsSource>>,
 }
@@ -884,8 +1371,12 @@ pub struct LyricsService {
 impl Default for LyricsService {
     fn default() -> Self {
         Self::new(vec![
-            Arc::new(LrcLibSource::default()),
             Arc::new(BetterLyricsSource::default()),
+            Arc::new(LyricsPlusSource::default()),
+            Arc::new(LrcRedSource::default()),
+            Arc::new(UnisonSource::default()),
+            Arc::new(LrcLibSource::default()),
+            Arc::new(SimpMusicSource::default()),
             Arc::new(NetEaseLyricsSource::default()),
             Arc::new(LyricsOvhSource::default()),
         ])
@@ -995,6 +1486,7 @@ impl LyricsService {
     }
 
     async fn fetch_from_sources(&self, meta: &TrackMeta) -> Option<LyricsDocument> {
+        let mut plain_fallback: Option<LyricsDocument> = None;
         for src in &self.sources {
             match src.fetch(meta).await {
                 Ok(Some(cand)) => {
@@ -1038,14 +1530,20 @@ impl LyricsService {
                         }
                     }
                     if !lines.is_empty() || plain_text.is_some() {
-                        return Some(LyricsDocument {
+                        let doc = LyricsDocument {
                             source: cand.source,
                             lines,
                             plain_text,
                             synced_lrc,
                             offset_ms: 0,
                             user_corrected: false,
-                        });
+                        };
+                        if doc.is_synced() {
+                            return Some(doc);
+                        }
+                        if plain_fallback.is_none() {
+                            plain_fallback = Some(doc);
+                        }
                     }
                 }
                 Ok(None) => continue,
@@ -1055,7 +1553,7 @@ impl LyricsService {
                 }
             }
         }
-        None
+        plain_fallback
     }
 
     pub async fn fetch_for_track(&self, meta: &TrackMeta) -> Option<LyricsDocument> {
@@ -1230,9 +1728,21 @@ mod tests {
     }
 
     #[test]
-    fn default_service_registers_all_four_sources_in_order() {
+    fn default_service_registers_all_sources_in_order() {
         let service = LyricsService::default();
         let ids: Vec<&str> = service.sources.iter().map(|s| s.id()).collect();
-        assert_eq!(ids, vec!["lrclib", "betterlyrics", "netease", "lyricsovh"]);
+        assert_eq!(
+            ids,
+            vec![
+                "betterlyrics",
+                "lyricsplus",
+                "lrcred",
+                "unison",
+                "lrclib",
+                "simpmusic",
+                "netease",
+                "lyricsovh"
+            ]
+        );
     }
 }

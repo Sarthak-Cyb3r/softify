@@ -224,9 +224,9 @@ export const SearchView: React.FC<SearchViewProps> = ({
   const isTopMatchFavorite = Boolean(topMatchKey && favoriteKeys.has(topMatchKey));
 
   return (
-    <div className="sf-view-enter mx-auto max-w-6xl space-y-8 px-6 py-7 pb-16">
+    <div className="sf-view-enter mx-auto max-w-6xl space-y-7 px-4 sm:px-6 py-6 sm:py-7 pb-16">
       {/* Centered Spotlight Search Header */}
-      <section className="mx-auto max-w-2xl space-y-5 pt-2">
+      <section className="mx-auto max-w-2xl space-y-5 pt-1">
         <div className="space-y-1.5 text-center">
           <p className="type-meta text-[11px] uppercase tracking-[0.18em] text-[var(--sf-accent)]">
             Discover
@@ -237,7 +237,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="relative">
-          <div className="flex items-center gap-3 rounded-full border border-[var(--sf-border-strong)] bg-[var(--sf-surface-input)] px-5 py-3.5 transition-colors focus-within:border-[var(--sf-accent)]">
+          <div className="flex items-center gap-3 rounded-full border border-[var(--sf-border-strong)] bg-[var(--sf-surface-input)] px-4 sm:px-5 py-3 sm:py-3.5 transition-colors focus-within:border-[var(--sf-accent)]">
             {loading ? (
               <Loader2 className="h-5 w-5 shrink-0 animate-spin text-[var(--sf-accent)]" />
             ) : (
@@ -251,7 +251,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search songs, artists, albums, or moods…"
               aria-label="Search music"
-              className="w-full bg-transparent text-sm text-[var(--sf-text-primary)] placeholder:text-[var(--sf-text-muted)] focus:outline-none"
+              className="w-full min-w-0 bg-transparent text-sm text-[var(--sf-text-primary)] placeholder:text-[var(--sf-text-muted)] focus:outline-none"
             />
 
             {query.length > 0 && (
@@ -283,11 +283,24 @@ export const SearchView: React.FC<SearchViewProps> = ({
         </div>
       </section>
 
+      {/* Initial Loading State (before first results arrive) */}
+      {loading && results.length === 0 && (
+        <section className="mx-auto max-w-2xl rounded-[24px] border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] px-6 py-12 text-center">
+          <Loader2 className="mx-auto h-6 w-6 animate-spin text-[var(--sf-accent)]" />
+          <p className="type-editorial mt-3 text-lg text-[var(--sf-text-primary)]">
+            Searching the catalog…
+          </p>
+          <p className="type-body mt-1 text-xs text-[var(--sf-text-muted)]">
+            Looking for “{query.trim()}”
+          </p>
+        </section>
+      )}
+
       {/* Recent Searches (when idle) */}
       {!hasSearched && !loading && (
-        <section className="mx-auto max-w-2xl space-y-3 pt-2">
+        <section className="mx-auto max-w-2xl space-y-3 pt-1">
           {recentSearches.length > 0 ? (
-            <div className="rounded-[22px] border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] p-5">
+            <div className="rounded-[24px] border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] p-5">
               <div className="mb-3 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Clock className="h-4 w-4 text-[var(--sf-text-muted)]" />
@@ -332,7 +345,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
               </div>
             </div>
           ) : (
-            <div className="rounded-[24px] border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] px-6 py-10 text-center">
+            <div className="rounded-[26px] border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] px-6 py-10 text-center">
               <p className="type-editorial text-xl text-[var(--sf-text-primary)]">
                 Quietly waiting for a cue.
               </p>
@@ -346,7 +359,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
 
       {/* Error or Zero Results State */}
       {hasSearched && !loading && results.length === 0 && (
-        <section className="mx-auto max-w-xl rounded-[24px] border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] px-6 py-12 text-center">
+        <section className="mx-auto max-w-xl rounded-[26px] border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] px-6 py-12 text-center">
           <p className="type-editorial text-2xl text-[var(--sf-text-primary)]">
             {errorMsg ? "Search ran into a snag" : "Nothing matched that query"}
           </p>
@@ -373,7 +386,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
             onClick={() => onOpenArtist(matchedArtistProfile?.name ?? detectedArtistName)}
             className="flex w-full items-center justify-between gap-4 rounded-[24px] border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] p-4 text-left hover:border-[var(--sf-border-strong)] hover:bg-[var(--sf-surface-card-hover)]"
           >
-            <div className="flex min-w-0 items-center gap-4">
+            <div className="flex min-w-0 items-center gap-3.5 sm:gap-4">
               <Artwork
                 url={
                   matchedArtistProfile?.artwork_url ??
@@ -387,7 +400,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
                 showVinylAccent
               />
               <div className="min-w-0">
-                <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--sf-accent)]">
+                <span className="type-meta inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--sf-accent)]">
                   <User className="h-3 w-3" />
                   Artist Profile
                 </span>
@@ -395,8 +408,8 @@ export const SearchView: React.FC<SearchViewProps> = ({
                   {matchedArtistProfile?.name ?? detectedArtistName}
                 </p>
                 <p className="type-meta mt-0.5 flex items-center gap-2 text-xs text-[var(--sf-text-secondary)]">
-                  <Disc3 className="h-3.5 w-3.5 text-[var(--sf-text-muted)]" />
-                  <span>
+                  <Disc3 className="h-3.5 w-3.5 shrink-0 text-[var(--sf-text-muted)]" />
+                  <span className="truncate">
                     {matchedArtistProfile
                       ? `${matchedArtistProfile.albums.length} ${
                           matchedArtistProfile.albums.length === 1 ? "album" : "albums"
@@ -406,7 +419,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
                 </p>
               </div>
             </div>
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--sf-surface-pill)] px-3.5 py-1.5 text-xs font-medium text-[var(--sf-text-primary)] border border-[var(--sf-border-subtle)]">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--sf-surface-pill)] px-3 sm:px-3.5 py-1.5 text-xs font-medium text-[var(--sf-text-primary)] border border-[var(--sf-border-subtle)]">
               <span className="hidden sm:inline">Open Profile</span>
               <ChevronRight className="h-4 w-4" />
             </span>
@@ -419,44 +432,44 @@ export const SearchView: React.FC<SearchViewProps> = ({
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* Left Column: Top Match Hero Card */}
           <div className="space-y-3 lg:col-span-5">
-            <h2 className="type-heading px-1 text-sm font-semibold uppercase tracking-[0.12em] text-[var(--sf-text-muted)]">
+            <h2 className="type-heading px-1 text-xs font-semibold uppercase tracking-[0.14em] text-[var(--sf-text-muted)]">
               Top Match
             </h2>
 
             <div
-              className="flex flex-col justify-between rounded-[26px] border border-[var(--sf-border-subtle)] p-6"
+              className="flex flex-col justify-between rounded-[28px] border border-[var(--sf-border-subtle)] p-5 sm:p-6"
               style={{ background: "var(--sf-grad-hero)" }}
             >
               <div className="space-y-5">
                 <Artwork
                   url={topMatch.artwork_url}
                   title={topMatch.title}
-                  sizeClass="w-40 h-40 sm:w-44 sm:h-44"
+                  sizeClass="w-36 h-36 sm:w-44 sm:h-44"
                   roundedClass="rounded-[22px]"
                   showVinylAccent
                   className="shadow-xl"
                 />
 
-                <div className="space-y-1.5">
-                  <h3 className="type-editorial text-2xl font-semibold text-[var(--sf-text-primary)]">
+                <div className="space-y-1.5 min-w-0">
+                  <h3 className="type-editorial text-2xl font-semibold text-[var(--sf-text-primary)] break-words">
                     {topMatch.title}
                   </h3>
-                  <div className="flex flex-wrap items-center gap-2 text-sm text-[var(--sf-text-secondary)]">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-[var(--sf-text-secondary)] min-w-0">
                     {topMatch.artists[0]?.name ? (
                       <button
                         type="button"
                         onClick={() => onOpenArtist(topMatch.artists[0].name)}
-                        className="font-medium hover:text-[var(--sf-accent)] hover:underline"
+                        className="truncate font-medium hover:text-[var(--sf-accent)] hover:underline max-w-full"
                       >
                         {trackArtist(topMatch)}
                       </button>
                     ) : (
-                      <span>{trackArtist(topMatch)}</span>
+                      <span className="truncate">{trackArtist(topMatch)}</span>
                     )}
                     {topMatch.album && (
                       <>
                         <span className="text-[var(--sf-text-muted)]">·</span>
-                        <span className="truncate text-[var(--sf-text-muted)]">
+                        <span className="truncate text-[var(--sf-text-muted)] max-w-full">
                           {topMatch.album}
                         </span>
                       </>
@@ -500,10 +513,10 @@ export const SearchView: React.FC<SearchViewProps> = ({
             </div>
           </div>
 
-          {/* Right Column: All Matches */}
+          {/* Right Column: Ranked Track List */}
           <div className="space-y-3 lg:col-span-7">
             <div className="flex items-center justify-between px-1">
-              <h2 className="type-heading text-sm font-semibold uppercase tracking-[0.12em] text-[var(--sf-text-muted)]">
+              <h2 className="type-heading text-xs font-semibold uppercase tracking-[0.14em] text-[var(--sf-text-muted)]">
                 All Matches
               </h2>
               <span className="type-meta text-xs text-[var(--sf-text-muted)]">
@@ -511,7 +524,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
               </span>
             </div>
 
-            <div className="rounded-[22px] border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] p-2">
+            <div className="rounded-[24px] border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] p-2">
               {remainingMatches.length === 0 ? (
                 <TrackRow
                   track={topMatch}

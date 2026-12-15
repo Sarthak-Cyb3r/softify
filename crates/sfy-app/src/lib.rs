@@ -134,6 +134,7 @@ pub struct SoftifyApp {
     quality_pref: Arc<Mutex<QualityPreference>>,
     events_tx: broadcast::Sender<AppStateSnapshot>,
     play_generation: std::sync::atomic::AtomicU64,
+    last_recorded_session_key: Arc<Mutex<Option<String>>>,
 }
 
 fn track_id_for_meta(track: &TrackMeta) -> TrackId {
@@ -141,6 +142,20 @@ fn track_id_for_meta(track: &TrackMeta) -> TrackId {
         "{}:{}",
         track.provider.0, track.provider_track_id.0
     ))
+}
+
+fn session_key_for_meta(track: &TrackMeta) -> String {
+    let title = track.title.trim().to_lowercase();
+    let artist = track
+        .artists
+        .first()
+        .map(|a| a.name.trim().to_lowercase())
+        .unwrap_or_default();
+    if title.is_empty() && artist.is_empty() {
+        track_id_for_meta(track).0
+    } else {
+        format!("{title}::{artist}")
+    }
 }
 
 fn to_playlist_dto(p: PlaylistSummary) -> PlaylistSummaryDto {
@@ -289,6 +304,7 @@ impl SoftifyApp {
             ..Default::default()
         };
 
+        let restored_session_key = initial.current_track.as_ref().map(session_key_for_meta);
         let app = Arc::new(Self {
             router: Arc::new(ProviderRouter::new(providers, priority)),
             engine: engine.clone(),
@@ -301,6 +317,7 @@ impl SoftifyApp {
             quality_pref: Arc::new(Mutex::new(QualityPreference::Prefer320)),
             events_tx,
             play_generation: std::sync::atomic::AtomicU64::new(0),
+            last_recorded_session_key: Arc::new(Mutex::new(restored_session_key)),
         });
 
         let app_weak = Arc::downgrade(&app);
@@ -1020,6 +1037,14 @@ impl SoftifyApp {
     }
 
     async fn play_resolved(&self, track: &TrackMeta) -> Result<(), String> {
+        self.play_resolved_with_options(track, true).await
+    }
+
+    async fn play_resolved_with_options(
+        &self,
+        track: &TrackMeta,
+        record_history: bool,
+    ) -> Result<(), String> {
         let gen_id = self
             .play_generation
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
@@ -1045,8 +1070,19 @@ impl SoftifyApp {
                     res.selected.container,
                     res.selected.bitrate_kbps
                 ));
-                let _ = self.library.record_play(&res.track);
-                let history = self.library.history(200).unwrap_or_default();
+                let session_key = session_key_for_meta(&res.track);
+                let should_record = {
+                    let mut last_key = self.last_recorded_session_key.lock().unwrap();
+                    let is_same = last_key.as_deref() == Some(session_key.as_str());
+                    *last_key = Some(session_key);
+                    record_history && !is_same
+                };
+                let history = if should_record {
+                    let _ = self.library.record_play(&res.track);
+                    Some(self.library.history(200).unwrap_or_default())
+                } else {
+                    None
+                };
                 let tid = track_id_for_meta(&res.track);
                 let cached_lyrics = self
                     .store
@@ -1058,7 +1094,9 @@ impl SoftifyApp {
                     let mut st = self.state.lock().unwrap();
                     st.active_provider = Some(res.provider_id.clone());
                     st.last_error = None;
-                    st.history = history;
+                    if let Some(history) = history {
+                        st.history = history;
+                    }
                     st.lyrics = cached_lyrics.clone();
                     let saved = Self::to_saved_state(&st);
                     let _ = self.events_tx.send(st.clone());
@@ -1135,7 +1173,8 @@ impl SoftifyApp {
         };
         if needs_start {
             if let Some(track) = track_to_play {
-                if self.play_resolved(&track).await.is_ok() && seek_to_ms > 1000 {
+                if self.play_resolved_with_options(&track, false).await.is_ok() && seek_to_ms > 1000
+                {
                     self.engine.send(EngineCommand::Seek(seek_to_ms)).await;
                 }
                 return;

@@ -112,21 +112,38 @@ export const HomeView: React.FC<HomeViewProps> = ({
     trackKey(currentTrack as TrackMeta) === trackKey(heroTrack as TrackMeta);
 
   const qualityBadge = isHeroCurrent ? formatQualityBadge(formatReport) : null;
-  const hasAnyContent = Boolean(heroTrack) || history.length > 0 || favorites.length > 0 || playlists.length > 0;
+  const hasAnyContent =
+    Boolean(heroTrack) ||
+    history.length > 0 ||
+    favorites.length > 0 ||
+    playlists.length > 0;
+
+  // Quick Picks shelf: prioritize Saved Favorites, topped up with unique recent tracks
+  const quickPicks: TrackMeta[] = (() => {
+    const seen = new Set<string>();
+    const list: TrackMeta[] = [];
+    for (const track of [...favorites, ...history]) {
+      const key = trackKey(track);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      list.push(track);
+      if (list.length >= 10) break;
+    }
+    return list;
+  })();
 
   const recentTracks = history.slice(0, 6);
-  const featuredFavorites = favorites.slice(0, 4);
   const featuredPlaylists = playlists.slice(0, 4);
 
   return (
-    <div className="sf-view-enter mx-auto max-w-6xl space-y-8 px-6 py-7 pb-16">
+    <div className="sf-view-enter mx-auto max-w-6xl space-y-8 px-4 sm:px-6 py-6 sm:py-7 pb-16">
       {/* Editorial Greeting Header */}
       <header className="flex flex-wrap items-end justify-between gap-4">
-        <div className="space-y-1.5">
+        <div className="min-w-0 space-y-1.5">
           <p className="type-meta text-[11px] uppercase tracking-[0.18em] text-[var(--sf-accent)]">
             Listening Room
           </p>
-          <h1 className="type-editorial text-3xl font-semibold text-[var(--sf-text-primary)] sm:text-4xl">
+          <h1 className="type-editorial text-3xl font-semibold text-[var(--sf-text-primary)] sm:text-4xl truncate">
             {greeting}, {displayName || "Listener"}
           </h1>
           <p className="type-body text-sm text-[var(--sf-text-secondary)]">
@@ -147,7 +164,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {!hasAnyContent ? (
         /* Brand New Empty State */
         <section
-          className="relative overflow-hidden rounded-[28px] border border-[var(--sf-border-subtle)] p-8 sm:p-12"
+          className="relative overflow-hidden rounded-[28px] border border-[var(--sf-border-subtle)] p-7 sm:p-12"
           style={{ background: "var(--sf-grad-hero)" }}
         >
           <div className="max-w-lg space-y-5">
@@ -189,25 +206,31 @@ export const HomeView: React.FC<HomeViewProps> = ({
           {/* Continue Listening Asymmetric Hero Card */}
           {heroTrack && (
             <section
-              className="relative overflow-hidden rounded-[28px] border border-[var(--sf-border-subtle)] p-6 sm:p-8"
+              className="relative overflow-hidden rounded-[28px] border border-[var(--sf-border-subtle)] p-5 sm:p-8"
               style={{ background: "var(--sf-grad-hero)" }}
             >
-              <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
-                <div className="flex min-w-0 flex-1 items-center gap-5 sm:gap-7">
+              <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
+                <div className="flex min-w-0 flex-1 items-center gap-4 sm:gap-7">
                   <Artwork
                     url={heroTrack.artwork_url}
                     title={heroTrack.title}
-                    sizeClass="w-24 h-24 sm:w-32 sm:h-32"
-                    roundedClass="rounded-[22px]"
+                    sizeClass="w-20 h-20 sm:w-32 sm:h-32"
+                    roundedClass="rounded-[20px] sm:rounded-[22px]"
                     showVinylAccent
                     className="shadow-xl"
                   />
 
-                  <div className="min-w-0 flex-1 space-y-2">
+                  <div className="min-w-0 flex-1 space-y-1.5 sm:space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--sf-bg-accent-soft)] px-3 py-1 text-[11px] font-medium text-[var(--sf-accent)]">
                         <Radio className="h-3 w-3" />
-                        <span>{isHeroCurrent ? (isHeroPlaying ? "Now Playing" : "Paused on Stage") : "Continue Listening"}</span>
+                        <span>
+                          {isHeroCurrent
+                            ? isHeroPlaying
+                              ? "Now Playing"
+                              : "Paused on Stage"
+                            : "Continue Listening"}
+                        </span>
                       </span>
 
                       {qualityBadge && (
@@ -217,26 +240,26 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       )}
                     </div>
 
-                    <h2 className="type-editorial truncate text-2xl font-semibold text-[var(--sf-text-primary)] sm:text-3xl">
+                    <h2 className="type-editorial truncate text-xl font-semibold text-[var(--sf-text-primary)] sm:text-3xl">
                       {heroTrack.title}
                     </h2>
 
-                    <div className="flex flex-wrap items-center gap-2 text-sm text-[var(--sf-text-secondary)]">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-[var(--sf-text-secondary)] min-w-0">
                       {heroTrack.artists[0]?.name ? (
                         <button
                           type="button"
                           onClick={() => onOpenArtist(heroTrack.artists[0].name)}
-                          className="font-medium text-[var(--sf-text-secondary)] hover:text-[var(--sf-accent)] hover:underline"
+                          className="truncate font-medium text-[var(--sf-text-secondary)] hover:text-[var(--sf-accent)] hover:underline max-w-full"
                         >
                           {trackArtist(heroTrack)}
                         </button>
                       ) : (
-                        <span>{trackArtist(heroTrack)}</span>
+                        <span className="truncate">{trackArtist(heroTrack)}</span>
                       )}
                       {heroTrack.album && (
                         <>
                           <span className="text-[var(--sf-text-muted)]">·</span>
-                          <span className="truncate text-[var(--sf-text-muted)]">
+                          <span className="truncate text-[var(--sf-text-muted)] max-w-full">
                             {heroTrack.album}
                           </span>
                         </>
@@ -270,7 +293,69 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </section>
           )}
 
-          {/* 2-Column Asymmetric Bento */}
+          {/* Horizontal Quick Picks / Saved Favorites Shelf */}
+          {quickPicks.length > 0 && (
+            <section className="space-y-3">
+              <div className="flex items-center justify-between px-1">
+                <div className="flex items-center gap-2">
+                  <Heart className="h-4 w-4 text-[var(--sf-accent)]" />
+                  <h3 className="type-heading text-base font-semibold text-[var(--sf-text-primary)]">
+                    {favorites.length > 0 ? "Quick Picks & Favorites" : "Quick Picks"}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigate("library")}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-[var(--sf-text-muted)] hover:text-[var(--sf-accent)]"
+                >
+                  <span>{favorites.length > 0 ? `${favorites.length} saved` : "Library"}</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <div className="flex gap-3.5 overflow-x-auto scroll-smooth snap-x snap-mandatory pb-2 -mx-1 px-1">
+                {quickPicks.map((track) => {
+                  const key = trackKey(track);
+                  const isCurrent = Boolean(currentTrack && trackKey(currentTrack) === key);
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => onPlayTrack(track)}
+                      className={`group snap-start shrink-0 w-36 sm:w-44 flex flex-col items-start gap-2.5 rounded-[22px] border p-3 text-left transition-all ${
+                        isCurrent
+                          ? "border-[var(--sf-accent)]/60 bg-[var(--sf-bg-accent-soft)]"
+                          : "border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] hover:border-[var(--sf-border-strong)] hover:bg-[var(--sf-surface-card-hover)]"
+                      }`}
+                    >
+                      <div className="relative w-full">
+                        <Artwork
+                          url={track.artwork_url}
+                          title={track.title}
+                          sizeClass="w-full aspect-square"
+                          roundedClass="rounded-[15px]"
+                          showVinylAccent
+                        />
+                        <span className="absolute bottom-2 right-2 flex h-8 w-8 items-center justify-center rounded-full bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] opacity-0 shadow-md transition-opacity duration-150 group-hover:opacity-100">
+                          <Play className="h-3.5 w-3.5 fill-current translate-x-[0.5px]" />
+                        </span>
+                      </div>
+                      <div className="w-full min-w-0">
+                        <p className="truncate text-sm font-medium text-[var(--sf-text-primary)]">
+                          {track.title}
+                        </p>
+                        <p className="truncate text-xs text-[var(--sf-text-secondary)]">
+                          {trackArtist(track)}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {/* 2-Column Editorial Split: Recent Sessions + Playlists */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             {/* Left Column: Recent Sessions */}
             <section className="space-y-3 lg:col-span-7">
@@ -290,7 +375,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 )}
               </div>
 
-              <div className="rounded-[22px] border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] p-2">
+              <div className="rounded-[24px] border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] p-2">
                 {recentTracks.length === 0 ? (
                   <div className="px-4 py-10 text-center">
                     <p className="type-body text-sm text-[var(--sf-text-muted)]">
@@ -324,128 +409,64 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
             </section>
 
-            {/* Right Column: Saved Favorites + Playlists Jump */}
-            <section className="space-y-6 lg:col-span-5">
-              {/* Saved Favorites Warm Grid */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between px-1">
-                  <div className="flex items-center gap-2">
-                    <Heart className="h-4 w-4 text-[var(--sf-accent)]" />
-                    <h3 className="type-heading text-base font-semibold text-[var(--sf-text-primary)]">
-                      Saved Favorites
-                    </h3>
-                  </div>
-                  {favorites.length > 0 && (
+            {/* Right Column: Playlists Jump */}
+            <section className="space-y-3 lg:col-span-5">
+              <div className="flex items-center justify-between px-1">
+                <div className="flex items-center gap-2">
+                  <ListMusic className="h-4 w-4 text-[var(--sf-text-secondary)]" />
+                  <h3 className="type-heading text-base font-semibold text-[var(--sf-text-primary)]">
+                    Playlists
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigate("library")}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-[var(--sf-text-muted)] hover:text-[var(--sf-accent)]"
+                >
+                  <span>Manage</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              {featuredPlaylists.length === 0 ? (
+                <button
+                  type="button"
+                  onClick={() => onNavigate("library")}
+                  className="flex w-full items-center justify-between rounded-[22px] border border-dashed border-[var(--sf-border-strong)] bg-[var(--sf-surface-card)] px-5 py-6 text-left hover:bg-[var(--sf-surface-card-hover)]"
+                >
+                  <span className="text-sm text-[var(--sf-text-secondary)]">
+                    Create your first playlist
+                  </span>
+                  <ArrowRight className="h-4 w-4 text-[var(--sf-accent)]" />
+                </button>
+              ) : (
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-1">
+                  {featuredPlaylists.map((pl) => (
                     <button
+                      key={pl.id}
                       type="button"
-                      onClick={() => onNavigate("library")}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-[var(--sf-text-muted)] hover:text-[var(--sf-accent)]"
+                      onClick={() => onOpenPlaylist(pl.id)}
+                      className="flex items-center gap-3.5 rounded-[20px] border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] p-3 text-left hover:border-[var(--sf-border-strong)] hover:bg-[var(--sf-surface-card-hover)]"
                     >
-                      <span>{favorites.length} saved</span>
-                      <ArrowRight className="h-3.5 w-3.5" />
+                      <Artwork
+                        url={pl.artwork_url}
+                        title={pl.name}
+                        sizeClass="w-12 h-12"
+                        roundedClass="rounded-[14px]"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium text-[var(--sf-text-primary)]">
+                          {pl.name}
+                        </p>
+                        <p className="type-meta text-[11px] text-[var(--sf-text-muted)]">
+                          {pl.track_count} {pl.track_count === 1 ? "track" : "tracks"}
+                        </p>
+                      </div>
+                      <ArrowRight className="h-4 w-4 shrink-0 text-[var(--sf-text-muted)]" />
                     </button>
-                  )}
+                  ))}
                 </div>
-
-                {featuredFavorites.length === 0 ? (
-                  <div className="rounded-[22px] border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] px-5 py-8 text-center">
-                    <p className="type-body text-sm text-[var(--sf-text-muted)]">
-                      Tap the heart on any track to keep it close.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-2 gap-3">
-                    {featuredFavorites.map((track) => (
-                      <button
-                        key={trackKey(track)}
-                        type="button"
-                        onClick={() => onPlayTrack(track)}
-                        className="group flex flex-col items-start gap-2.5 rounded-[20px] border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] p-3 text-left hover:border-[var(--sf-border-strong)] hover:bg-[var(--sf-surface-card-hover)]"
-                      >
-                        <div className="relative w-full">
-                          <Artwork
-                            url={track.artwork_url}
-                            title={track.title}
-                            sizeClass="w-full aspect-square"
-                            roundedClass="rounded-[14px]"
-                          />
-                          <span className="absolute bottom-2 right-2 flex h-8 w-8 items-center justify-center rounded-full bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] opacity-0 shadow-md transition-opacity duration-150 group-hover:opacity-100">
-                            <Play className="h-3.5 w-3.5 fill-current translate-x-[0.5px]" />
-                          </span>
-                        </div>
-                        <div className="w-full min-w-0">
-                          <p className="truncate text-sm font-medium text-[var(--sf-text-primary)]">
-                            {track.title}
-                          </p>
-                          <p className="truncate text-xs text-[var(--sf-text-secondary)]">
-                            {trackArtist(track)}
-                          </p>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Quick Jump to Playlists */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between px-1">
-                  <div className="flex items-center gap-2">
-                    <ListMusic className="h-4 w-4 text-[var(--sf-text-secondary)]" />
-                    <h3 className="type-heading text-base font-semibold text-[var(--sf-text-primary)]">
-                      Playlists
-                    </h3>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate("library")}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-[var(--sf-text-muted)] hover:text-[var(--sf-accent)]"
-                  >
-                    <span>Manage</span>
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-
-                {featuredPlaylists.length === 0 ? (
-                  <button
-                    type="button"
-                    onClick={() => onNavigate("library")}
-                    className="flex w-full items-center justify-between rounded-[20px] border border-dashed border-[var(--sf-border-strong)] bg-[var(--sf-surface-card)] px-4 py-4 text-left hover:bg-[var(--sf-surface-card-hover)]"
-                  >
-                    <span className="text-sm text-[var(--sf-text-secondary)]">
-                      Create your first playlist
-                    </span>
-                    <ArrowRight className="h-4 w-4 text-[var(--sf-accent)]" />
-                  </button>
-                ) : (
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1">
-                    {featuredPlaylists.map((pl) => (
-                      <button
-                        key={pl.id}
-                        type="button"
-                        onClick={() => onOpenPlaylist(pl.id)}
-                        className="flex items-center gap-3 rounded-[18px] border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] p-2.5 text-left hover:border-[var(--sf-border-strong)] hover:bg-[var(--sf-surface-card-hover)]"
-                      >
-                        <Artwork
-                          url={pl.artwork_url}
-                          title={pl.name}
-                          sizeClass="w-11 h-11"
-                          roundedClass="rounded-[14px]"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium text-[var(--sf-text-primary)]">
-                            {pl.name}
-                          </p>
-                          <p className="type-meta text-[11px] text-[var(--sf-text-muted)]">
-                            {pl.track_count} {pl.track_count === 1 ? "track" : "tracks"}
-                          </p>
-                        </div>
-                        <ArrowRight className="h-4 w-4 shrink-0 text-[var(--sf-text-muted)]" />
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+              )}
             </section>
           </div>
         </>

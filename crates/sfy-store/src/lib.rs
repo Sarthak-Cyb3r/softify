@@ -513,11 +513,58 @@ impl Store for SqliteStore {
             .conn
             .lock()
             .map_err(|e| StoreError::Backend(e.to_string()))?;
-        conn.execute(
-            "INSERT INTO history (track_id) VALUES (?1)",
-            params![track_id.0],
-        )
-        .map_err(|e| StoreError::Backend(e.to_string()))?;
+        let target_norm = normalized_track_identity(&meta.title, &meta.artists);
+
+        let mut stmt = conn
+            .prepare(
+                r#"SELECT h.id, h.track_id, t.title, t.artists_json,
+                          (h.played_at >= strftime('%s','now') - 300) AS is_recent
+                   FROM history h
+                   JOIN track t ON t.id = h.track_id
+                   ORDER BY h.played_at DESC, h.id DESC
+                   LIMIT 10"#,
+            )
+            .map_err(|e| StoreError::Backend(e.to_string()))?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, bool>(4)?,
+                ))
+            })
+            .map_err(|e| StoreError::Backend(e.to_string()))?;
+
+        let mut match_id: Option<i64> = None;
+        for (idx, row) in rows.enumerate() {
+            let (hid, h_tid, h_title, h_artists_json, is_recent) =
+                row.map_err(|e| StoreError::Backend(e.to_string()))?;
+            let h_artists: Vec<ArtistRef> =
+                serde_json::from_str(&h_artists_json).unwrap_or_default();
+            let same_track = h_tid == track_id.0
+                || normalized_track_identity(&h_title, &h_artists) == target_norm;
+            if same_track && (idx == 0 || is_recent) {
+                match_id = Some(hid);
+                break;
+            }
+        }
+        drop(stmt);
+
+        if let Some(existing_id) = match_id {
+            conn.execute(
+                "UPDATE history SET track_id = ?1, played_at = strftime('%s','now') WHERE id = ?2",
+                params![track_id.0, existing_id],
+            )
+            .map_err(|e| StoreError::Backend(e.to_string()))?;
+        } else {
+            conn.execute(
+                "INSERT INTO history (track_id) VALUES (?1)",
+                params![track_id.0],
+            )
+            .map_err(|e| StoreError::Backend(e.to_string()))?;
+        }
         Ok(())
     }
 
@@ -526,6 +573,7 @@ impl Store for SqliteStore {
             .conn
             .lock()
             .map_err(|e| StoreError::Backend(e.to_string()))?;
+        let fetch_limit = limit.saturating_mul(3).max(50);
         let mut stmt = conn
             .prepare(
                 r#"SELECT t.id, t.title, t.artists_json, t.album, t.duration_ms, t.artwork_url, t.explicit, t.isrc,
@@ -534,15 +582,28 @@ impl Store for SqliteStore {
                    JOIN track t ON t.id = h.track_id
                    LEFT JOIN provider_ref pr ON pr.track_id = t.id
                    GROUP BY h.id
-                   ORDER BY h.id DESC
+                   ORDER BY h.played_at DESC, h.id DESC
                    LIMIT ?1"#,
             )
             .map_err(|e| StoreError::Backend(e.to_string()))?;
         let rows = stmt
-            .query_map(params![limit], row_to_track_meta)
+            .query_map(params![fetch_limit], row_to_track_meta)
             .map_err(|e| StoreError::Backend(e.to_string()))?;
-        rows.collect::<Result<Vec<_>, _>>()
-            .map_err(|e| StoreError::Backend(e.to_string()))
+        let mut out: Vec<TrackMeta> = Vec::with_capacity(limit as usize);
+        let mut prev_key: Option<(String, String)> = None;
+        for row in rows {
+            let meta = row.map_err(|e| StoreError::Backend(e.to_string()))?;
+            let key = normalized_track_identity(&meta.title, &meta.artists);
+            if prev_key.as_ref() == Some(&key) {
+                continue;
+            }
+            prev_key = Some(key);
+            out.push(meta);
+            if out.len() >= limit as usize {
+                break;
+            }
+        }
+        Ok(out)
     }
 
     fn save_playback_state(&self, state: &SavedPlaybackState) -> Result<(), StoreError> {
@@ -713,6 +774,15 @@ impl Store for SqliteStore {
         .map_err(|e| StoreError::Backend(e.to_string()))?;
         Ok(())
     }
+}
+
+fn normalized_track_identity(title: &str, artists: &[ArtistRef]) -> (String, String) {
+    let norm_title = title.trim().to_lowercase();
+    let norm_artist = artists
+        .first()
+        .map(|a| a.name.trim().to_lowercase())
+        .unwrap_or_default();
+    (norm_title, norm_artist)
 }
 
 fn row_to_track_meta(row: &rusqlite::Row<'_>) -> rusqlite::Result<TrackMeta> {
@@ -887,5 +957,33 @@ mod tests {
         assert_eq!(loaded.offset_ms, -500);
         assert_eq!(loaded.source, "user");
         assert_eq!(loaded.synced_lrc.as_deref(), Some("[00:01.20] User First"));
+    }
+
+    #[test]
+    fn record_history_deduplicates_consecutive_and_normalized_tracks() {
+        let store = SqliteStore::open_in_memory().unwrap();
+        let t1 = sample_track("s1", "Kesariya");
+        let tid1 = TrackId("jiosaavn:s1".into());
+        store.record_history(&tid1, &t1).unwrap();
+        store.record_history(&tid1, &t1).unwrap();
+
+        // Same normalized title + primary artist from another provider
+        let mut t1_alt = sample_track("yt1", "  kesariya  ");
+        t1_alt.provider = ProviderId("ytmusic".into());
+        t1_alt.artists[0].name = "arijit singh".into();
+        let tid1_alt = TrackId("ytmusic:yt1".into());
+        store.record_history(&tid1_alt, &t1_alt).unwrap();
+
+        let hist = store.list_history(10).unwrap();
+        assert_eq!(hist.len(), 1);
+
+        // Playing a different track creates a new entry
+        let t2 = sample_track("s2", "Tum Hi Ho");
+        let tid2 = TrackId("jiosaavn:s2".into());
+        store.record_history(&tid2, &t2).unwrap();
+
+        let hist2 = store.list_history(10).unwrap();
+        assert_eq!(hist2.len(), 2);
+        assert_eq!(hist2[0].title, "Tum Hi Ho");
     }
 }

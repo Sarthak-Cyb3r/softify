@@ -37,6 +37,13 @@ interface SoundLabPrefs {
   monoEnabled: boolean;
 }
 
+interface EqPreset {
+  name: string;
+  category: "AutoEQ Target" | "Listening";
+  subtitle: string;
+  bands: number[];
+}
+
 const STORAGE_KEY = "softify.soundlab.prefs.v1";
 
 const EQ_FREQUENCIES = [
@@ -56,30 +63,54 @@ const EQ_FREQUENCIES = [
   "16 kHz",
 ];
 
-const EQ_PRESETS: { name: string; bands: number[] }[] = [
+const EQ_PRESETS: EqPreset[] = [
   {
     name: "Flat",
+    category: "Listening",
+    subtitle: "Uncolored, neutral reference response.",
     bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   },
   {
-    name: "Warm Acoustic",
-    bands: [2, 3, 2, 1, 0, -0.5, 0, 1, 2, 2.5, 2, 1.5, 1, 0.5],
+    name: "Harman Over-Ear",
+    category: "AutoEQ Target",
+    subtitle: "Harman 2018 over-ear target with natural sub-bass lift and upper-mid clarity.",
+    bands: [4.0, 4.5, 2.5, -0.5, -1.0, 0.0, 2.0, 3.5, 2.5, 1.5, 1.0, 0.5, 0.0, -0.5],
+  },
+  {
+    name: "Harman IEM",
+    category: "AutoEQ Target",
+    subtitle: "Harman in-ear target tuned for deep bass seal and crisp vocal articulation.",
+    bands: [5.5, 5.0, 2.0, -1.0, -1.5, 0.0, 2.5, 4.0, 3.0, 1.5, 1.0, 0.5, -0.5, -1.0],
+  },
+  {
+    name: "Studio Neutral",
+    category: "AutoEQ Target",
+    subtitle: "Balanced reference curve for critical listening and acoustic detail.",
+    bands: [0.5, 0.5, 0.0, -0.5, 0.0, 0.5, 1.5, 2.0, 1.5, 1.0, 0.5, 0.5, 0.0, 0.0],
+  },
+  {
+    name: "Warm Analog",
+    category: "Listening",
+    subtitle: "Rich low-end body with softened upper-treble edges.",
+    bands: [2.5, 3.0, 2.5, 1.5, 0.5, 0.0, -0.5, 0.5, 1.0, 1.0, 0.5, 0.0, -0.5, -1.0],
   },
   {
     name: "Late Night",
-    bands: [3, 2.5, 1.5, 0, -1, -1, 0, 1, 1.5, 1, 0.5, 0, -0.5, -1],
+    category: "Listening",
+    subtitle: "Gentle bass and presence contour for low-volume evening sessions.",
+    bands: [3.0, 2.5, 1.5, 0.0, -1.0, -1.0, 0.0, 1.0, 1.5, 1.0, 0.5, 0.0, -0.5, -1.0],
   },
   {
-    name: "Vocal Clarity",
-    bands: [-2, -1.5, -1, 0, 1.5, 3, 3.5, 3, 2, 1, 0.5, 0, 0, 0],
+    name: "Vocal Presence",
+    category: "Listening",
+    subtitle: "Brings lead vocals and acoustic instruments forward in the mix.",
+    bands: [-2.0, -1.5, -1.0, 0.0, 1.5, 3.0, 3.5, 3.0, 2.0, 1.0, 0.5, 0.0, 0.0, 0.0],
   },
   {
     name: "Deep Bass",
-    bands: [5.5, 5, 4, 2.5, 1, 0, -0.5, 0, 0.5, 1, 1.5, 1, 0.5, 0],
-  },
-  {
-    name: "Bright Pop",
-    bands: [1.5, 1, 0, -0.5, 0, 1, 2, 3, 3.5, 3.5, 3, 2.5, 2, 1.5],
+    category: "Listening",
+    subtitle: "Full sub-bass weight without clouding the midrange.",
+    bands: [6.0, 5.5, 4.0, 2.5, 1.0, 0.0, -0.5, 0.0, 0.5, 1.0, 1.5, 1.0, 0.5, 0.0],
   },
 ];
 
@@ -136,7 +167,9 @@ function loadSoundLabPrefs(): SoundLabPrefs {
     const parsed = JSON.parse(raw) as Partial<SoundLabPrefs>;
     const validBands =
       Array.isArray(parsed.eqBands) && parsed.eqBands.length === 14
-        ? parsed.eqBands.map((v) => (typeof v === "number" ? v : 0))
+        ? parsed.eqBands.map((v) =>
+            typeof v === "number" ? Math.max(-12, Math.min(12, v)) : 0
+          )
         : [...DEFAULT_PREFS.eqBands];
 
     return {
@@ -231,7 +264,6 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
   };
 
   useEffect(() => {
-    // Sync initial preferences on mount
     api.setQualityMode(prefs.qualityMode).catch(() => {});
     api.setMixConfig(prefs.gapless, prefs.crossfadeSec * 1000).catch(() => {});
     api.setEqEnabled(prefs.eqEnabled).catch(() => {});
@@ -332,27 +364,31 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
       }${formatSampleRate(formatReport.output_sample_rate_hz)}`
     : null;
 
+  const activePresetMeta = EQ_PRESETS.find((p) => p.name === prefs.eqPreset);
+  const autoEqPresets = EQ_PRESETS.filter((p) => p.category === "AutoEQ Target");
+  const listeningPresets = EQ_PRESETS.filter((p) => p.category === "Listening");
+
   return (
-    <div className="sf-fade-in space-y-8 pb-10">
+    <div className="sf-view-enter mx-auto max-w-6xl space-y-7 px-4 sm:px-6 py-6 sm:py-7 pb-16">
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="type-meta text-[11px] uppercase tracking-[0.16em] text-[var(--sf-text-muted)]">
+          <p className="type-meta text-[11px] uppercase tracking-[0.18em] text-[var(--sf-accent)]">
             Acoustic Tuning
           </p>
-          <h1 className="type-editorial font-display text-2xl sm:text-3xl font-semibold text-[var(--sf-text-primary)] mt-1">
+          <h1 className="type-editorial text-3xl sm:text-4xl font-semibold text-[var(--sf-text-primary)] mt-1">
             Sound Lab
           </h1>
         </div>
 
         {activeOutputLabel && (
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[var(--sf-surface-pill)] border border-[var(--sf-border-subtle)] text-xs text-[var(--sf-text-secondary)] self-start sm:self-auto">
-            <span className="w-2 h-2 rounded-full bg-[var(--sf-success)]" />
-            <span className="font-mono-tech text-[var(--sf-text-primary)]">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[var(--sf-surface-pill)] border border-[var(--sf-border-subtle)] text-xs text-[var(--sf-text-secondary)] self-start sm:self-auto max-w-full">
+            <span className="w-2 h-2 rounded-full bg-[var(--sf-success)] shrink-0" />
+            <span className="type-meta text-[var(--sf-text-primary)] shrink-0">
               {activeOutputLabel}
             </span>
             {formatReport?.output_device && (
-              <span className="text-[var(--sf-text-muted)] truncate max-w-[180px]">
+              <span className="text-[var(--sf-text-muted)] truncate max-w-[160px] sm:max-w-[200px]">
                 · {formatReport.output_device}
               </span>
             )}
@@ -361,11 +397,13 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
       </div>
 
       {/* SECTION 1: AUDIO QUALITY & TRANSITIONS */}
-      <section className="rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] p-6 space-y-6">
+      <section className="rounded-[26px] bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] p-5 sm:p-6 space-y-5">
         <div className="flex items-center gap-2.5">
-          <AudioLines className="w-5 h-5 text-[var(--sf-accent)]" />
-          <div>
-            <h2 className="type-heading font-display text-lg font-semibold text-[var(--sf-text-primary)]">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-[var(--sf-bg-accent-soft)] text-[var(--sf-accent)]">
+            <AudioLines className="w-4.5 h-4.5" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="type-heading text-base sm:text-lg font-semibold text-[var(--sf-text-primary)]">
               Audio Quality &amp; Transitions
             </h2>
             <p className="type-body text-xs text-[var(--sf-text-secondary)]">
@@ -383,9 +421,9 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
                 key={card.id}
                 type="button"
                 onClick={() => updateQuality(card.id)}
-                className={`text-left p-4 rounded-2xl border transition-all ${
+                className={`text-left p-4 rounded-[20px] border transition-all ${
                   selected
-                    ? "bg-[var(--sf-bg-accent-soft)] border-[var(--sf-accent)]"
+                    ? "bg-[var(--sf-bg-accent-soft)] border-[var(--sf-accent)]/70"
                     : "bg-[var(--sf-bg-elevated)] border-[var(--sf-border-subtle)] hover:border-[var(--sf-border-strong)]"
                 }`}
               >
@@ -394,9 +432,9 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
                     {card.title}
                   </span>
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[11px] font-mono-tech ${
+                    className={`type-meta px-2.5 py-0.5 rounded-full text-[11px] ${
                       selected
-                        ? "bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)]"
+                        ? "bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] font-semibold"
                         : "bg-[var(--sf-surface-pill)] text-[var(--sf-text-secondary)]"
                     }`}
                   >
@@ -418,13 +456,13 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
         </div>
 
         {/* Gapless & Smooth Crossfade */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-[var(--sf-border-subtle)]">
-          <div className="flex items-center justify-between gap-4 p-4 rounded-2xl bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)]">
-            <div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 pt-3 border-t border-[var(--sf-border-subtle)]">
+          <div className="flex items-center justify-between gap-4 p-4 rounded-[20px] bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)]">
+            <div className="min-w-0">
               <p className="text-sm font-medium text-[var(--sf-text-primary)]">
                 Gapless Playback
               </p>
-              <p className="text-xs text-[var(--sf-text-secondary)] mt-0.5">
+              <p className="type-body text-xs text-[var(--sf-text-secondary)] mt-0.5">
                 Seamless album flow with zero silence between tracks
               </p>
             </div>
@@ -447,12 +485,12 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
             </button>
           </div>
 
-          <div className="p-4 rounded-2xl bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)] space-y-2.5">
+          <div className="p-4 rounded-[20px] bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)] space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium text-[var(--sf-text-primary)]">
                 Smooth Crossfade
               </span>
-              <span className="text-xs font-mono-tech text-[var(--sf-accent)] tabular-nums">
+              <span className="type-meta text-xs text-[var(--sf-accent)]">
                 {prefs.crossfadeSec === 0 ? "Off" : `${prefs.crossfadeSec}s`}
               </span>
             </div>
@@ -465,7 +503,7 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
               onChange={(e) => updateMix(prefs.gapless, Number(e.target.value))}
               className="w-full accent-[var(--sf-accent)] cursor-pointer"
             />
-            <div className="flex justify-between text-[10px] font-mono-tech text-[var(--sf-text-muted)]">
+            <div className="type-meta flex justify-between text-[10px] text-[var(--sf-text-muted)]">
               <span>0s</span>
               <span>6s</span>
               <span>12s</span>
@@ -474,23 +512,27 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
         </div>
       </section>
 
-      {/* SECTION 2: EQUALIZER & SPATIAL ROOM */}
-      <section className="rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] p-6 space-y-6">
+      {/* SECTION 2: EQUALIZER & AUTOEQ TARGETS */}
+      <section className="rounded-[26px] bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] p-5 sm:p-6 space-y-5">
         {/* EQ Header + Master Toggle */}
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <Sliders className="w-5 h-5 text-[var(--sf-accent)]" />
-            <div>
-              <h2 className="type-heading font-display text-lg font-semibold text-[var(--sf-text-primary)]">
-                Equalizer &amp; Spatial Room
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-[var(--sf-bg-accent-soft)] text-[var(--sf-accent)]">
+              <Sliders className="w-4.5 h-4.5" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="type-heading text-base sm:text-lg font-semibold text-[var(--sf-text-primary)]">
+                Equalizer &amp; AutoEQ Curves
               </h2>
               <p className="type-body text-xs text-[var(--sf-text-secondary)]">
-                Shape warmth, vocal presence, and room atmosphere
+                {activePresetMeta
+                  ? activePresetMeta.subtitle
+                  : "Custom 14-band acoustic curve"}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => applyPreset(EQ_PRESETS[0])}
@@ -515,34 +557,66 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
           </div>
         </div>
 
-        {/* 6 Curated Preset Pills */}
-        <div className="flex flex-wrap gap-2">
-          {EQ_PRESETS.map((preset) => {
-            const active = prefs.eqEnabled && prefs.eqPreset === preset.name;
-            return (
-              <button
-                key={preset.name}
-                type="button"
-                onClick={() => applyPreset(preset)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors ${
-                  active
-                    ? "bg-[var(--sf-bg-accent-soft)] text-[var(--sf-accent)] border-[var(--sf-accent)]/60"
-                    : "bg-[var(--sf-surface-pill)] text-[var(--sf-text-secondary)] border-[var(--sf-border-subtle)] hover:text-[var(--sf-text-primary)]"
-                }`}
-              >
-                {preset.name}
-              </button>
-            );
-          })}
+        {/* AutoEQ Target Curves + Listening Presets */}
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <p className="type-meta text-[10px] uppercase tracking-[0.16em] text-[var(--sf-text-muted)]">
+              AutoEQ Target Curves
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {autoEqPresets.map((preset) => {
+                const active = prefs.eqEnabled && prefs.eqPreset === preset.name;
+                return (
+                  <button
+                    key={preset.name}
+                    type="button"
+                    onClick={() => applyPreset(preset)}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                      active
+                        ? "bg-[var(--sf-bg-accent-soft)] text-[var(--sf-accent)] border-[var(--sf-accent)]/60"
+                        : "bg-[var(--sf-surface-pill)] text-[var(--sf-text-secondary)] border-[var(--sf-border-subtle)] hover:text-[var(--sf-text-primary)]"
+                    }`}
+                  >
+                    {preset.name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <p className="type-meta text-[10px] uppercase tracking-[0.16em] text-[var(--sf-text-muted)]">
+              Listening Presets
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {listeningPresets.map((preset) => {
+                const active = prefs.eqEnabled && prefs.eqPreset === preset.name;
+                return (
+                  <button
+                    key={preset.name}
+                    type="button"
+                    onClick={() => applyPreset(preset)}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                      active
+                        ? "bg-[var(--sf-bg-accent-soft)] text-[var(--sf-accent)] border-[var(--sf-accent)]/60"
+                        : "bg-[var(--sf-surface-pill)] text-[var(--sf-text-secondary)] border-[var(--sf-border-subtle)] hover:text-[var(--sf-text-primary)]"
+                    }`}
+                  >
+                    {preset.name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
         {/* 14-Band Vertical Sliders */}
         <div
-          className={`p-3.5 sm:p-4 rounded-2xl bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)] transition-opacity ${
+          className={`p-3.5 sm:p-4 rounded-[20px] bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)] transition-opacity ${
             prefs.eqEnabled ? "opacity-100" : "opacity-60"
           }`}
         >
-          <div className="grid grid-cols-7 sm:grid-cols-14 gap-y-4 gap-x-1">
+          <div className="grid grid-cols-7 lg:grid-cols-14 gap-y-4 gap-x-1">
             {EQ_FREQUENCIES.map((freq, idx) => {
               const val = prefs.eqBands[idx] ?? 0;
               return (
@@ -550,10 +624,10 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
                   key={freq}
                   className="flex flex-col items-center gap-2 py-1"
                 >
-                  <span className="text-[10px] font-mono-tech text-[var(--sf-accent)] tabular-nums">
+                  <span className="type-meta text-[10px] text-[var(--sf-accent)]">
                     {val > 0 ? `+${val.toFixed(1)}` : val.toFixed(1)}
                   </span>
-                  <div className="h-32 flex items-center justify-center">
+                  <div className="h-28 sm:h-32 flex items-center justify-center">
                     <input
                       type="range"
                       min={-12}
@@ -562,10 +636,10 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
                       value={val}
                       aria-label={`${freq} band`}
                       onChange={(e) => updateBand(idx, Number(e.target.value))}
-                      className="w-28 -rotate-90 accent-[var(--sf-accent)] cursor-pointer"
+                      className="w-24 sm:w-28 -rotate-90 accent-[var(--sf-accent)] cursor-pointer"
                     />
                   </div>
-                  <span className="text-[10px] font-mono-tech text-[var(--sf-text-muted)] whitespace-nowrap">
+                  <span className="type-meta text-[10px] text-[var(--sf-text-muted)] whitespace-nowrap">
                     {freq}
                   </span>
                 </div>
@@ -575,23 +649,23 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
         </div>
 
         {/* Spatial Room Controls */}
-        <div className="pt-2 border-t border-[var(--sf-border-subtle)] space-y-4">
+        <div className="pt-3 border-t border-[var(--sf-border-subtle)] space-y-4">
           <div className="flex items-center gap-2">
             <Headphones className="w-4 h-4 text-[var(--sf-accent)]" />
-            <h3 className="text-sm font-semibold text-[var(--sf-text-primary)]">
+            <h3 className="type-heading text-sm font-semibold text-[var(--sf-text-primary)]">
               Spatial Room
             </h3>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             {/* 3D Soundstage */}
-            <div className="p-4 rounded-2xl bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)] space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
+            <div className="p-4 rounded-[20px] bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)] space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
                   <p className="text-sm font-medium text-[var(--sf-text-primary)]">
                     3D Soundstage
                   </p>
-                  <p className="text-xs text-[var(--sf-text-secondary)]">
+                  <p className="type-body text-xs text-[var(--sf-text-secondary)]">
                     Gently widens stereo depth around your headphones
                   </p>
                 </div>
@@ -630,20 +704,20 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
                   }
                   className="flex-1 accent-[var(--sf-accent)] disabled:opacity-40"
                 />
-                <span className="text-[11px] font-mono-tech text-[var(--sf-text-secondary)] w-9 text-right">
+                <span className="type-meta text-[11px] text-[var(--sf-text-secondary)] w-9 text-right">
                   {prefs.widening3dPct}%
                 </span>
               </div>
             </div>
 
             {/* 8D Motion */}
-            <div className="p-4 rounded-2xl bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)] space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
+            <div className="p-4 rounded-[20px] bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)] space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
                   <p className="text-sm font-medium text-[var(--sf-text-primary)]">
                     8D Motion
                   </p>
-                  <p className="text-xs text-[var(--sf-text-secondary)]">
+                  <p className="type-body text-xs text-[var(--sf-text-secondary)]">
                     Slow circular panning for immersive headphone sessions
                   </p>
                 </div>
@@ -682,22 +756,22 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
                   }
                   className="flex-1 accent-[var(--sf-accent)] disabled:opacity-40"
                 />
-                <span className="text-[11px] font-mono-tech text-[var(--sf-text-secondary)] w-9 text-right">
+                <span className="type-meta text-[11px] text-[var(--sf-text-secondary)] w-9 text-right">
                   {prefs.eightDDepthPct}%
                 </span>
               </div>
             </div>
 
             {/* Warm Reverb */}
-            <div className="p-4 rounded-2xl bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)] space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-[var(--sf-accent)]" />
-                  <div>
+            <div className="p-4 rounded-[20px] bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)] space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Sparkles className="w-4 h-4 shrink-0 text-[var(--sf-accent)]" />
+                  <div className="min-w-0">
                     <p className="text-sm font-medium text-[var(--sf-text-primary)]">
                       Warm Reverb
                     </p>
-                    <p className="text-xs text-[var(--sf-text-secondary)]">
+                    <p className="type-body text-xs text-[var(--sf-text-secondary)]">
                       Subtle acoustic room ambience
                     </p>
                   </div>
@@ -737,21 +811,21 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
                   }
                   className="flex-1 accent-[var(--sf-accent)] disabled:opacity-40"
                 />
-                <span className="text-[11px] font-mono-tech text-[var(--sf-text-secondary)] w-9 text-right">
+                <span className="type-meta text-[11px] text-[var(--sf-text-secondary)] w-9 text-right">
                   {prefs.reverbMixPct}%
                 </span>
               </div>
             </div>
 
             {/* Mono */}
-            <div className="p-4 rounded-2xl bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)] flex items-center justify-between gap-4">
-              <div className="flex items-center gap-2.5">
-                <Volume2 className="w-4 h-4 text-[var(--sf-text-secondary)]" />
-                <div>
+            <div className="p-4 rounded-[20px] bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)] flex items-center justify-between gap-4">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Volume2 className="w-4 h-4 shrink-0 text-[var(--sf-text-secondary)]" />
+                <div className="min-w-0">
                   <p className="text-sm font-medium text-[var(--sf-text-primary)]">
                     Mono Audio
                   </p>
-                  <p className="text-xs text-[var(--sf-text-secondary)]">
+                  <p className="type-body text-xs text-[var(--sf-text-secondary)]">
                     Combine left and right channels for single-ear listening
                   </p>
                 </div>

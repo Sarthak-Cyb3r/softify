@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
+  ArrowLeft,
   Check,
   Clock3,
   Disc3,
@@ -16,7 +17,6 @@ import {
   Sparkles,
   Trash2,
   X,
-  ArrowLeft,
 } from "lucide-react";
 import {
   api,
@@ -302,14 +302,14 @@ export function LibraryView({
   };
 
   return (
-    <div className="sf-fade-in space-y-6 pb-10">
+    <div className="sf-view-enter mx-auto max-w-6xl space-y-6 px-4 sm:px-6 py-6 sm:py-7 pb-16">
       {/* Top Editorial Header + Segmented Pill Tabs */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="type-meta text-[11px] uppercase tracking-[0.16em] text-[var(--sf-text-muted)]">
+          <p className="type-meta text-[11px] uppercase tracking-[0.18em] text-[var(--sf-accent)]">
             Your Listening Room
           </p>
-          <h1 className="type-editorial font-display text-2xl sm:text-3xl font-semibold text-[var(--sf-text-primary)] mt-1">
+          <h1 className="type-editorial text-3xl sm:text-4xl font-semibold text-[var(--sf-text-primary)] mt-1">
             Collection
           </h1>
         </div>
@@ -343,11 +343,8 @@ export function LibraryView({
             <button
               type="button"
               onClick={() => handleTabChange("liked")}
-              className="text-left p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl border border-[var(--sf-border-subtle)] hover:border-[var(--sf-border-strong)] transition-all"
-              style={{
-                background:
-                  "linear-gradient(135deg, rgba(232, 168, 124, 0.14), rgba(27, 23, 21, 0.96))",
-              }}
+              className="text-left p-3.5 sm:p-5 rounded-[22px] sm:rounded-[26px] border border-[var(--sf-border-subtle)] hover:border-[var(--sf-border-strong)] transition-all"
+              style={{ background: "var(--sf-grad-hero)" }}
             >
               <div className="flex items-center justify-between">
                 <span className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-[var(--sf-bg-accent-soft)] flex items-center justify-center text-[var(--sf-accent)]">
@@ -357,7 +354,7 @@ export function LibraryView({
                   Favorites
                 </span>
               </div>
-              <p className="type-heading font-display text-xl sm:text-2xl font-semibold text-[var(--sf-text-primary)] mt-3 sm:mt-4">
+              <p className="type-heading text-xl sm:text-2xl font-semibold text-[var(--sf-text-primary)] mt-3 sm:mt-4">
                 {favorites.length}
               </p>
               <p className="type-body text-[11px] sm:text-xs text-[var(--sf-text-secondary)] mt-0.5 truncate">
@@ -368,7 +365,7 @@ export function LibraryView({
             <button
               type="button"
               onClick={() => handleTabChange("playlists")}
-              className="text-left p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] hover:border-[var(--sf-border-strong)] hover:bg-[var(--sf-surface-card-hover)] transition-all"
+              className="text-left p-3.5 sm:p-5 rounded-[22px] sm:rounded-[26px] bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] hover:border-[var(--sf-border-strong)] hover:bg-[var(--sf-surface-card-hover)] transition-all"
             >
               <div className="flex items-center justify-between">
                 <span className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-[var(--sf-bg-surface)] flex items-center justify-center text-[var(--sf-accent)]">
@@ -378,7 +375,7 @@ export function LibraryView({
                   Curated
                 </span>
               </div>
-              <p className="type-heading font-display text-xl sm:text-2xl font-semibold text-[var(--sf-text-primary)] mt-3 sm:mt-4">
+              <p className="type-heading text-xl sm:text-2xl font-semibold text-[var(--sf-text-primary)] mt-3 sm:mt-4">
                 {playlists.length}
               </p>
               <p className="type-body text-[11px] sm:text-xs text-[var(--sf-text-secondary)] mt-0.5 truncate">
@@ -389,7 +386,7 @@ export function LibraryView({
             <button
               type="button"
               onClick={() => handleTabChange("recent")}
-              className="text-left p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] hover:border-[var(--sf-border-strong)] hover:bg-[var(--sf-surface-card-hover)] transition-all"
+              className="text-left p-3.5 sm:p-5 rounded-[22px] sm:rounded-[26px] bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] hover:border-[var(--sf-border-strong)] hover:bg-[var(--sf-surface-card-hover)] transition-all"
             >
               <div className="flex items-center justify-between">
                 <span className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-[var(--sf-bg-surface)] flex items-center justify-center text-[var(--sf-text-primary)]">
@@ -399,7 +396,7 @@ export function LibraryView({
                   History
                 </span>
               </div>
-              <p className="type-heading font-display text-xl sm:text-2xl font-semibold text-[var(--sf-text-primary)] mt-3 sm:mt-4">
+              <p className="type-heading text-xl sm:text-2xl font-semibold text-[var(--sf-text-primary)] mt-3 sm:mt-4">
                 {history.length}
               </p>
               <p className="type-body text-[11px] sm:text-xs text-[var(--sf-text-secondary)] mt-0.5 truncate">
@@ -411,10 +408,10 @@ export function LibraryView({
           {/* Quick Playlists Section */}
           <section className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="type-heading font-display text-lg font-semibold text-[var(--sf-text-primary)]">
+              <h2 className="type-heading text-base sm:text-lg font-semibold text-[var(--sf-text-primary)]">
                 Your Playlists
               </h2>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={onOpenSpotifyImport}
@@ -426,7 +423,7 @@ export function LibraryView({
                 <button
                   type="button"
                   onClick={onOpenCreatePlaylist}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] hover:bg-[var(--sf-accent-hover)]"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] hover:bg-[var(--sf-accent-hover)]"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   New Playlist
@@ -435,7 +432,7 @@ export function LibraryView({
             </div>
 
             {playlists.length === 0 ? (
-              <div className="p-8 rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] text-center">
+              <div className="p-8 rounded-[26px] bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] text-center">
                 <Library className="w-8 h-8 text-[var(--sf-text-muted)] mx-auto mb-2" />
                 <p className="type-body text-sm text-[var(--sf-text-secondary)]">
                   No playlists yet. Create your first mix or bring one over from Spotify.
@@ -451,13 +448,14 @@ export function LibraryView({
                       onSelectPlaylist(playlist.id);
                       setActiveTab("playlists");
                     }}
-                    className="group text-left p-3.5 rounded-2xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] hover:bg-[var(--sf-surface-card-hover)] hover:border-[var(--sf-border-strong)] transition-all"
+                    className="group text-left p-3.5 rounded-[22px] bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] hover:bg-[var(--sf-surface-card-hover)] hover:border-[var(--sf-border-strong)] transition-all"
                   >
                     <Artwork
                       url={playlist.artwork_url}
                       title={playlist.name}
                       sizeClass="w-full aspect-square"
-                      roundedClass="rounded-xl mb-3"
+                      roundedClass="rounded-[15px] mb-3"
+                      showVinylAccent
                     />
                     <p className="text-sm font-medium text-[var(--sf-text-primary)] truncate">
                       {playlist.name}
@@ -475,14 +473,14 @@ export function LibraryView({
           {/* Recent Tracks */}
           <section className="space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="type-heading font-display text-lg font-semibold text-[var(--sf-text-primary)]">
+              <h2 className="type-heading text-base sm:text-lg font-semibold text-[var(--sf-text-primary)]">
                 Jump Back In
               </h2>
               {history.length > 5 && (
                 <button
                   type="button"
                   onClick={() => handleTabChange("recent")}
-                  className="text-xs text-[var(--sf-accent)] hover:underline"
+                  className="text-xs font-medium text-[var(--sf-accent)] hover:underline"
                 >
                   View all history
                 </button>
@@ -490,13 +488,13 @@ export function LibraryView({
             </div>
 
             {history.length === 0 ? (
-              <div className="p-6 rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] text-center">
+              <div className="p-6 rounded-[24px] bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] text-center">
                 <p className="type-body text-sm text-[var(--sf-text-secondary)]">
                   Tracks you listen to will appear here.
                 </p>
               </div>
             ) : (
-              <div className="rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] p-2">
+              <div className="rounded-[24px] bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] p-2 space-y-0.5">
                 {Array.from(
                   new Map(history.map((t) => [trackKey(t), t])).values()
                 )
@@ -505,6 +503,7 @@ export function LibraryView({
                     <TrackRow
                       key={`${trackKey(track)}-${idx}`}
                       track={track}
+                      index={idx}
                       isFavorite={favoriteKeys.has(trackKey(track))}
                       isCurrent={
                         currentTrack ? trackKey(currentTrack) === trackKey(track) : false
@@ -528,30 +527,27 @@ export function LibraryView({
         <div className="space-y-5">
           {/* Warm Rose/Amber Tinted Header */}
           <div
-            className="rounded-3xl p-6 sm:p-7 border border-[var(--sf-border-subtle)] flex flex-col sm:flex-row sm:items-center justify-between gap-5"
-            style={{
-              background:
-                "linear-gradient(135deg, rgba(232, 106, 96, 0.16) 0%, rgba(232, 168, 124, 0.14) 55%, rgba(27, 23, 21, 0.96) 100%)",
-            }}
+            className="rounded-[28px] p-5 sm:p-7 border border-[var(--sf-border-subtle)] flex flex-col sm:flex-row sm:items-center justify-between gap-5"
+            style={{ background: "var(--sf-grad-hero)" }}
           >
-            <div className="flex items-center gap-4">
-              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-[var(--sf-bg-accent-soft)] border border-[var(--sf-border-strong)] flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-4 min-w-0">
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-[20px] bg-[var(--sf-bg-accent-soft)] border border-[var(--sf-border-strong)] flex items-center justify-center shrink-0">
                 <Heart className="w-8 h-8 text-[var(--sf-accent)] fill-[var(--sf-accent)]" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="type-meta text-[11px] uppercase tracking-[0.14em] text-[var(--sf-accent)]">
                   Personal Favorites
                 </p>
-                <h2 className="type-editorial font-display text-2xl font-semibold text-[var(--sf-text-primary)] mt-0.5">
+                <h2 className="type-editorial text-2xl font-semibold text-[var(--sf-text-primary)] mt-0.5">
                   Liked Songs
                 </h2>
-                <p className="type-body text-xs text-[var(--sf-text-secondary)] mt-1">
+                <p className="type-meta text-xs text-[var(--sf-text-secondary)] mt-1">
                   {favorites.length} {favorites.length === 1 ? "song" : "songs"}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
                 disabled={filteredFavorites.length === 0}
@@ -581,7 +577,7 @@ export function LibraryView({
               value={likedQuery}
               onChange={(e) => setLikedQuery(e.target.value)}
               placeholder="Filter liked songs by title, artist, or album…"
-              className="w-full pl-11 pr-10 py-2.5 rounded-2xl bg-[var(--sf-surface-input)] border border-[var(--sf-border-subtle)] text-sm text-[var(--sf-text-primary)] placeholder:text-[var(--sf-text-muted)] focus:outline-none focus:border-[var(--sf-accent)]"
+              className="w-full pl-11 pr-10 py-2.5 rounded-full bg-[var(--sf-surface-input)] border border-[var(--sf-border-subtle)] text-sm text-[var(--sf-text-primary)] placeholder:text-[var(--sf-text-muted)] focus:outline-none focus:border-[var(--sf-accent)]"
             />
             {likedQuery && (
               <button
@@ -597,7 +593,7 @@ export function LibraryView({
 
           {/* Track List */}
           {filteredFavorites.length === 0 ? (
-            <div className="p-10 rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] text-center">
+            <div className="p-10 rounded-[26px] bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] text-center">
               <Heart className="w-8 h-8 text-[var(--sf-text-muted)] mx-auto mb-2" />
               <p className="type-body text-sm text-[var(--sf-text-secondary)]">
                 {favorites.length === 0
@@ -606,14 +602,26 @@ export function LibraryView({
               </p>
             </div>
           ) : (
-            <div className="rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] p-2">
-              {filteredFavorites.map((track) => (
-                <TrackRow
-                  key={trackKey(track)}
-                  track={track}
-                  isFavorite={favoriteKeys.has(trackKey(track))}
-                />
-              ))}
+            <div className="rounded-[24px] bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] p-2 space-y-0.5">
+              {filteredFavorites.map((track, idx) => {
+                const key = trackKey(track);
+                const isCurrent = Boolean(currentTrack && trackKey(currentTrack) === key);
+                return (
+                  <TrackRow
+                    key={key}
+                    track={track}
+                    index={idx}
+                    isCurrent={isCurrent}
+                    isFavorite={favoriteKeys.has(key)}
+                    onPlay={onPlayTrack}
+                    onPlayNext={onPlayNext}
+                    onEnqueue={onEnqueue}
+                    onToggleFavorite={onToggleFavorite}
+                    onAddToPlaylist={onAddToPlaylist}
+                    onArtistClick={onOpenArtist}
+                  />
+                );
+              })}
             </div>
           )}
         </div>
@@ -622,9 +630,9 @@ export function LibraryView({
       {/* TAB 3: RECENTLY PLAYED */}
       {activeTab === "recent" && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="type-heading font-display text-lg font-semibold text-[var(--sf-text-primary)]">
+              <h2 className="type-heading text-base sm:text-lg font-semibold text-[var(--sf-text-primary)]">
                 Listening Timeline
               </h2>
               <p className="type-body text-xs text-[var(--sf-text-secondary)]">
@@ -644,7 +652,7 @@ export function LibraryView({
           </div>
 
           {history.length === 0 ? (
-            <div className="p-10 rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] text-center">
+            <div className="p-10 rounded-[26px] bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] text-center">
               <Clock3 className="w-8 h-8 text-[var(--sf-text-muted)] mx-auto mb-2" />
               <p className="type-body text-sm text-[var(--sf-text-secondary)]">
                 Your listening history is empty. Start playing a track to begin your timeline.
@@ -670,7 +678,7 @@ export function LibraryView({
                     />
                     <div
                       onClick={() => onPlayTrack(track)}
-                      className={`flex items-center gap-3.5 p-3 rounded-2xl border transition-colors cursor-pointer ${
+                      className={`flex items-center gap-3 p-3 rounded-[20px] border transition-colors cursor-pointer ${
                         isCurrent
                           ? "bg-[var(--sf-bg-accent-soft)] border-[var(--sf-accent)]/40"
                           : "bg-[var(--sf-surface-card)] border-[var(--sf-border-subtle)] hover:bg-[var(--sf-surface-card-hover)]"
@@ -679,7 +687,8 @@ export function LibraryView({
                       <Artwork
                         url={track.artwork_url}
                         title={track.title}
-                        className="w-11 h-11 rounded-xl"
+                        sizeClass="w-11 h-11"
+                        roundedClass="rounded-xl"
                       />
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium text-[var(--sf-text-primary)] truncate">
@@ -703,19 +712,19 @@ export function LibraryView({
                         )}
                       </div>
 
-                      <span className="hidden sm:inline-block text-xs font-mono-tech text-[var(--sf-text-muted)] tabular-nums">
+                      <span className="type-meta hidden sm:inline-block text-xs text-[var(--sf-text-muted)]">
                         {formatMs(track.duration_ms)}
                       </span>
 
                       <div
-                        className="flex items-center gap-1"
+                        className="flex items-center gap-0.5 sm:gap-1 shrink-0"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <button
                           type="button"
                           title="Play Next"
                           onClick={() => onPlayNext(track)}
-                          className="p-2 rounded-full text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)] hover:bg-[var(--sf-bg-surface-hover)]"
+                          className="p-1.5 sm:p-2 rounded-full text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)] hover:bg-[var(--sf-bg-surface-hover)]"
                         >
                           <ListPlus className="w-4 h-4" />
                         </button>
@@ -723,7 +732,7 @@ export function LibraryView({
                           type="button"
                           title="Add to Queue"
                           onClick={() => onEnqueue(track)}
-                          className="p-2 rounded-full text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)] hover:bg-[var(--sf-bg-surface-hover)]"
+                          className="hidden sm:inline-flex p-2 rounded-full text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)] hover:bg-[var(--sf-bg-surface-hover)]"
                         >
                           <ListEnd className="w-4 h-4" />
                         </button>
@@ -731,7 +740,7 @@ export function LibraryView({
                           type="button"
                           title="Add to Playlist"
                           onClick={() => onAddToPlaylist(track)}
-                          className="p-2 rounded-full text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)] hover:bg-[var(--sf-bg-surface-hover)]"
+                          className="p-1.5 sm:p-2 rounded-full text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)] hover:bg-[var(--sf-bg-surface-hover)]"
                         >
                           <Plus className="w-4 h-4" />
                         </button>
@@ -739,7 +748,7 @@ export function LibraryView({
                           type="button"
                           title="Toggle Favorite"
                           onClick={() => onToggleFavorite(track)}
-                          className="p-2 rounded-full hover:bg-[var(--sf-bg-surface-hover)]"
+                          className="p-1.5 sm:p-2 rounded-full hover:bg-[var(--sf-bg-surface-hover)]"
                         >
                           <Heart
                             className={`w-4 h-4 ${
@@ -767,7 +776,7 @@ export function LibraryView({
               <button
                 type="button"
                 onClick={() => onSelectPlaylist(null)}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)]"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-pill)] px-3.5 py-1.5 text-xs font-medium text-[var(--sf-text-secondary)] hover:border-[var(--sf-border-strong)] hover:text-[var(--sf-text-primary)]"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 All Playlists
@@ -775,17 +784,19 @@ export function LibraryView({
 
               {/* Playlist Detail Header */}
               <div
-                className="rounded-3xl p-6 border border-[var(--sf-border-subtle)] flex flex-col sm:flex-row sm:items-center justify-between gap-5"
+                className="rounded-[28px] p-5 sm:p-7 border border-[var(--sf-border-subtle)] flex flex-col sm:flex-row sm:items-center justify-between gap-5"
                 style={{ background: "var(--sf-grad-hero)" }}
               >
-                <div className="flex items-center gap-5 min-w-0">
+                <div className="flex items-center gap-4 sm:gap-5 min-w-0">
                   <Artwork
                     url={
                       selectedPlaylist.artwork_url ??
                       playlistTracks[0]?.artwork_url
                     }
                     title={selectedPlaylist.name}
-                    className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl shrink-0"
+                    sizeClass="w-20 h-20 sm:w-24 sm:h-24"
+                    roundedClass="rounded-[18px]"
+                    showVinylAccent
                   />
                   <div className="min-w-0 flex-1">
                     <p className="type-meta text-[11px] uppercase tracking-[0.14em] text-[var(--sf-accent)]">
@@ -826,14 +837,14 @@ export function LibraryView({
                         </button>
                       </form>
                     ) : (
-                      <div className="flex items-center gap-2 mt-0.5">
-                        <h2 className="type-editorial font-display text-2xl font-semibold text-[var(--sf-text-primary)] truncate">
+                      <div className="flex items-center gap-2 mt-0.5 min-w-0">
+                        <h2 className="type-editorial text-2xl font-semibold text-[var(--sf-text-primary)] truncate">
                           {selectedPlaylist.name}
                         </h2>
                         <button
                           type="button"
                           onClick={() => setIsRenaming(true)}
-                          className="p-1.5 rounded-full text-[var(--sf-text-muted)] hover:text-[var(--sf-text-primary)] hover:bg-[var(--sf-bg-surface-hover)]"
+                          className="p-1.5 shrink-0 rounded-full text-[var(--sf-text-muted)] hover:text-[var(--sf-text-primary)] hover:bg-[var(--sf-bg-surface-hover)]"
                           title="Rename playlist"
                         >
                           <Pencil className="w-3.5 h-3.5" />
@@ -841,7 +852,7 @@ export function LibraryView({
                       </div>
                     )}
 
-                    <p className="type-body text-xs text-[var(--sf-text-secondary)] mt-1">
+                    <p className="type-meta text-xs text-[var(--sf-text-secondary)] mt-1">
                       {playlistTracks.length}{" "}
                       {playlistTracks.length === 1 ? "track" : "tracks"}
                     </p>
@@ -893,26 +904,48 @@ export function LibraryView({
 
               {/* Playlist Tracks */}
               {loadingPlaylist ? (
-                <div className="p-8 rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] text-center text-xs text-[var(--sf-text-muted)]">
+                <div className="p-8 rounded-[24px] bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] text-center text-xs text-[var(--sf-text-muted)]">
                   Loading tracks…
                 </div>
               ) : playlistTracks.length === 0 ? (
-                <div className="p-10 rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] text-center">
+                <div className="p-10 rounded-[26px] bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] text-center">
                   <ListMusic className="w-8 h-8 text-[var(--sf-text-muted)] mx-auto mb-2" />
                   <p className="type-body text-sm text-[var(--sf-text-secondary)]">
                     This playlist is empty. Add songs from Search or your Listening Room.
                   </p>
                 </div>
               ) : (
-                <div className="rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] p-2">
-                  {playlistTracks.map((track) => (
-                    <TrackRow
-                      key={trackKey(track)}
-                      track={track}
-                      isFavorite={favoriteKeys.has(trackKey(track))}
-                      onRemove={() => handleRemoveFromPlaylist(track)}
-                    />
-                  ))}
+                <div className="rounded-[24px] bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] p-2 space-y-0.5">
+                  {playlistTracks.map((track, idx) => {
+                    const key = trackKey(track);
+                    const isCurrent = Boolean(currentTrack && trackKey(currentTrack) === key);
+                    return (
+                      <TrackRow
+                        key={key}
+                        track={track}
+                        index={idx}
+                        isCurrent={isCurrent}
+                        isFavorite={favoriteKeys.has(key)}
+                        onPlay={onPlayTrack}
+                        onPlayNext={onPlayNext}
+                        onEnqueue={onEnqueue}
+                        onToggleFavorite={onToggleFavorite}
+                        onAddToPlaylist={onAddToPlaylist}
+                        onArtistClick={onOpenArtist}
+                        extraAction={
+                          <button
+                            type="button"
+                            title="Remove from playlist"
+                            aria-label="Remove from playlist"
+                            onClick={() => handleRemoveFromPlaylist(track)}
+                            className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--sf-text-muted)] hover:bg-[var(--sf-surface-pill)] hover:text-[var(--sf-danger)]"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        }
+                      />
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -920,7 +953,7 @@ export function LibraryView({
             <div className="space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="type-heading font-display text-lg font-semibold text-[var(--sf-text-primary)]">
+                  <h2 className="type-heading text-base sm:text-lg font-semibold text-[var(--sf-text-primary)]">
                     All Playlists
                   </h2>
                   <p className="type-body text-xs text-[var(--sf-text-secondary)]">
@@ -929,7 +962,7 @@ export function LibraryView({
                     collection
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={onOpenSpotifyImport}
@@ -950,25 +983,27 @@ export function LibraryView({
               </div>
 
               {playlists.length === 0 ? (
-                <div className="p-10 rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] text-center">
+                <div className="p-10 rounded-[26px] bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] text-center">
                   <ListMusic className="w-9 h-9 text-[var(--sf-text-muted)] mx-auto mb-2" />
                   <p className="type-body text-sm text-[var(--sf-text-secondary)]">
                     Create a playlist or import your favorites from Spotify to get started.
                   </p>
                 </div>
               ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-4">
                   {playlists.map((playlist) => (
                     <button
                       key={playlist.id}
                       type="button"
                       onClick={() => onSelectPlaylist(playlist.id)}
-                      className="group text-left p-4 rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] hover:bg-[var(--sf-surface-card-hover)] hover:border-[var(--sf-border-strong)] transition-all"
+                      className="group text-left p-3.5 sm:p-4 rounded-[24px] bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] hover:bg-[var(--sf-surface-card-hover)] hover:border-[var(--sf-border-strong)] transition-all"
                     >
                       <Artwork
                         url={playlist.artwork_url}
                         title={playlist.name}
-                        className="w-full aspect-square rounded-2xl mb-3.5"
+                        sizeClass="w-full aspect-square"
+                        roundedClass="rounded-[16px] mb-3"
+                        showVinylAccent
                       />
                       <p className="text-sm font-semibold text-[var(--sf-text-primary)] truncate">
                         {playlist.name}
@@ -990,8 +1025,8 @@ export function LibraryView({
       {activeTab === "albums" && (
         <div className="space-y-4">
           <div>
-            <h2 className="type-heading font-display text-lg font-semibold text-[var(--sf-text-primary)]">
-              Saved & Played Albums
+            <h2 className="type-heading text-base sm:text-lg font-semibold text-[var(--sf-text-primary)]">
+              Saved &amp; Played Albums
             </h2>
             <p className="type-body text-xs text-[var(--sf-text-secondary)]">
               Grouped from your liked songs and recent listening
@@ -999,14 +1034,14 @@ export function LibraryView({
           </div>
 
           {aggregatedAlbums.length === 0 ? (
-            <div className="p-10 rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] text-center">
+            <div className="p-10 rounded-[26px] bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] text-center">
               <Disc3 className="w-9 h-9 text-[var(--sf-text-muted)] mx-auto mb-2" />
               <p className="type-body text-sm text-[var(--sf-text-secondary)]">
                 Albums from your liked and played tracks will appear here.
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-4">
               {aggregatedAlbums.map((album) => (
                 <button
                   key={album.key}
@@ -1019,12 +1054,14 @@ export function LibraryView({
                       tracks: album.tracks,
                     })
                   }
-                  className="group text-left p-4 rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] hover:bg-[var(--sf-surface-card-hover)] hover:border-[var(--sf-border-strong)] transition-all"
+                  className="group text-left p-3.5 sm:p-4 rounded-[24px] bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] hover:bg-[var(--sf-surface-card-hover)] hover:border-[var(--sf-border-strong)] transition-all"
                 >
                   <Artwork
                     url={album.artworkUrl}
                     title={album.title}
-                    className="w-full aspect-square rounded-2xl mb-3.5"
+                    sizeClass="w-full aspect-square"
+                    roundedClass="rounded-[16px] mb-3"
+                    showVinylAccent
                   />
                   <p className="text-sm font-semibold text-[var(--sf-text-primary)] truncate">
                     {album.title}
