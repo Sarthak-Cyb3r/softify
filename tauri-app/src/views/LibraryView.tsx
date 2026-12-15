@@ -341,71 +341,71 @@ export function LibraryView({
       {activeTab === "overview" && (
         <div className="space-y-8">
           {/* Summary Bento Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
             <button
               type="button"
               onClick={() => handleTabChange("liked")}
-              className="text-left p-5 rounded-3xl border border-[var(--sf-border-subtle)] hover:border-[var(--sf-border-strong)] transition-all"
+              className="text-left p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl border border-[var(--sf-border-subtle)] hover:border-[var(--sf-border-strong)] transition-all"
               style={{
                 background:
                   "linear-gradient(135deg, rgba(232, 168, 124, 0.14), rgba(27, 23, 21, 0.96))",
               }}
             >
               <div className="flex items-center justify-between">
-                <span className="w-10 h-10 rounded-2xl bg-[var(--sf-bg-accent-soft)] flex items-center justify-center text-[var(--sf-accent)]">
-                  <Heart className="w-5 h-5 fill-[var(--sf-accent)]" />
+                <span className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-[var(--sf-bg-accent-soft)] flex items-center justify-center text-[var(--sf-accent)]">
+                  <Heart className="w-4 h-4 sm:w-5 sm:h-5 fill-[var(--sf-accent)]" />
                 </span>
-                <span className="type-meta text-xs text-[var(--sf-text-muted)]">
+                <span className="type-meta hidden sm:inline text-xs text-[var(--sf-text-muted)]">
                   Favorites
                 </span>
               </div>
-              <p className="type-heading font-display text-2xl font-semibold text-[var(--sf-text-primary)] mt-4">
+              <p className="type-heading font-display text-xl sm:text-2xl font-semibold text-[var(--sf-text-primary)] mt-3 sm:mt-4">
                 {favorites.length}
               </p>
-              <p className="type-body text-xs text-[var(--sf-text-secondary)] mt-0.5">
-                Liked {favorites.length === 1 ? "song" : "songs"} saved
+              <p className="type-body text-[11px] sm:text-xs text-[var(--sf-text-secondary)] mt-0.5 truncate">
+                Liked {favorites.length === 1 ? "song" : "songs"}
               </p>
             </button>
 
             <button
               type="button"
               onClick={() => handleTabChange("playlists")}
-              className="text-left p-5 rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] hover:border-[var(--sf-border-strong)] hover:bg-[var(--sf-surface-card-hover)] transition-all"
+              className="text-left p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] hover:border-[var(--sf-border-strong)] hover:bg-[var(--sf-surface-card-hover)] transition-all"
             >
               <div className="flex items-center justify-between">
-                <span className="w-10 h-10 rounded-2xl bg-[var(--sf-bg-surface)] flex items-center justify-center text-[var(--sf-accent)]">
-                  <ListMusic className="w-5 h-5" />
+                <span className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-[var(--sf-bg-surface)] flex items-center justify-center text-[var(--sf-accent)]">
+                  <ListMusic className="w-4 h-4 sm:w-5 sm:h-5" />
                 </span>
-                <span className="type-meta text-xs text-[var(--sf-text-muted)]">
+                <span className="type-meta hidden sm:inline text-xs text-[var(--sf-text-muted)]">
                   Curated
                 </span>
               </div>
-              <p className="type-heading font-display text-2xl font-semibold text-[var(--sf-text-primary)] mt-4">
+              <p className="type-heading font-display text-xl sm:text-2xl font-semibold text-[var(--sf-text-primary)] mt-3 sm:mt-4">
                 {playlists.length}
               </p>
-              <p className="type-body text-xs text-[var(--sf-text-secondary)] mt-0.5">
-                Personal {playlists.length === 1 ? "playlist" : "playlists"}
+              <p className="type-body text-[11px] sm:text-xs text-[var(--sf-text-secondary)] mt-0.5 truncate">
+                {playlists.length === 1 ? "Playlist" : "Playlists"}
               </p>
             </button>
 
             <button
               type="button"
               onClick={() => handleTabChange("recent")}
-              className="text-left p-5 rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] hover:border-[var(--sf-border-strong)] hover:bg-[var(--sf-surface-card-hover)] transition-all"
+              className="text-left p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] hover:border-[var(--sf-border-strong)] hover:bg-[var(--sf-surface-card-hover)] transition-all"
             >
               <div className="flex items-center justify-between">
-                <span className="w-10 h-10 rounded-2xl bg-[var(--sf-bg-surface)] flex items-center justify-center text-[var(--sf-text-primary)]">
-                  <Clock3 className="w-5 h-5" />
+                <span className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-[var(--sf-bg-surface)] flex items-center justify-center text-[var(--sf-text-primary)]">
+                  <Clock3 className="w-4 h-4 sm:w-5 sm:h-5" />
                 </span>
-                <span className="type-meta text-xs text-[var(--sf-text-muted)]">
+                <span className="type-meta hidden sm:inline text-xs text-[var(--sf-text-muted)]">
                   History
                 </span>
               </div>
-              <p className="type-heading font-display text-2xl font-semibold text-[var(--sf-text-primary)] mt-4">
+              <p className="type-heading font-display text-xl sm:text-2xl font-semibold text-[var(--sf-text-primary)] mt-3 sm:mt-4">
                 {history.length}
               </p>
-              <p className="type-body text-xs text-[var(--sf-text-secondary)] mt-0.5">
-                Recently played {history.length === 1 ? "track" : "tracks"}
+              <p className="type-body text-[11px] sm:text-xs text-[var(--sf-text-secondary)] mt-0.5 truncate">
+                Recent {history.length === 1 ? "track" : "tracks"}
               </p>
             </button>
           </div>
@@ -458,7 +458,8 @@ export function LibraryView({
                     <Artwork
                       url={playlist.artwork_url}
                       title={playlist.name}
-                      className="w-full aspect-square rounded-xl mb-3"
+                      sizeClass="w-full aspect-square"
+                      roundedClass="rounded-xl mb-3"
                     />
                     <p className="text-sm font-medium text-[var(--sf-text-primary)] truncate">
                       {playlist.name}
@@ -498,13 +499,26 @@ export function LibraryView({
               </div>
             ) : (
               <div className="rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] p-2">
-                {history.slice(0, 6).map((track, idx) => (
-                  <TrackRow
-                    key={`${trackKey(track)}-${idx}`}
-                    track={track}
-                    isFavorite={favoriteKeys.has(trackKey(track))}
-                  />
-                ))}
+                {Array.from(
+                  new Map(history.map((t) => [trackKey(t), t])).values()
+                )
+                  .slice(0, 6)
+                  .map((track, idx) => (
+                    <TrackRow
+                      key={`${trackKey(track)}-${idx}`}
+                      track={track}
+                      isFavorite={favoriteKeys.has(trackKey(track))}
+                      isCurrent={
+                        currentTrack ? trackKey(currentTrack) === trackKey(track) : false
+                      }
+                      onPlay={onPlayTrack}
+                      onPlayNext={onPlayNext}
+                      onEnqueue={onEnqueue}
+                      onToggleFavorite={onToggleFavorite}
+                      onAddToPlaylist={onAddToPlaylist}
+                      onArtistClick={onOpenArtist}
+                    />
+                  ))}
               </div>
             )}
           </section>

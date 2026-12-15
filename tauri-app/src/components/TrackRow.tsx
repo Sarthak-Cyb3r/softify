@@ -46,7 +46,7 @@ export const TrackRow: React.FC<TrackRowProps> = ({
           onPlay(track);
         }
       }}
-      className={`group flex items-center gap-3.5 rounded-2xl px-3 py-2.5 transition-colors duration-150 ${
+      className={`group relative flex items-center gap-3 rounded-2xl px-3 py-2.5 transition-colors duration-150 ${
         isCurrent
           ? "bg-[var(--sf-bg-surface)] border border-[var(--sf-border-subtle)]"
           : "border border-transparent hover:bg-[var(--sf-surface-card-hover)]"
@@ -124,9 +124,9 @@ export const TrackRow: React.FC<TrackRowProps> = ({
         </div>
       </div>
 
-      {/* Hover-revealed Tactile Pill Actions */}
+      {/* Hover-revealed Tactile Pill Actions (never crushes title on narrow widths) */}
       <div
-        className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
+        className="hidden shrink-0 items-center gap-1 group-hover:flex group-focus-within:flex max-sm:absolute max-sm:right-12 max-sm:top-1/2 max-sm:-translate-y-1/2 max-sm:rounded-full max-sm:border max-sm:border-[var(--sf-border-subtle)] max-sm:bg-[var(--sf-bg-surface)] max-sm:px-1.5 max-sm:py-0.5 max-sm:shadow-lg"
         onClick={(e) => e.stopPropagation()}
       >
         {onPlayNext && (

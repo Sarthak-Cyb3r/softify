@@ -10,6 +10,7 @@ import {
   Play,
   SkipBack,
   SkipForward,
+  Sliders,
 } from "lucide-react";
 import {
   api,
@@ -33,6 +34,7 @@ export interface MiniPlayerDockProps {
   onOpenNowPlaying: () => void;
   onOpenQueue: () => void;
   onOpenLyrics: () => void;
+  onOpenAudioLab: () => void;
   onOpenArtist: (name: string) => void;
 }
 
@@ -64,6 +66,7 @@ export function MiniPlayerDock({
   onOpenNowPlaying,
   onOpenQueue,
   onOpenLyrics,
+  onOpenAudioLab,
   onOpenArtist,
 }: MiniPlayerDockProps) {
   const smoothPos = useSmoothPositionMs(playbackStatus, positionMs);
@@ -75,14 +78,23 @@ export function MiniPlayerDock({
     return (
       <div className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
         <div
-          className="pointer-events-auto flex items-center gap-2.5 rounded-3xl px-4 py-2 text-xs text-[var(--sf-text-muted)] shadow-[0_14px_38px_rgba(0,0,0,0.45)]"
+          className="sf-glass-chrome pointer-events-auto flex items-center gap-3 rounded-3xl px-4 py-2 text-xs text-[var(--sf-text-muted)] shadow-[0_14px_38px_rgba(0,0,0,0.45)]"
           style={{
-            backgroundColor: "#191512",
-            border: "1px solid #2D2621",
+            backgroundColor: "var(--sf-surface-playerbar)",
+            border: "1px solid var(--sf-border-subtle)",
           }}
         >
           <Disc3 className="h-3.5 w-3.5 text-[var(--sf-accent)]/75" />
           <span className="type-meta tracking-wide">Ready to listen</span>
+          <span className="h-3.5 w-px bg-[var(--sf-border-subtle)]" />
+          <button
+            type="button"
+            onClick={onOpenAudioLab}
+            className="flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-accent)]"
+          >
+            <Sliders className="h-3.5 w-3.5" />
+            <span>Audio Lab</span>
+          </button>
         </div>
       </div>
     );
@@ -103,10 +115,10 @@ export function MiniPlayerDock({
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
       <div
-        className="pointer-events-auto relative w-full max-w-3xl overflow-hidden rounded-3xl shadow-[0_18px_48px_rgba(0,0,0,0.58)] transition-all duration-200"
+        className="sf-glass-chrome pointer-events-auto relative w-full max-w-3xl overflow-hidden rounded-3xl shadow-[0_18px_48px_rgba(0,0,0,0.58)] transition-all duration-200"
         style={{
-          backgroundColor: "#191512",
-          border: "1px solid #2D2621",
+          backgroundColor: "var(--sf-surface-playerbar)",
+          border: "1px solid var(--sf-border-subtle)",
         }}
       >
         {/* Interactive top progress ribbon */}
@@ -167,13 +179,13 @@ export function MiniPlayerDock({
           </div>
 
           {/* Transport controls */}
-          <div className="flex items-center gap-1 sm:gap-1.5">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
             <button
               type="button"
               onClick={onPrev}
               title="Previous"
               aria-label="Previous track"
-              className="rounded-full p-2 text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-text-primary)]"
+              className="hidden rounded-full p-2 text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-text-primary)] sm:inline-flex"
             >
               <SkipBack className="h-4 w-4" />
             </button>
@@ -206,7 +218,7 @@ export function MiniPlayerDock({
           </div>
 
           {/* Right utility actions */}
-          <div className="flex items-center gap-1 sm:gap-1.5">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
             <button
               type="button"
               onClick={onToggleFavorite}
@@ -228,9 +240,19 @@ export function MiniPlayerDock({
               onClick={onOpenLyrics}
               title="Lyrics"
               aria-label="Open Lyrics"
-              className="rounded-full p-2 text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-text-primary)]"
+              className="hidden rounded-full p-2 text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-text-primary)] sm:inline-flex"
             >
               <Mic2 className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenAudioLab}
+              title="Audio Lab"
+              aria-label="Open Audio Lab"
+              className="rounded-full p-2 text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-accent)]"
+            >
+              <Sliders className="h-4 w-4" />
             </button>
 
             <button
@@ -239,7 +261,7 @@ export function MiniPlayerDock({
               title="Queue"
               aria-label="Open Queue"
               className="flex items-center gap-1.5 rounded-full bg-[var(--sf-surface-pill)] px-2.5 py-1.5 text-xs text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-text-primary)]"
-              style={{ border: "1px solid #2D2621" }}
+              style={{ border: "1px solid var(--sf-border-subtle)" }}
             >
               <ListMusic className="h-3.5 w-3.5" />
               <span className="type-meta font-mono-tech tabular-nums">

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bell,
   Compass,
@@ -7,7 +7,6 @@ import {
   Home,
   Search,
   Settings,
-  Sliders,
 } from "lucide-react";
 import {
   api,
@@ -35,11 +34,10 @@ import {
 import { HomeView } from "./views/HomeView";
 import { SearchView } from "./views/SearchView";
 import { LibraryView } from "./views/LibraryView";
-import { SoundLabView } from "./views/SoundLabView";
-import { SettingsView } from "./views/SettingsView";
+import { SettingsView, type SettingsSection } from "./views/SettingsView";
 import { AlbumView, ArtistView } from "./views/ArtistAlbumViews";
 
-type NavTab = "home" | "search" | "library" | "soundlab" | "settings";
+type NavTab = "home" | "search" | "library" | "settings";
 
 interface AlbumRoute {
   title: string;
@@ -52,6 +50,7 @@ const DISPLAY_NAME_KEY = "softify.user.displayName.v1";
 const ONBOARDING_DONE_KEY = "softify.onboarding.done.v1";
 const TERMS_ACCEPTED_KEY = "softify.terms.acceptedVersion.v1";
 const AUTO_ROMANIZE_KEY = "softify.lyrics.autoRomanize.v1";
+const LIQUID_GLASS_KEY = "softify.appearance.liquidGlass.v1";
 
 function loadStoredBool(key: string, fallback: boolean): boolean {
   try {
@@ -75,6 +74,7 @@ function loadStoredString(key: string, fallback: string): string {
 export default function App() {
   const [snap, setSnap] = useState<AppStateSnapshot | null>(null);
   const [activeTab, setActiveTab] = useState<NavTab>("home");
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>("general");
   const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(null);
 
   // Artist & Album drill-down routes
@@ -92,6 +92,7 @@ export default function App() {
   const [addToPlaylistTrack, setAddToPlaylistTrack] = useState<TrackMeta | null>(null);
   const [termsOpen, setTermsOpen] = useState(false);
   const [notifPopoverOpen, setNotifPopoverOpen] = useState(false);
+  const notifContainerRef = useRef<HTMLDivElement | null>(null);
 
   // User prefs & onboarding
   const [displayName, setDisplayName] = useState(() =>
@@ -105,6 +106,9 @@ export default function App() {
   const [onboardingReplay, setOnboardingReplay] = useState(false);
   const [autoRomanize, setAutoRomanize] = useState(() =>
     loadStoredBool(AUTO_ROMANIZE_KEY, false)
+  );
+  const [liquidGlass, setLiquidGlass] = useState(() =>
+    loadStoredBool(LIQUID_GLASS_KEY, false)
   );
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
@@ -130,6 +134,29 @@ export default function App() {
       body.classList.remove("sf-reduce-motion");
     }
   }, [snap?.reduce_effects]);
+
+  useEffect(() => {
+    const body = document.body;
+    if (liquidGlass) {
+      body.classList.add("sf-liquid-glass");
+    } else {
+      body.classList.remove("sf-liquid-glass");
+    }
+  }, [liquidGlass]);
+
+  useEffect(() => {
+    if (!notifPopoverOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (
+        notifContainerRef.current &&
+        !notifContainerRef.current.contains(e.target as Node)
+      ) {
+        setNotifPopoverOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    return () => window.removeEventListener("mousedown", onPointerDown);
+  }, [notifPopoverOpen]);
 
   const refreshState = useCallback(() => {
     api
@@ -312,6 +339,15 @@ export default function App() {
     }
   }, []);
 
+  const handleToggleLiquidGlass = useCallback((v: boolean) => {
+    setLiquidGlass(v);
+    try {
+      localStorage.setItem(LIQUID_GLASS_KEY, v ? "true" : "false");
+    } catch {
+      // ignore
+    }
+  }, []);
+
   const openAlbumFromArtist = useCallback(
     (albumTitle: string, artworkUrl?: string | null) => {
       const matching = (artistProfile?.top_tracks ?? []).filter(
@@ -331,7 +367,6 @@ export default function App() {
     { id: "home", label: "Listen", icon: Home },
     { id: "search", label: "Explore", icon: Compass },
     { id: "library", label: "Collection", icon: FolderHeart },
-    { id: "soundlab", label: "Sound Lab", icon: Sliders },
     { id: "settings", label: "Preferences", icon: Settings },
   ];
 
@@ -349,7 +384,7 @@ export default function App() {
   return (
     <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-[var(--sf-bg-base)] text-[var(--sf-text-primary)] select-none">
       {/* Floating Top Studio Header */}
-      <header className="z-20 shrink-0 border-b border-[var(--sf-border-subtle)] bg-[var(--sf-bg-base)] px-4 py-3 sm:px-7">
+      <header className="sf-glass-chrome z-20 shrink-0 border-b border-[var(--sf-border-subtle)] bg-[var(--sf-bg-base)] px-4 py-3 sm:px-7">
         <div className="mx-auto flex max-w-[1180px] items-center justify-between gap-3">
           {/* Brand */}
           <button
@@ -381,9 +416,11 @@ export default function App() {
                   key={id}
                   type="button"
                   onClick={() => {
+                    setNotifPopoverOpen(false);
                     setArtistRoute(null);
                     setAlbumRoute(null);
                     if (id !== "library") setSelectedPlaylistId(null);
+                    if (id === "settings") setSettingsSection("general");
                     setActiveTab(id);
                   }}
                   className={`flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors sm:text-sm ${
@@ -400,7 +437,7 @@ export default function App() {
           </nav>
 
           {/* Right Quick Actions */}
-          <div className="relative flex items-center gap-2">
+          <div ref={notifContainerRef} className="relative flex items-center gap-2">
             <button
               type="button"
               onClick={() => {
@@ -566,11 +603,6 @@ export default function App() {
               onOpenSpotifyImport={() => setSpotifyImportOpen(true)}
               onRefreshState={refreshState}
             />
-          ) : activeTab === "soundlab" ? (
-            <SoundLabView
-              formatReport={snap?.format_report ?? null}
-              onShowToast={showToast}
-            />
           ) : (
             <SettingsView
               displayName={displayName}
@@ -579,8 +611,13 @@ export default function App() {
               onToggleReduceEffects={(v) => {
                 api.setReduceEffects(v).catch(() => {});
               }}
+              liquidGlass={liquidGlass}
+              onToggleLiquidGlass={handleToggleLiquidGlass}
               autoRomanize={autoRomanize}
               onToggleAutoRomanize={handleToggleAutoRomanize}
+              formatReport={snap?.format_report ?? null}
+              activeSection={settingsSection}
+              onSectionChange={setSettingsSection}
               onRevisitOnboarding={() => {
                 setOnboardingReplay(true);
                 setOnboardingOpen(true);
@@ -612,6 +649,15 @@ export default function App() {
         onOpenLyrics={() => {
           setNowPlayingTab("lyrics");
           setNowPlayingOpen(true);
+        }}
+        onOpenAudioLab={() => {
+          setNotifPopoverOpen(false);
+          setNowPlayingOpen(false);
+          setQueueSheetOpen(false);
+          setArtistRoute(null);
+          setAlbumRoute(null);
+          setSettingsSection("audiolab");
+          setActiveTab("settings");
         }}
         onOpenArtist={openArtist}
       />

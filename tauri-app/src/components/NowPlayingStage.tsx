@@ -265,7 +265,7 @@ export function NowPlayingStage({
           {/* Left Stage: Artwork + Metadata + Scrubber + Transport */}
           <section className="flex flex-col items-center lg:col-span-5 lg:items-start">
             {/* Pure-CSS subtle warm radial ambient glow behind artwork */}
-            <div className="relative flex w-full max-w-[360px] items-center justify-center sm:max-w-[400px]">
+            <div className="relative flex w-full max-w-[230px] items-center justify-center sm:max-w-[320px] lg:max-w-[400px]">
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute -inset-10 rounded-full"
@@ -288,7 +288,7 @@ export function NowPlayingStage({
             </div>
 
             {/* Track Title & Artist */}
-            <div className="mt-6 w-full max-w-[400px] text-center lg:text-left">
+            <div className="mt-4 w-full max-w-[400px] text-center sm:mt-6 lg:text-left">
               <h1 className="type-editorial font-display truncate text-2xl font-semibold tracking-tight text-[var(--sf-text-primary)] sm:text-3xl">
                 {track.title}
               </h1>

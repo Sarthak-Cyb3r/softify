@@ -7,24 +7,33 @@ import {
   RefreshCw,
   RotateCcw,
   ShieldCheck,
+  Sliders,
   Sparkles,
   User,
 } from "lucide-react";
-import { api, type OtaStatus } from "../api";
+import { api, type AudioFormatReport, type OtaStatus } from "../api";
 import {
   getNotificationDeviceState,
   saveNotificationPreferences,
   type NotificationDeviceState,
   type NotificationPreferences,
 } from "../notifications";
+import { SoundLabView } from "./SoundLabView";
+
+export type SettingsSection = "general" | "audiolab";
 
 export interface SettingsViewProps {
   displayName: string;
   onUpdateDisplayName: (name: string) => void;
   reduceEffects: boolean;
   onToggleReduceEffects: (val: boolean) => void;
+  liquidGlass: boolean;
+  onToggleLiquidGlass: (val: boolean) => void;
   autoRomanize: boolean;
   onToggleAutoRomanize: (val: boolean) => void;
+  formatReport: AudioFormatReport | null;
+  activeSection: SettingsSection;
+  onSectionChange: (sec: SettingsSection) => void;
   onRevisitOnboarding: () => void;
   onOpenTerms: () => void;
   onShowToast: (msg: string) => void;
@@ -35,8 +44,13 @@ export function SettingsView({
   onUpdateDisplayName,
   reduceEffects,
   onToggleReduceEffects,
+  liquidGlass,
+  onToggleLiquidGlass,
   autoRomanize,
   onToggleAutoRomanize,
+  formatReport,
+  activeSection,
+  onSectionChange,
   onRevisitOnboarding,
   onOpenTerms,
   onShowToast,
@@ -118,15 +132,48 @@ export function SettingsView({
 
   return (
     <div className="sf-fade-in space-y-6 pb-10 max-w-4xl">
-      {/* Header */}
-      <div>
-        <p className="type-meta text-[11px] uppercase tracking-[0.16em] text-[var(--sf-text-muted)]">
-          Preferences
-        </p>
-        <h1 className="type-editorial font-display text-2xl sm:text-3xl font-semibold text-[var(--sf-text-primary)] mt-1">
-          Settings
-        </h1>
+      {/* Header + Section Switcher */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="type-meta text-[11px] uppercase tracking-[0.16em] text-[var(--sf-text-muted)]">
+            Preferences
+          </p>
+          <h1 className="type-editorial font-display text-2xl sm:text-3xl font-semibold text-[var(--sf-text-primary)] mt-1">
+            {activeSection === "audiolab" ? "Audio Lab" : "Settings"}
+          </h1>
+        </div>
+
+        <div className="inline-flex w-fit items-center gap-1 rounded-full border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-pill)] p-1">
+          <button
+            type="button"
+            onClick={() => onSectionChange("general")}
+            className={`rounded-full px-4 py-1.5 text-xs font-medium transition-colors ${
+              activeSection === "general"
+                ? "bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] shadow-sm"
+                : "text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)]"
+            }`}
+          >
+            General
+          </button>
+          <button
+            type="button"
+            onClick={() => onSectionChange("audiolab")}
+            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium transition-colors ${
+              activeSection === "audiolab"
+                ? "bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] shadow-sm"
+                : "text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)]"
+            }`}
+          >
+            <Sliders className="h-3.5 w-3.5" />
+            Audio Lab
+          </button>
+        </div>
       </div>
+
+      {activeSection === "audiolab" ? (
+        <SoundLabView formatReport={formatReport} onShowToast={onShowToast} />
+      ) : (
+        <>
 
       {/* 1. PROFILE */}
       <section className="rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] p-6 space-y-5">
@@ -219,6 +266,35 @@ export function SettingsView({
             <span className="w-5 h-5 rounded-full bg-[#1f1b18] border border-[var(--sf-border-strong)]" />
             <span className="w-5 h-5 rounded-full bg-[#e8a87c] border border-[var(--sf-border-strong)]" />
           </div>
+        </div>
+
+        {/* Liquid Glass Toggle */}
+        <div className="flex items-center justify-between gap-4 p-4 rounded-2xl bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)]">
+          <div>
+            <p className="text-sm font-medium text-[var(--sf-text-primary)]">
+              Liquid Glass
+            </p>
+            <p className="text-xs text-[var(--sf-text-secondary)] mt-0.5">
+              Subtle translucent layered surfaces on bars and sheets (lightweight for integrated GPUs; blur softens if Reduce Motion is on)
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={liquidGlass}
+            onClick={() => onToggleLiquidGlass(!liquidGlass)}
+            className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
+              liquidGlass
+                ? "bg-[var(--sf-accent)]"
+                : "bg-[var(--sf-border-strong)]"
+            }`}
+          >
+            <span
+              className={`block w-5 h-5 rounded-full bg-[var(--sf-bg-base)] transition-transform ${
+                liquidGlass ? "translate-x-5" : "translate-x-0"
+              }`}
+            />
+          </button>
         </div>
 
         <div className="flex items-center justify-between gap-4 p-4 rounded-2xl bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)]">
@@ -461,6 +537,8 @@ export function SettingsView({
           View Terms &amp; Privacy
         </button>
       </section>
+        </>
+      )}
     </div>
   );
 }

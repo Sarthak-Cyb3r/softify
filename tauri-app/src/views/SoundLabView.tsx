@@ -538,11 +538,11 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
 
         {/* 14-Band Vertical Sliders */}
         <div
-          className={`p-4 rounded-2xl bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)] overflow-x-auto transition-opacity ${
+          className={`p-3.5 sm:p-4 rounded-2xl bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)] transition-opacity ${
             prefs.eqEnabled ? "opacity-100" : "opacity-60"
           }`}
         >
-          <div className="grid grid-cols-14 gap-2 min-w-[660px]">
+          <div className="grid grid-cols-7 sm:grid-cols-14 gap-y-4 gap-x-1">
             {EQ_FREQUENCIES.map((freq, idx) => {
               const val = prefs.eqBands[idx] ?? 0;
               return (
