@@ -52,7 +52,8 @@ impl ReqwestRangeFetcher {
         self.client.get_or_init(|| {
             reqwest::blocking::Client::builder()
                 .user_agent("Softify/0.1")
-                .timeout(Duration::from_secs(15))
+                .connect_timeout(Duration::from_secs(10))
+                .timeout(Duration::from_secs(30))
                 .build()
                 .expect("blocking reqwest client")
         })
@@ -141,12 +142,24 @@ impl RangeFetcher for ReqwestRangeFetcher {
         if code == 429 || code >= 500 {
             return Err(FetchError::Transient(format!("GET HTTP {code}")));
         }
+        if code == 416 {
+            return Ok(Vec::new());
+        }
         if code != 200 && code != 206 {
             return Err(FetchError::Fatal(format!("GET HTTP {code}")));
         }
-        resp.bytes()
+        let bytes = resp
+            .bytes()
             .map(|b| b.to_vec())
-            .map_err(|e| FetchError::Transient(e.to_string()))
+            .map_err(|e| FetchError::Transient(e.to_string()))?;
+        if code == 200 && start > 0 {
+            let offset = start as usize;
+            if offset >= bytes.len() {
+                return Ok(Vec::new());
+            }
+            return Ok(bytes[offset..].to_vec());
+        }
+        Ok(bytes)
     }
 }
 
@@ -181,8 +194,8 @@ impl RecoverableRangeSource {
             refresher,
             pos: 0,
             total_len: None,
-            chunk_size: 512 * 1024,
-            max_retries: 3,
+            chunk_size: 1024 * 1024,
+            max_retries: 5,
             cache_start: 0,
             cache_buf: Vec::new(),
             refresh_count: 0,
@@ -202,7 +215,7 @@ impl RecoverableRangeSource {
                 Err(FetchError::ExpiredOrForbidden(_)) if self.try_refresh() => continue,
                 Err(FetchError::Transient(_)) if attempt < self.max_retries => {
                     self.retry_count += 1;
-                    std::thread::sleep(Duration::from_millis(20 * (1 << attempt)));
+                    std::thread::sleep(Duration::from_millis(100 * (1 << attempt)));
                 }
                 Err(e) => return Err(std::io::Error::other(format!("{e:?}"))),
             }
@@ -250,7 +263,7 @@ impl RecoverableRangeSource {
                 Err(FetchError::ExpiredOrForbidden(_)) if self.try_refresh() => continue,
                 Err(FetchError::Transient(_)) if attempt < self.max_retries => {
                     self.retry_count += 1;
-                    std::thread::sleep(Duration::from_millis(20 * (1 << attempt)));
+                    std::thread::sleep(Duration::from_millis(100 * (1 << attempt)));
                 }
                 Err(e) => return Err(std::io::Error::other(format!("{e:?}"))),
             }

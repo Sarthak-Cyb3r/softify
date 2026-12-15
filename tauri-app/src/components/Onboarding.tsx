@@ -1,442 +1,362 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
-  AudioWaveform,
-  Bell,
+  ArrowLeft,
+  ArrowRight,
   Check,
-  ChevronLeft,
-  ChevronRight,
-  Compass,
-  FileCheck2,
-  Library,
-  Mic2,
+  Disc3,
+  Heart,
+  Languages,
+  Search,
+  ShieldCheck,
   Sparkles,
   User,
+  Wifi,
+  X,
 } from "lucide-react";
-import {
-  getNotificationDeviceState,
-  loadNotificationPreferences,
-  saveNotificationPreferences,
-  type NotificationPreferences,
-} from "../notifications";
 
-export const TERMS_VERSION = "5.0.0";
+export const TERMS_VERSION = "2026-12-v1";
 
-const ONBOARDING_DONE_KEY = "softify.onboarding.completed.v1";
-const DISPLAY_NAME_KEY = "softify.user.displayName.v1";
-const TERMS_ACCEPTED_KEY = "softify.terms.accepted.v1";
-
-export interface TermsAcceptance {
-  accepted: boolean;
-  version: string;
-  acceptedAt: string;
+export interface OnboardingProps {
+  open: boolean;
+  initialName: string;
+  isReplay?: boolean;
+  onComplete: (displayName: string) => void;
+  onClose?: () => void;
 }
 
-export function getUserDisplayName(): string {
-  try {
-    return localStorage.getItem(DISPLAY_NAME_KEY)?.trim() ?? "";
-  } catch {
-    return "";
-  }
-}
-
-export function setUserDisplayName(name: string): void {
-  try {
-    localStorage.setItem(DISPLAY_NAME_KEY, name.trim());
-  } catch {
-    // ignore storage errors
-  }
-}
-
-export function hasCompletedOnboarding(): boolean {
-  try {
-    const done = localStorage.getItem(ONBOARDING_DONE_KEY) === "true";
-    const rawTerms = localStorage.getItem(TERMS_ACCEPTED_KEY);
-    if (!done || !rawTerms) return false;
-    const parsed = JSON.parse(rawTerms) as Partial<TermsAcceptance>;
-    return Boolean(parsed.accepted && parsed.version === TERMS_VERSION);
-  } catch {
-    return false;
-  }
-}
-
-export function saveOnboardingCompletion(displayName: string): void {
-  setUserDisplayName(displayName);
-  try {
-    localStorage.setItem(ONBOARDING_DONE_KEY, "true");
-    const terms: TermsAcceptance = {
-      accepted: true,
-      version: TERMS_VERSION,
-      acceptedAt: new Date().toISOString(),
-    };
-    localStorage.setItem(TERMS_ACCEPTED_KEY, JSON.stringify(terms));
-  } catch {
-    // ignore storage errors
-  }
-}
+const TOTAL_STEPS = 7;
 
 export function Onboarding({
+  open,
   initialName,
+  isReplay = false,
   onComplete,
-}: {
-  initialName?: string;
-  onComplete: (displayName: string) => void;
-}) {
+  onClose,
+}: OnboardingProps) {
   const [step, setStep] = useState(0);
-  const [displayName, setDisplayName] = useState(() => initialName ?? getUserDisplayName());
-  const [notifPrefs, setNotifPrefs] = useState<NotificationPreferences>(() =>
-    loadNotificationPreferences(),
-  );
-  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [displayName, setDisplayName] = useState(initialName);
+  const [agreedTerms, setAgreedTerms] = useState(isReplay);
 
-  const totalSteps = 7;
-  const deviceState = getNotificationDeviceState();
+  useEffect(() => {
+    if (open) {
+      setStep(0);
+      setDisplayName(initialName);
+      setAgreedTerms(isReplay);
+    }
+  }, [open, initialName, isReplay]);
 
-  const togglePref = (key: keyof NotificationPreferences) => {
-    const next = { ...notifPrefs, [key]: !notifPrefs[key] };
-    setNotifPrefs(next);
-    saveNotificationPreferences(next);
+  if (!open) return null;
+
+  const isLastStep = step === TOTAL_STEPS - 1;
+
+  const handleNext = () => {
+    if (!isLastStep) {
+      setStep((s) => Math.min(TOTAL_STEPS - 1, s + 1));
+    } else if (agreedTerms) {
+      onComplete(displayName.trim() || "Listener");
+    }
   };
 
-  const handleFinish = () => {
-    if (!termsAccepted) return;
-    saveNotificationPreferences(notifPrefs);
-    const cleaned = displayName.trim();
-    saveOnboardingCompletion(cleaned);
-    onComplete(cleaned);
+  const handleBack = () => {
+    setStep((s) => Math.max(0, s - 1));
   };
-
-  const stepMeta = [
-    { label: "Welcome", icon: Sparkles },
-    { label: "Discover", icon: Compass },
-    { label: "Library", icon: Library },
-    { label: "Lyrics", icon: Mic2 },
-    { label: "Your Identity", icon: User },
-    { label: "Preferences", icon: Bell },
-    { label: "Terms", icon: FileCheck2 },
-  ];
-
-  const CurrentIcon = stepMeta[step].icon;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
-      style={{
-        backgroundColor: "var(--sf-bg-base)",
-        backgroundImage: "var(--sf-grad-onboarding)",
-      }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Softify Welcome Guide"
     >
-      <div className="w-full max-w-xl rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] shadow-2xl overflow-hidden flex flex-col">
-        {/* Progress Header */}
-        <div className="px-6 pt-6 pb-4 border-b border-[var(--sf-border-subtle)] flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-full bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] flex items-center justify-center">
-              <AudioWaveform className="w-4 h-4" />
-            </span>
-            <div>
-              <p className="font-display text-sm font-bold text-[var(--sf-text-primary)]">
-                Softify
-              </p>
-              <p className="text-[11px] text-[var(--sf-text-muted)]">
-                Step {step + 1} of {totalSteps} · {stepMeta[step].label}
-              </p>
-            </div>
-          </div>
-
+      <div
+        className="sf-fade-in relative w-full max-w-xl rounded-3xl bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-strong)] shadow-2xl overflow-hidden"
+        style={{ backgroundImage: "var(--sf-grad-onboarding)" }}
+      >
+        {/* Top Bar: Step Dots & Optional Close on Replay */}
+        <div className="flex items-center justify-between px-6 pt-5 pb-3">
           <div className="flex items-center gap-1.5">
-            {stepMeta.map((s, idx) => (
+            {Array.from({ length: TOTAL_STEPS }).map((_, idx) => (
               <span
-                key={s.label}
-                className={`h-1.5 rounded-full transition-all duration-200 ${
+                key={idx}
+                className={`h-1.5 rounded-full transition-all ${
                   idx === step
                     ? "w-6 bg-[var(--sf-accent)]"
                     : idx < step
-                      ? "w-2.5 bg-[var(--sf-accent)]/60"
+                      ? "w-2 bg-[var(--sf-accent)]/50"
                       : "w-2 bg-[var(--sf-border-strong)]"
                 }`}
               />
             ))}
           </div>
+
+          <div className="flex items-center gap-3">
+            <span className="type-meta text-[11px] font-mono-tech text-[var(--sf-text-muted)]">
+              {step + 1} / {TOTAL_STEPS}
+            </span>
+            {isReplay && onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-1.5 rounded-full text-[var(--sf-text-muted)] hover:text-[var(--sf-text-primary)] hover:bg-[var(--sf-bg-surface-hover)]"
+                aria-label="Close guide"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
         </div>
 
-        {/* Step Body */}
-        <div className="p-6 sm:p-8 flex-1 flex flex-col gap-5 min-h-[320px]">
-          <div className="w-11 h-11 rounded-2xl bg-[var(--sf-bg-accent-soft)] border border-[var(--sf-border-subtle)] text-[var(--sf-accent)] flex items-center justify-center">
-            <CurrentIcon className="w-5 h-5" />
-          </div>
-
+        {/* Step Content */}
+        <div className="px-7 py-5 min-h-[320px] flex flex-col justify-center">
+          {/* STEP 1: WELCOME */}
           {step === 0 && (
-            <div className="flex flex-col gap-3">
-              <h1 className="font-display text-2xl sm:text-3xl font-bold text-[var(--sf-text-primary)]">
-                Welcome to your warm listening space
-              </h1>
-              <p className="text-sm leading-relaxed text-[var(--sf-text-secondary)]">
-                Softify is crafted for calm, distraction-free music listening. Settle in with rich
-                album artwork, thoughtful playback controls, and an inviting dark atmosphere designed
-                to stay fast and gentle on your hardware.
-              </p>
-              <div className="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                {[
-                  ["Cozy Design", "Warm espresso surfaces easy on the eyes"],
-                  ["Smooth Playback", "High quality streaming & gapless flow"],
-                  ["Yours Locally", "Playlists & preferences stay on your device"],
-                ].map(([title, desc]) => (
-                  <div
-                    key={title}
-                    className="rounded-2xl bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)] p-3"
-                  >
-                    <p className="text-xs font-semibold text-[var(--sf-text-primary)]">{title}</p>
-                    <p className="text-[11px] text-[var(--sf-text-muted)] mt-1">{desc}</p>
-                  </div>
-                ))}
+            <div className="space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-[var(--sf-bg-accent-soft)] border border-[var(--sf-accent)]/30 flex items-center justify-center">
+                <Disc3 className="w-7 h-7 text-[var(--sf-accent)]" />
               </div>
+              <p className="type-meta text-[11px] uppercase tracking-[0.16em] text-[var(--sf-accent)]">
+                Welcome to Softify
+              </p>
+              <h2 className="type-editorial font-display text-2xl sm:text-3xl font-semibold text-[var(--sf-text-primary)]">
+                Your Warm Listening Room
+              </h2>
+              <p className="type-body text-sm text-[var(--sf-text-secondary)] leading-relaxed">
+                Softify is a quiet, uncluttered space built for unhurried listening.
+                No noisy feeds or algorithmic clutter—just your music, synced
+                lyrics, and acoustic tuning in one calm home.
+              </p>
             </div>
           )}
 
+          {/* STEP 2: DISCOVER */}
           {step === 1 && (
-            <div className="flex flex-col gap-3">
-              <h2 className="font-display text-2xl font-bold text-[var(--sf-text-primary)]">
-                Discover music effortlessly
-              </h2>
-              <p className="text-sm leading-relaxed text-[var(--sf-text-secondary)]">
-                Search across songs, albums, and artists, or browse curated moods right from Search.
-                Tap any artist name to open their full profile with top tracks and releases.
-              </p>
-              <div className="rounded-2xl bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)] p-4 flex flex-col gap-2 text-xs text-[var(--sf-text-secondary)]">
-                <p className="font-semibold text-[var(--sf-text-primary)]">Quick tips</p>
-                <p>• Click any song to play immediately, or queue it for later.</p>
-                <p>• Use mood chips on Home and genre cards in Search for instant inspiration.</p>
+            <div className="space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] flex items-center justify-center">
+                <Search className="w-7 h-7 text-[var(--sf-accent)]" />
               </div>
+              <p className="type-meta text-[11px] uppercase tracking-[0.16em] text-[var(--sf-accent)]">
+                Discover
+              </p>
+              <h2 className="type-editorial font-display text-2xl font-semibold text-[var(--sf-text-primary)]">
+                Instant Search &amp; Artist Worlds
+              </h2>
+              <p className="type-body text-sm text-[var(--sf-text-secondary)] leading-relaxed">
+                Find tracks, albums, and artists in moments. Click any artist name
+                to open their profile, browse top songs and discographies, and
+                queue what fits your mood.
+              </p>
             </div>
           )}
 
+          {/* STEP 3: COLLECTION */}
           {step === 2 && (
-            <div className="flex flex-col gap-3">
-              <h2 className="font-display text-2xl font-bold text-[var(--sf-text-primary)]">
-                Your Library, neatly organized
-              </h2>
-              <p className="text-sm leading-relaxed text-[var(--sf-text-secondary)]">
-                Keep your favorite tracks, listening history, and custom playlists in one place. You
-                can also import existing playlists via link or CSV whenever you want.
-              </p>
-              <div className="rounded-2xl bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)] p-4 flex flex-col gap-2 text-xs text-[var(--sf-text-secondary)]">
-                <p className="font-semibold text-[var(--sf-text-primary)]">Everything at hand</p>
-                <p>• Heart any track to save it to Likes.</p>
-                <p>• Create, rename, or queue full playlists with one click.</p>
+            <div className="space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] flex items-center justify-center">
+                <Heart className="w-7 h-7 text-[var(--sf-accent)] fill-[var(--sf-accent)]" />
               </div>
+              <p className="type-meta text-[11px] uppercase tracking-[0.16em] text-[var(--sf-accent)]">
+                Collection
+              </p>
+              <h2 className="type-editorial font-display text-2xl font-semibold text-[var(--sf-text-primary)]">
+                Playlists, Favorites &amp; Spotify Import
+              </h2>
+              <p className="type-body text-sm text-[var(--sf-text-secondary)] leading-relaxed">
+                Keep your liked songs, listening timeline, and custom playlists
+                organized locally. Already have playlists on Spotify? Bring them
+                over in seconds with the built-in importer.
+              </p>
             </div>
           )}
 
+          {/* STEP 4: LYRICS */}
           {step === 3 && (
-            <div className="flex flex-col gap-3">
-              <h2 className="font-display text-2xl font-bold text-[var(--sf-text-primary)]">
-                Sing along with synced Lyrics
-              </h2>
-              <p className="text-sm leading-relaxed text-[var(--sf-text-secondary)]">
-                Open the Lyrics view from the player bar or Now Playing screen to follow line-by-line
-                synced lyrics, tap any line to jump there, adjust timing, or turn on Romanized text
-                in Settings.
+            <div className="space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] flex items-center justify-center">
+                <Languages className="w-7 h-7 text-[var(--sf-accent)]" />
+              </div>
+              <p className="type-meta text-[11px] uppercase tracking-[0.16em] text-[var(--sf-accent)]">
+                Lyrics
               </p>
-              <div className="rounded-2xl bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)] p-4 flex flex-col gap-2 text-xs text-[var(--sf-text-secondary)]">
-                <p className="font-semibold text-[var(--sf-text-primary)]">Player Skins</p>
-                <p>• Switch between Flagship, Turntable, Cassette, Click-Wheel, and Minimal.</p>
+              <h2 className="type-editorial font-display text-2xl font-semibold text-[var(--sf-text-primary)]">
+                Synced Lyrics &amp; Romanization
+              </h2>
+              <p className="type-body text-sm text-[var(--sf-text-secondary)] leading-relaxed">
+                Follow along line by line with time-synced lyrics. Listening to
+                songs in Japanese, Korean, or other scripts? Enable automatic
+                romanization to read phonetic pronunciations effortlessly.
+              </p>
+              <div className="p-3.5 rounded-2xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] space-y-1">
+                <p className="text-sm font-medium text-[var(--sf-text-primary)]">
+                  夜に駆ける
+                </p>
+                <p className="text-xs text-[var(--sf-accent)]">
+                  Yoru ni kakeru
+                </p>
               </div>
             </div>
           )}
 
+          {/* STEP 5: YOUR IDENTITY */}
           {step === 4 && (
-            <div className="flex flex-col gap-3">
-              <h2 className="font-display text-2xl font-bold text-[var(--sf-text-primary)]">
+            <div className="space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] flex items-center justify-center">
+                <User className="w-7 h-7 text-[var(--sf-accent)]" />
+              </div>
+              <p className="type-meta text-[11px] uppercase tracking-[0.16em] text-[var(--sf-accent)]">
+                Your Identity
+              </p>
+              <h2 className="type-editorial font-display text-2xl font-semibold text-[var(--sf-text-primary)]">
                 What should we call you?
               </h2>
-              <p className="text-sm leading-relaxed text-[var(--sf-text-secondary)]">
-                Personalize your Home greeting. This name is stored only on your device and can be
-                updated anytime.
+              <p className="type-body text-sm text-[var(--sf-text-secondary)] leading-relaxed">
+                Stored only on this device to personalize your listening room.
               </p>
-              <label className="flex flex-col gap-2 mt-1">
-                <span className="text-xs font-medium text-[var(--sf-text-secondary)]">
-                  Display Name (optional)
-                </span>
-                <input
-                  type="text"
-                  maxLength={40}
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder="e.g. Alex"
-                  className="w-full px-4 py-3 rounded-2xl bg-[var(--sf-surface-input)] border border-[var(--sf-border-strong)] text-sm text-[var(--sf-text-primary)] placeholder-[var(--sf-text-muted)] focus:outline-none focus:border-[var(--sf-accent)]"
-                />
-              </label>
-              <p className="text-xs text-[var(--sf-text-muted)]">
-                Preview:{" "}
-                <span className="text-[var(--sf-text-primary)] font-medium">
-                  Good evening{displayName.trim() ? `, ${displayName.trim()}` : ""}
-                </span>
-              </p>
+              <input
+                type="text"
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                placeholder="Enter your name (e.g. Alex)"
+                maxLength={40}
+                autoFocus
+                className="w-full px-4 py-3 rounded-2xl bg-[var(--sf-surface-input)] border border-[var(--sf-border-strong)] text-base text-[var(--sf-text-primary)] placeholder:text-[var(--sf-text-muted)] focus:outline-none focus:border-[var(--sf-accent)]"
+              />
             </div>
           )}
 
+          {/* STEP 6: PERMISSIONS */}
           {step === 5 && (
-            <div className="flex flex-col gap-3">
-              <h2 className="font-display text-2xl font-bold text-[var(--sf-text-primary)]">
-                Local Notification Preferences
-              </h2>
-              <p className="text-sm leading-relaxed text-[var(--sf-text-secondary)]">
-                Choose which updates you would like to hear about. These preferences are saved
-                locally on this device. Remote push delivery will activate later when connected to
-                the future Softify admin dashboard.
-              </p>
-
-              <div className="flex flex-col gap-2 mt-1">
-                {(
-                  [
-                    [
-                      "newReleases",
-                      "New Releases",
-                      "Updates when artists you follow drop new music",
-                    ],
-                    [
-                      "appUpdates",
-                      "App & Theme Updates",
-                      "Notices when a new Softify release or theme is ready",
-                    ],
-                    [
-                      "announcements",
-                      "Announcements",
-                      "Occasional highlights and seasonal notes",
-                    ],
-                  ] as const
-                ).map(([key, title, desc]) => {
-                  const active = notifPrefs[key];
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => togglePref(key)}
-                      className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)] hover:bg-[var(--sf-surface-card-hover)] text-left"
-                    >
-                      <div>
-                        <p className="text-sm font-medium text-[var(--sf-text-primary)]">{title}</p>
-                        <p className="text-xs text-[var(--sf-text-muted)]">{desc}</p>
-                      </div>
-                      <span
-                        className={`w-10 h-6 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
-                          active ? "bg-[var(--sf-accent)]" : "bg-[var(--sf-border-strong)]"
-                        }`}
-                      >
-                        <span
-                          className={`w-5 h-5 rounded-full transition-transform ${
-                            active
-                              ? "translate-x-4 bg-[var(--sf-accent-contrast)]"
-                              : "translate-x-0 bg-[var(--sf-text-secondary)]"
-                          }`}
-                        />
-                      </span>
-                    </button>
-                  );
-                })}
+            <div className="space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] flex items-center justify-center">
+                <Wifi className="w-7 h-7 text-[var(--sf-accent)]" />
               </div>
-
-              <p className="text-[11px] text-[var(--sf-text-muted)] mt-1">
-                Local Device ID: <span className="font-mono-tech">{deviceState.deviceId}</span> ·
-                Remote push: awaiting admin dashboard
+              <p className="type-meta text-[11px] uppercase tracking-[0.16em] text-[var(--sf-accent)]">
+                Permissions
               </p>
+              <h2 className="type-editorial font-display text-2xl font-semibold text-[var(--sf-text-primary)]">
+                What Softify Uses &amp; Why
+              </h2>
+              <div className="space-y-2.5 pt-1">
+                <div className="p-3.5 rounded-2xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)]">
+                  <p className="text-sm font-medium text-[var(--sf-text-primary)]">
+                    Local Storage
+                  </p>
+                  <p className="text-xs text-[var(--sf-text-secondary)] mt-0.5">
+                    Saves your playlists, liked songs, listening history, and EQ
+                    preferences directly on your device.
+                  </p>
+                </div>
+                <div className="p-3.5 rounded-2xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)]">
+                  <p className="text-sm font-medium text-[var(--sf-text-primary)]">
+                    Network &amp; Media Playback
+                  </p>
+                  <p className="text-xs text-[var(--sf-text-secondary)] mt-0.5">
+                    Streams audio, fetches artwork and lyrics, and checks for
+                    optional interface updates.
+                  </p>
+                </div>
+              </div>
             </div>
           )}
 
+          {/* STEP 7: TERMS & CONDITIONS */}
           {step === 6 && (
-            <div className="flex flex-col gap-3">
-              <h2 className="font-display text-2xl font-bold text-[var(--sf-text-primary)]">
-                Terms & Conditions
-              </h2>
-              <p className="text-xs text-[var(--sf-text-secondary)]">
-                Please review and accept the Softify Terms & Conditions (v{TERMS_VERSION}) to
-                continue.
-              </p>
+            <div className="space-y-4">
+              <div className="flex items-center gap-2.5">
+                <ShieldCheck className="w-6 h-6 text-[var(--sf-accent)]" />
+                <div>
+                  <p className="type-meta text-[11px] uppercase tracking-[0.16em] text-[var(--sf-accent)]">
+                    Final Step
+                  </p>
+                  <h2 className="type-editorial font-display text-xl font-semibold text-[var(--sf-text-primary)]">
+                    Terms &amp; Privacy Summary
+                  </h2>
+                </div>
+              </div>
 
-              <div className="h-44 overflow-y-auto rounded-2xl bg-[var(--sf-surface-input)] border border-[var(--sf-border-subtle)] p-4 text-xs leading-relaxed text-[var(--sf-text-secondary)] space-y-2.5">
-                <p className="font-semibold text-[var(--sf-text-primary)]">
-                  Softify Desktop Player — Terms of Use (Version {TERMS_VERSION})
+              <div className="h-44 overflow-y-auto p-4 rounded-2xl bg-[var(--sf-surface-input)] border border-[var(--sf-border-subtle)] text-xs text-[var(--sf-text-secondary)] space-y-3 leading-relaxed">
+                <p>
+                  <strong className="text-[var(--sf-text-primary)]">
+                    1. Local-First Data:
+                  </strong>{" "}
+                  Your display name, playlists, favorites, listening history, and
+                  audio preferences are stored locally on your device. Softify does
+                  not sell personal data or run third-party ad trackers.
                 </p>
                 <p>
-                  1. Personal Listening: Softify is provided for personal, non-commercial audio
-                  playback and library organization on your own device.
+                  <strong className="text-[var(--sf-text-primary)]">
+                    2. Third-Party Media Sources:
+                  </strong>{" "}
+                  Softify searches and streams publicly accessible music metadata,
+                  artwork, and lyrics from supported providers. Availability of
+                  specific tracks depends on those external services.
                 </p>
                 <p>
-                  2. Local Data & Privacy: Your display name, playlists, favorites, audio
-                  preferences, and local device registration ID are stored locally on your machine.
-                  Softify does not sell or share your personal listening habits.
+                  <strong className="text-[var(--sf-text-primary)]">
+                    3. Responsible Use:
+                  </strong>{" "}
+                  You agree to use Softify for personal, non-commercial listening
+                  in accordance with applicable laws and the terms of any
+                  connected services.
                 </p>
                 <p>
-                  3. Third-Party Content: Track metadata, artwork, lyrics, and audio streams
-                  accessed through Softify remain the property of their respective rights holders
-                  and source services.
+                  <strong className="text-[var(--sf-text-primary)]">
+                    4. Software Updates:
+                  </strong>{" "}
+                  Optional over-the-air updates may refresh the app interface or
+                  themes. You can roll back to the built-in release at any time in
+                  Settings.
                 </p>
-                <p>
-                  4. Updates & Notifications: Optional UI updates and future remote notification
-                  features require explicit connectivity and may be configured or disabled at any
-                  time in Settings.
-                </p>
-                <p>
-                  5. Acceptance: By checking the box below, you confirm that you have read and
-                  agree to these terms for Softify v{TERMS_VERSION}.
+                <p className="text-[var(--sf-text-muted)]">
+                  Version {TERMS_VERSION}
                 </p>
               </div>
 
-              <label className="flex items-start gap-3 p-3 rounded-2xl bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)] cursor-pointer select-none">
+              <label className="flex items-center gap-3 p-3 rounded-2xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] cursor-pointer select-none">
                 <input
                   type="checkbox"
-                  checked={termsAccepted}
-                  onChange={(e) => setTermsAccepted(e.target.checked)}
-                  className="sr-only"
+                  checked={agreedTerms}
+                  onChange={(e) => setAgreedTerms(e.target.checked)}
+                  className="w-4 h-4 accent-[var(--sf-accent)] rounded cursor-pointer"
                 />
-                <span
-                  className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
-                    termsAccepted
-                      ? "bg-[var(--sf-accent)] border-[var(--sf-accent)] text-[var(--sf-accent-contrast)]"
-                      : "bg-[var(--sf-surface-input)] border-[var(--sf-border-strong)]"
-                  }`}
-                >
-                  {termsAccepted && <Check className="w-3.5 h-3.5 stroke-[2.5]" />}
-                </span>
-                <span className="text-xs leading-relaxed text-[var(--sf-text-primary)]">
-                  I have read and agree to the Softify Terms & Conditions (v{TERMS_VERSION}).
+                <span className="text-xs font-medium text-[var(--sf-text-primary)]">
+                  I agree to the Terms and Conditions
                 </span>
               </label>
             </div>
           )}
         </div>
 
-        {/* Footer Controls */}
-        <div className="px-6 py-4 border-t border-[var(--sf-border-subtle)] bg-[var(--sf-bg-elevated)] flex items-center justify-between gap-3">
+        {/* Footer Navigation */}
+        <div className="flex items-center justify-between px-7 py-5 border-t border-[var(--sf-border-subtle)] bg-[var(--sf-bg-base)]/40">
           <button
             type="button"
+            onClick={handleBack}
             disabled={step === 0}
-            onClick={() => setStep((s) => Math.max(0, s - 1))}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-[var(--sf-border-strong)] text-xs font-medium text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)] disabled:opacity-35"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)] disabled:opacity-30"
           >
-            <ChevronLeft className="w-4 h-4" />
+            <ArrowLeft className="w-3.5 h-3.5" />
             Back
           </button>
 
-          {step < totalSteps - 1 ? (
-            <button
-              type="button"
-              onClick={() => setStep((s) => Math.min(totalSteps - 1, s + 1))}
-              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] text-xs font-semibold hover:brightness-105"
-            >
-              Continue
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={!termsAccepted}
-              onClick={handleFinish}
-              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] text-xs font-semibold disabled:opacity-40"
-            >
-              Continue to Softify
-              <Check className="w-4 h-4" />
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={handleNext}
+            disabled={isLastStep && !agreedTerms}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-semibold bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] hover:bg-[var(--sf-accent-hover)] disabled:opacity-40"
+          >
+            {isLastStep ? (
+              <>
+                <Check className="w-3.5 h-3.5" />
+                Continue
+              </>
+            ) : (
+              <>
+                <Sparkles className="w-3.5 h-3.5" />
+                Next
+                <ArrowRight className="w-3.5 h-3.5" />
+              </>
+            )}
+          </button>
         </div>
       </div>
     </div>

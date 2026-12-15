@@ -1089,11 +1089,20 @@ impl SoftifyApp {
                         }
                     });
                 }
+                let router_ref = self.router.clone();
+                let track_ref = res.track.clone();
+                let rt_handle = tokio::runtime::Handle::current();
+                let refresher: sfy_audio::source::UrlRefresher = std::sync::Arc::new(move || {
+                    let refreshed = rt_handle
+                        .block_on(router_ref.resolve_for_playback(&track_ref, pref))
+                        .map_err(|e| e.to_string())?;
+                    Ok((refreshed.selected.url, refreshed.selected.headers))
+                });
                 self.engine
                     .send(EngineCommand::LoadAndPlay {
                         candidate: res.selected,
                         duration_ms: res.track.duration_ms,
-                        refresher: None,
+                        refresher: Some(refresher),
                     })
                     .await;
                 Ok(())

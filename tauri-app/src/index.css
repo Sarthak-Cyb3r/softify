@@ -1,33 +1,40 @@
 @import "tailwindcss";
 
 :root {
-  --sf-bg-base: #100e0d;
-  --sf-bg-elevated: #171412;
-  --sf-bg-surface: #1f1b18;
-  --sf-bg-surface-hover: #29231f;
-  --sf-bg-accent-soft: rgba(232, 168, 124, 0.14);
-  --sf-border-subtle: #2a2420;
-  --sf-border-strong: #3a322c;
-  --sf-text-primary: #f6f1eb;
-  --sf-text-secondary: #b4a99e;
-  --sf-text-muted: #7e746b;
-  --sf-accent: #e8a87c;
-  --sf-accent-hover: #f0b992;
-  --sf-accent-contrast: #14110f;
-  --sf-danger: #e86a60;
-  --sf-success: #7ec89b;
+  --sf-bg-base: #110F0E;
+  --sf-bg-elevated: #181412;
+  --sf-bg-surface: #211C18;
+  --sf-bg-surface-hover: #2B241F;
+  --sf-bg-accent-soft: rgba(231, 169, 119, 0.14);
+  --sf-border-subtle: #2D2621;
+  --sf-border-strong: #3F352E;
+  --sf-text-primary: #F5EFE8;
+  --sf-text-secondary: #B8ACA0;
+  --sf-text-muted: #82766B;
+  --sf-accent: #E7A977;
+  --sf-accent-hover: #F0BA8E;
+  --sf-accent-contrast: #14110F;
+  --sf-success: #86C5A3;
+  --sf-danger: #E06D63;
   --sf-surface-sidebar: #151210;
-  --sf-surface-playerbar: #151210;
-  --sf-surface-card: #1b1715;
-  --sf-surface-card-hover: #241f1c;
-  --sf-surface-pill: #231e1b;
-  --sf-surface-input: #13100f;
-  --sf-grad-hero: linear-gradient(135deg, rgba(232, 168, 124, 0.12) 0%, rgba(27, 23, 21, 0.96) 55%, rgba(21, 18, 16, 1) 100%);
-  --sf-grad-artist: linear-gradient(135deg, #2b211b 0%, #1b1715 55%, #13100f 100%);
-  --sf-grad-onboarding: radial-gradient(circle at 50% 0%, rgba(232, 168, 124, 0.14), transparent 65%);
-  --sf-font-sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --sf-surface-playerbar: #161311;
+  --sf-surface-card: #1B1714;
+  --sf-surface-card-hover: #241E1A;
+  --sf-surface-pill: #26201B;
+  --sf-surface-input: #14110F;
+  --sf-radius-sm: 14px;
+  --sf-radius-md: 18px;
+  --sf-radius-lg: 22px;
+  --sf-radius-xl: 28px;
+  --sf-radius-pill: 9999px;
+  --sf-font-editorial: "Charter", "Bitstream Charter", "Iowan Old Style", "Georgia", serif;
   --sf-font-display: "Plus Jakarta Sans", "Inter", sans-serif;
+  --sf-font-sans: "Inter", -apple-system, sans-serif;
   --sf-font-mono: "JetBrains Mono", monospace;
+  --sf-grad-hero: linear-gradient(135deg, rgba(231, 169, 119, 0.12) 0%, rgba(33, 28, 24, 0.96) 55%, rgba(24, 20, 18, 1) 100%);
+  --sf-grad-artist: linear-gradient(135deg, #2B241F 0%, #1B1714 55%, #110F0E 100%);
+  --sf-grad-artwork-fallback: linear-gradient(145deg, #2B241F 0%, #1C1714 55%, #14110F 100%);
+  --sf-seasonal-tint: transparent;
 }
 
 @layer base {
@@ -36,6 +43,8 @@
     background-color: var(--sf-bg-base);
     color: var(--sf-text-primary);
     overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   .font-display {
@@ -67,28 +76,137 @@
 
   :where(button, [role="button"]):focus-visible {
     outline: none;
-    box-shadow: 0 0 0 2px rgba(232, 168, 124, 0.45);
+    box-shadow: 0 0 0 2px rgba(231, 169, 119, 0.45);
   }
 
   :where(button, [role="button"]):disabled {
     cursor: not-allowed;
   }
+}
 
-  @media (prefers-reduced-motion: reduce) {
-    :where(button, [role="button"]) {
-      transition: opacity 120ms ease, background-color 120ms ease;
-    }
-    :where(button, [role="button"]):not(:disabled):hover,
-    :where(button, [role="button"]):not(:disabled):active {
-      transform: none;
-    }
-    .animate-vinyl,
-    .sf-fade-in {
-      animation: none !important;
-    }
+/* Editorial & UI Typography Utilities */
+.type-editorial {
+  font-family: var(--sf-font-editorial);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.type-heading {
+  font-family: var(--sf-font-display);
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.type-body {
+  font-family: var(--sf-font-sans);
+  line-height: 1.5;
+}
+
+.type-meta {
+  font-family: var(--sf-font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* Lightweight GPU-friendly Motion */
+@keyframes sf-view-enter-kf {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
+@keyframes sf-sheet-up-kf {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sf-artwork-fade-kf {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes spin-slow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.sf-view-enter {
+  animation: sf-view-enter-kf 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.sf-fade-in {
+  animation: sf-view-enter-kf 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.sf-sheet-up {
+  animation: sf-sheet-up-kf 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.sf-artwork-fade {
+  animation: sf-artwork-fade-kf 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-vinyl {
+  animation: spin-slow 9s linear infinite;
+}
+
+/* Reduced Motion Support */
+@media (prefers-reduced-motion: reduce) {
+  :where(button, [role="button"]) {
+    transition: opacity 120ms ease, background-color 120ms ease;
+  }
+  :where(button, [role="button"]):not(:disabled):hover,
+  :where(button, [role="button"]):not(:disabled):active {
+    transform: none;
+  }
+  .sf-view-enter,
+  .sf-fade-in,
+  .sf-sheet-up,
+  .sf-artwork-fade,
+  .animate-vinyl {
+    animation: none !important;
+  }
+}
+
+body.sf-reduce-motion :where(button, [role="button"]) {
+  transition: opacity 120ms ease, background-color 120ms ease;
+}
+
+body.sf-reduce-motion :where(button, [role="button"]):not(:disabled):hover,
+body.sf-reduce-motion :where(button, [role="button"]):not(:disabled):active {
+  transform: none;
+}
+
+body.sf-reduce-motion .sf-view-enter,
+body.sf-reduce-motion .sf-fade-in,
+body.sf-reduce-motion .sf-sheet-up,
+body.sf-reduce-motion .sf-artwork-fade,
+body.sf-reduce-motion .animate-vinyl {
+  animation: none !important;
+}
+
+/* Warm Minimal Scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -107,37 +225,9 @@
   background: var(--sf-text-muted);
 }
 
-@keyframes spin-slow {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.animate-vinyl {
-  animation: spin-slow 9s linear infinite;
-}
-
-@keyframes sf-fade-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.sf-fade-in {
-  animation: sf-fade-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
 .lyric-active-glow {
   color: var(--sf-text-primary);
-  text-shadow: 0 0 22px rgba(232, 168, 124, 0.32);
+  text-shadow: 0 0 22px rgba(231, 169, 119, 0.32);
 }
 
 .no-scrollbar::-webkit-scrollbar {

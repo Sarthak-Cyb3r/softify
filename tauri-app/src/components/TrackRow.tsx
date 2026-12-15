@@ -1,110 +1,201 @@
 import React from "react";
-import { Heart, ListEnd, ListPlus, Trash2 } from "lucide-react";
-import { api, formatMs, trackArtist, type TrackMeta } from "../api";
+import { Heart, ListEnd, ListPlus, Pause, Play, Plus } from "lucide-react";
+import { formatMs, trackArtist, type TrackMeta } from "../api";
 import { Artwork } from "./Artwork";
 
-export function TrackRow({
-  track,
-  isFavorite,
-  onRemove,
-}: {
+export interface TrackRowProps {
   track: TrackMeta;
-  isFavorite: boolean;
-  onRemove?: () => void;
-}) {
+  index?: number;
+  isPlaying?: boolean;
+  isCurrent?: boolean;
+  isFavorite?: boolean;
+  onPlay: (t: TrackMeta) => void;
+  onPlayNext?: (t: TrackMeta) => void;
+  onEnqueue?: (t: TrackMeta) => void;
+  onToggleFavorite?: (t: TrackMeta) => void;
+  onAddToPlaylist?: (t: TrackMeta) => void;
+  onArtistClick?: (name: string) => void;
+  extraAction?: React.ReactNode;
+}
+
+export const TrackRow: React.FC<TrackRowProps> = ({
+  track,
+  index,
+  isPlaying = false,
+  isCurrent = false,
+  isFavorite = false,
+  onPlay,
+  onPlayNext,
+  onEnqueue,
+  onToggleFavorite,
+  onAddToPlaylist,
+  onArtistClick,
+  extraAction,
+}) => {
+  const artistDisplay = trackArtist(track);
   const primaryArtist = track.artists[0]?.name;
+
   return (
     <div
-      onClick={() =>
-        api.playTrack(track).catch((err) =>
-          window.dispatchEvent(
-            new CustomEvent("softify:toast", { detail: `Playback failed: ${String(err)}` }),
-          ),
-        )
-      }
-      className="group flex items-center gap-3.5 px-3 py-2.5 rounded-2xl hover:bg-[var(--sf-surface-card-hover)] transition-colors cursor-pointer border-b border-[var(--sf-border-subtle)]/60 last:border-b-0"
+      role="button"
+      tabIndex={0}
+      onClick={() => onPlay(track)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onPlay(track);
+        }
+      }}
+      className={`group flex items-center gap-3.5 rounded-2xl px-3 py-2.5 transition-colors duration-150 ${
+        isCurrent
+          ? "bg-[var(--sf-bg-surface)] border border-[var(--sf-border-subtle)]"
+          : "border border-transparent hover:bg-[var(--sf-surface-card-hover)]"
+      }`}
     >
-      <Artwork url={track.artwork_url} title={track.title} className="w-11 h-11 rounded-xl" />
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium text-[var(--sf-text-primary)] truncate">
-          {track.title}
-        </p>
-        {primaryArtist ? (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              window.dispatchEvent(
-                new CustomEvent("softify:openArtist", { detail: primaryArtist }),
-              );
-            }}
-            className="text-xs text-[var(--sf-text-secondary)] hover:text-[var(--sf-accent)] hover:underline truncate text-left max-w-full block"
-          >
-            {trackArtist(track)}
-          </button>
+      {/* Index or Play/Pause Indicator */}
+      <div className="flex w-7 shrink-0 items-center justify-center">
+        {isCurrent ? (
+          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--sf-bg-accent-soft)] text-[var(--sf-accent)]">
+            {isPlaying ? (
+              <Pause className="h-3.5 w-3.5 fill-current" />
+            ) : (
+              <Play className="h-3.5 w-3.5 fill-current translate-x-[0.5px]" />
+            )}
+          </span>
         ) : (
-          <p className="text-xs text-[var(--sf-text-secondary)] truncate">
-            {trackArtist(track)}
-          </p>
+          <>
+            <span className="type-meta text-xs text-[var(--sf-text-muted)] group-hover:hidden">
+              {index !== undefined ? index + 1 : "•"}
+            </span>
+            <span className="hidden h-6 w-6 items-center justify-center rounded-full bg-[var(--sf-surface-pill)] text-[var(--sf-text-primary)] group-hover:flex">
+              <Play className="h-3.5 w-3.5 fill-current translate-x-[0.5px]" />
+            </span>
+          </>
         )}
       </div>
 
-      <span className="hidden md:inline-block w-11 text-right text-xs font-mono-tech text-[var(--sf-text-muted)] tabular-nums">
-        {formatMs(track.duration_ms)}
-      </span>
+      {/* Artwork Thumbnail */}
+      <Artwork
+        url={track.artwork_url}
+        title={track.title}
+        sizeClass="w-11 h-11"
+        roundedClass="rounded-xl"
+      />
 
-      <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-        <button
-          type="button"
-          title="Play Next"
-          onClick={() => {
-            api.playNext(track);
-            window.dispatchEvent(
-              new CustomEvent("softify:toast", { detail: `Playing next: ${track.title}` }),
-            );
-          }}
-          className="p-2 rounded-full text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)] hover:bg-[var(--sf-bg-surface-hover)] transition-colors"
-        >
-          <ListPlus className="w-4 h-4" />
-        </button>
-        <button
-          type="button"
-          title="Add to Queue"
-          onClick={() => {
-            api.enqueue(track);
-            window.dispatchEvent(
-              new CustomEvent("softify:toast", { detail: `Added to queue: ${track.title}` }),
-            );
-          }}
-          className="p-2 rounded-full text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)] hover:bg-[var(--sf-bg-surface-hover)] transition-colors"
-        >
-          <ListEnd className="w-4 h-4" />
-        </button>
-        <button
-          type="button"
-          title="Favorite"
-          onClick={() => api.toggleFavorite(track)}
-          className="p-2 rounded-full hover:bg-[var(--sf-bg-surface-hover)] transition-colors"
-        >
-          <Heart
-            className={`w-4 h-4 ${
-              isFavorite
-                ? "fill-[var(--sf-accent)] text-[var(--sf-accent)]"
-                : "text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)]"
+      {/* Title & Artist */}
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <p
+            className={`truncate text-sm font-medium ${
+              isCurrent ? "text-[var(--sf-accent)]" : "text-[var(--sf-text-primary)]"
             }`}
-          />
-        </button>
-        {onRemove && (
+          >
+            {track.title}
+          </p>
+          {track.explicit && (
+            <span className="shrink-0 rounded px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wider bg-[var(--sf-surface-pill)] text-[var(--sf-text-muted)] border border-[var(--sf-border-subtle)]">
+              E
+            </span>
+          )}
+        </div>
+        <div className="mt-0.5 flex items-center gap-1.5 text-xs text-[var(--sf-text-secondary)]">
+          {onArtistClick && primaryArtist ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onArtistClick(primaryArtist);
+              }}
+              className="truncate text-left hover:text-[var(--sf-accent)] hover:underline"
+            >
+              {artistDisplay}
+            </button>
+          ) : (
+            <span className="truncate">{artistDisplay}</span>
+          )}
+          {track.album && (
+            <>
+              <span className="text-[var(--sf-text-muted)]">·</span>
+              <span className="hidden truncate text-[var(--sf-text-muted)] sm:inline">
+                {track.album}
+              </span>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Hover-revealed Tactile Pill Actions */}
+      <div
+        className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {onPlayNext && (
           <button
             type="button"
-            title="Remove from playlist"
-            onClick={onRemove}
-            className="p-2 rounded-full text-[var(--sf-text-secondary)] hover:text-[var(--sf-danger)] hover:bg-[var(--sf-bg-surface-hover)] transition-colors"
+            title="Play next"
+            aria-label="Play next"
+            onClick={() => onPlayNext(track)}
+            className="flex h-7 items-center gap-1 rounded-full border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-pill)] px-2.5 text-[11px] font-medium text-[var(--sf-text-secondary)] hover:border-[var(--sf-border-strong)] hover:text-[var(--sf-text-primary)]"
           >
-            <Trash2 className="w-4 h-4" />
+            <ListEnd className="h-3.5 w-3.5" />
+            <span className="hidden md:inline">Next</span>
+          </button>
+        )}
+        {onEnqueue && (
+          <button
+            type="button"
+            title="Add to queue"
+            aria-label="Add to queue"
+            onClick={() => onEnqueue(track)}
+            className="flex h-7 items-center gap-1 rounded-full border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-pill)] px-2.5 text-[11px] font-medium text-[var(--sf-text-secondary)] hover:border-[var(--sf-border-strong)] hover:text-[var(--sf-text-primary)]"
+          >
+            <ListPlus className="h-3.5 w-3.5" />
+            <span className="hidden lg:inline">Queue</span>
+          </button>
+        )}
+        {onAddToPlaylist && (
+          <button
+            type="button"
+            title="Add to playlist"
+            aria-label="Add to playlist"
+            onClick={() => onAddToPlaylist(track)}
+            className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-pill)] text-[var(--sf-text-secondary)] hover:border-[var(--sf-border-strong)] hover:text-[var(--sf-text-primary)]"
+          >
+            <Plus className="h-3.5 w-3.5" />
           </button>
         )}
       </div>
+
+      {/* Favorite Toggle (always visible if favorited, otherwise hover-revealed) */}
+      {onToggleFavorite && (
+        <button
+          type="button"
+          title={isFavorite ? "Remove from favorites" : "Save to favorites"}
+          aria-label={isFavorite ? "Remove from favorites" : "Save to favorites"}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleFavorite(track);
+          }}
+          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-opacity duration-150 ${
+            isFavorite
+              ? "text-[var(--sf-accent)] opacity-100"
+              : "text-[var(--sf-text-muted)] opacity-0 hover:text-[var(--sf-text-primary)] group-hover:opacity-100 group-focus-within:opacity-100"
+          }`}
+        >
+          <Heart className={`h-4 w-4 ${isFavorite ? "fill-current" : ""}`} />
+        </button>
+      )}
+
+      {extraAction && (
+        <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
+          {extraAction}
+        </div>
+      )}
+
+      {/* Duration */}
+      <span className="type-meta w-11 shrink-0 text-right text-xs text-[var(--sf-text-muted)]">
+        {track.duration_ms ? formatMs(track.duration_ms) : "—"}
+      </span>
     </div>
   );
-}
+};

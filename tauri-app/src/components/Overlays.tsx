@@ -1,16 +1,12 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
-  ChevronDown,
-  Heart,
+  CheckCircle2,
+  Disc3,
   ListMusic,
-  Mic2,
-  Pause,
-  Play,
-  Repeat,
-  Repeat1,
-  Shuffle,
-  SkipBack,
-  SkipForward,
+  Loader2,
+  Plus,
+  Sparkles,
+  Trash2,
   X,
 } from "lucide-react";
 import {
@@ -18,735 +14,754 @@ import {
   formatMs,
   trackArtist,
   trackKey,
-  type AppStateSnapshot,
-  type AudioFormatReport,
-  type LyricsDocument,
+  type ImportSummaryDto,
+  type PlaylistSummaryDto,
   type TrackMeta,
 } from "../api";
-import { romanizeText } from "../romanize";
-import { Artwork, ArtworkBackdrop } from "./Artwork";
+import { Artwork } from "./Artwork";
 
-export type PlayerSkin = "Flagship" | "Turntable" | "Cassette" | "Click-Wheel" | "Minimal";
-
-export function formatFriendlyQuality(report: AudioFormatReport | null | undefined): string {
-  if (!report) return "Audio Preferences";
-  const kbps = report.source_bitrate_kbps;
-  if (kbps && kbps >= 256) return `High Quality · ${kbps} kbps`;
-  if (kbps && kbps > 0) return `Standard Quality · ${kbps} kbps`;
-  return "High Quality";
-}
-
-function useSmoothPositionMs(status: string, positionMs: number): number {
-  const [smooth, setSmooth] = useState(positionMs);
+function useEscapeClose(open: boolean, onClose: () => void) {
   useEffect(() => {
-    setSmooth(positionMs);
-    if (status !== "Playing") return;
-    const start = performance.now();
-    const id = window.setInterval(() => {
-      setSmooth(positionMs + (performance.now() - start));
-    }, 50);
-    return () => window.clearInterval(id);
-  }, [status, positionMs]);
-  return smooth;
+    if (!open) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [open, onClose]);
 }
 
-function getActiveLineIndex(lyrics: LyricsDocument | null, posMs: number): number {
-  if (!lyrics || !lyrics.lines.length || !lyrics.synced_lrc) return -1;
-  const eff = Math.max(0, posMs + lyrics.offset_ms);
-  let idx = -1;
-  for (let i = 0; i < lyrics.lines.length; i++) {
-    if (lyrics.lines[i].start_ms <= eff) idx = i;
-    else break;
-  }
-  return idx;
+/* -------------------------------------------------------------------------- */
+/* QueueSheet                                                                 */
+/* -------------------------------------------------------------------------- */
+
+export interface QueueSheetProps {
+  open: boolean;
+  queue: TrackMeta[];
+  queueIndex: number | null;
+  currentTrack: TrackMeta | null;
+  onClose: () => void;
+  onPlayTrack: (track: TrackMeta) => void;
+  onClearQueue: () => void;
+  onOpenArtist: (name: string) => void;
 }
 
-function useActiveLyricIndex(
-  lyrics: LyricsDocument | null,
-  status: string,
-  positionMs: number,
-): number {
-  const [activeIdx, setActiveIdx] = useState(() => getActiveLineIndex(lyrics, positionMs));
+export function QueueSheet({
+  open,
+  queue,
+  queueIndex,
+  currentTrack,
+  onClose,
+  onPlayTrack,
+  onClearQueue,
+  onOpenArtist,
+}: QueueSheetProps) {
+  useEscapeClose(open, onClose);
+
+  if (!open) return null;
+
+  const currentIdx = queueIndex ?? -1;
+  const upcoming =
+    currentIdx >= 0 && currentIdx < queue.length
+      ? queue.slice(currentIdx + 1)
+      : queue;
+
+  const renderArtist = (track: TrackMeta) => {
+    const primary = track.artists[0]?.name;
+    if (!primary) {
+      return (
+        <p className="type-meta truncate text-xs text-[var(--sf-text-secondary)]">
+          {trackArtist(track)}
+        </p>
+      );
+    }
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onClose();
+          onOpenArtist(primary);
+        }}
+        className="type-meta block max-w-full truncate text-left text-xs text-[var(--sf-text-secondary)] hover:text-[var(--sf-accent)] hover:underline"
+      >
+        {trackArtist(track)}
+      </button>
+    );
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-black/55"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Play Queue"
+      onClick={onClose}
+    >
+      <aside
+        onClick={(e) => e.stopPropagation()}
+        className="sf-view-enter flex h-full w-full max-w-md flex-col bg-[var(--sf-bg-elevated)] shadow-[-18px_0_48px_rgba(0,0,0,0.55)]"
+        style={{ borderLeft: "1px solid var(--sf-border-subtle)" }}
+      >
+        <header
+          className="flex shrink-0 items-center justify-between px-5 py-4"
+          style={{ borderBottom: "1px solid var(--sf-border-subtle)" }}
+        >
+          <div className="flex items-center gap-2.5">
+            <ListMusic className="h-4 w-4 text-[var(--sf-accent)]" />
+            <h2 className="type-heading font-display text-base font-semibold text-[var(--sf-text-primary)]">
+              Up Next
+            </h2>
+            <span
+              className="type-meta rounded-full bg-[var(--sf-surface-pill)] px-2.5 py-0.5 font-mono-tech text-[11px] tabular-nums text-[var(--sf-text-secondary)]"
+              style={{ border: "1px solid var(--sf-border-subtle)" }}
+            >
+              {queue.length}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {queue.length > 0 && (
+              <button
+                type="button"
+                onClick={onClearQueue}
+                className="flex items-center gap-1.5 rounded-full bg-[var(--sf-surface-pill)] px-3 py-1.5 text-xs font-medium text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-danger)]"
+                style={{ border: "1px solid var(--sf-border-subtle)" }}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Clear</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close queue"
+              className="rounded-full p-2 text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-text-primary)]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </header>
+
+        <div className="flex-1 overflow-y-auto px-4 py-4">
+          {currentTrack && (
+            <div className="mb-5">
+              <p className="type-meta mb-2 px-2 text-[11px] font-medium uppercase tracking-wider text-[var(--sf-text-muted)]">
+                Now Playing
+              </p>
+              <div
+                className="flex items-center gap-3 rounded-2xl bg-[var(--sf-bg-accent-soft)] px-3 py-2.5"
+                style={{ border: "1px solid rgba(232,168,124,0.22)" }}
+              >
+                <Artwork
+                  url={currentTrack.artwork_url}
+                  title={currentTrack.title}
+                  className="h-11 w-11 rounded-xl"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="type-body truncate text-sm font-medium text-[var(--sf-text-primary)]">
+                    {currentTrack.title}
+                  </p>
+                  {renderArtist(currentTrack)}
+                </div>
+                <span className="type-meta font-mono-tech text-xs tabular-nums text-[var(--sf-accent)]">
+                  {formatMs(currentTrack.duration_ms)}
+                </span>
+              </div>
+            </div>
+          )}
+
+          <div>
+            <p className="type-meta mb-2 px-2 text-[11px] font-medium uppercase tracking-wider text-[var(--sf-text-muted)]">
+              Next in Queue
+            </p>
+            {upcoming.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-14 text-center">
+                <div
+                  className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--sf-surface-pill)] text-[var(--sf-text-muted)]"
+                  style={{ border: "1px solid var(--sf-border-subtle)" }}
+                >
+                  <Disc3 className="h-5 w-5" />
+                </div>
+                <p className="type-body text-sm font-medium text-[var(--sf-text-secondary)]">
+                  Nothing lined up next
+                </p>
+                <p className="type-meta mt-1 max-w-[240px] text-xs text-[var(--sf-text-muted)]">
+                  Add tracks to your queue from anywhere in Softify.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-1">
+                {upcoming.map((item, idx) => (
+                  <div
+                    key={`${trackKey(item)}-${idx}`}
+                    onClick={() => onPlayTrack(item)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onPlayTrack(item);
+                      }
+                    }}
+                    className="group flex cursor-pointer items-center gap-3 rounded-2xl px-3 py-2.5 hover:bg-[var(--sf-surface-card-hover)]"
+                  >
+                    <span className="type-meta w-5 text-center font-mono-tech text-xs tabular-nums text-[var(--sf-text-muted)] group-hover:text-[var(--sf-accent)]">
+                      {idx + 1}
+                    </span>
+                    <Artwork
+                      url={item.artwork_url}
+                      title={item.title}
+                      className="h-10 w-10 rounded-xl"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="type-body truncate text-sm font-medium text-[var(--sf-text-primary)]">
+                        {item.title}
+                      </p>
+                      {renderArtist(item)}
+                    </div>
+                    <span className="type-meta font-mono-tech text-xs tabular-nums text-[var(--sf-text-muted)]">
+                      {formatMs(item.duration_ms)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* CreatePlaylistDialog                                                       */
+/* -------------------------------------------------------------------------- */
+
+export interface CreatePlaylistDialogProps {
+  open: boolean;
+  onClose: () => void;
+  onCreate: (name: string) => void | Promise<void>;
+}
+
+export function CreatePlaylistDialog({
+  open,
+  onClose,
+  onCreate,
+}: CreatePlaylistDialogProps) {
+  const [name, setName] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  useEscapeClose(open, onClose);
+
   useEffect(() => {
-    setActiveIdx(getActiveLineIndex(lyrics, positionMs));
-    if (status !== "Playing" || !lyrics?.synced_lrc || !lyrics.lines.length) return;
-    const start = performance.now();
-    const id = window.setInterval(() => {
-      const next = getActiveLineIndex(lyrics, positionMs + (performance.now() - start));
-      setActiveIdx((prev) => (prev === next ? prev : next));
-    }, 120);
-    return () => window.clearInterval(id);
-  }, [lyrics, status, positionMs]);
-  return activeIdx;
-}
+    if (open) {
+      setName("");
+      setSubmitting(false);
+    }
+  }, [open]);
 
-function NowPlayingProgress({
-  status,
-  positionMs,
-  durationMs,
-}: {
-  status: string;
-  positionMs: number;
-  durationMs: number | null;
-}) {
-  const smoothPos = useSmoothPositionMs(status, positionMs);
-  const [dragPos, setDragPos] = useState<number | null>(null);
-  const dur = Math.max(1, durationMs ?? 1);
-  const shown = Math.min(dur, Math.max(0, dragPos ?? smoothPos));
-  const commitSeek = () => {
-    if (dragPos !== null) {
-      const target = dragPos;
-      setDragPos(null);
-      api.seek(target);
+  if (!open) return null;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = name.trim();
+    if (!trimmed || submitting) return;
+    setSubmitting(true);
+    try {
+      await onCreate(trimmed);
+      onClose();
+    } finally {
+      setSubmitting(false);
     }
   };
-  return (
-    <div className="w-full max-w-md flex flex-col gap-2">
-      <input
-        type="range"
-        min={0}
-        max={dur}
-        value={shown}
-        onChange={(e) => setDragPos(Number(e.target.value))}
-        onMouseUp={commitSeek}
-        onTouchEnd={commitSeek}
-        onKeyUp={commitSeek}
-        className="w-full accent-[var(--sf-accent)] cursor-pointer h-1.5 bg-[var(--sf-border-strong)] rounded-lg"
-      />
-      <div className="flex justify-between text-[11px] font-mono-tech text-[var(--sf-text-secondary)] tabular-nums">
-        <span>{formatMs(shown)}</span>
-        <span>{formatMs(durationMs)}</span>
-      </div>
-    </div>
-  );
-}
-
-export function NowPlayingOverlay({
-  state,
-  initialSkin,
-  romanizeLyrics,
-  onDismiss,
-  onOpenQueue,
-  onOpenLyrics,
-}: {
-  state: AppStateSnapshot;
-  initialSkin: PlayerSkin;
-  romanizeLyrics: boolean;
-  onDismiss: () => void;
-  onOpenQueue: () => void;
-  onOpenLyrics: () => void;
-}) {
-  const [skin, setSkin] = useState<PlayerSkin>(initialSkin);
-  const track = state.current_track;
-  const isFav = track ? state.favorites.some((f) => trackKey(f) === trackKey(track)) : false;
-  const upNext =
-    state.queue_index !== null ? state.queue[state.queue_index + 1] ?? null : null;
-  const activeIdx = useActiveLyricIndex(state.lyrics, state.playback_status, state.position_ms);
-  const displayLines = useMemo(
-    () =>
-      (state.lyrics?.lines ?? []).map((l) => {
-        const raw = l.text || "...";
-        return romanizeLyrics ? romanizeText(raw) : raw;
-      }),
-    [state.lyrics, romanizeLyrics],
-  );
-  const activeRef = useRef<HTMLButtonElement | null>(null);
-  useEffect(() => {
-    activeRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, [activeIdx]);
 
   return (
-    <div className="fixed inset-0 z-40 bg-[var(--sf-bg-base)] flex flex-col justify-between p-6 overflow-hidden sf-fade-in">
-      <ArtworkBackdrop
-        url={track?.artwork_url}
-        title={track?.title ?? "Softify"}
-        reduceEffects={state.reduce_effects}
-      />
-
-      <header className="relative z-10 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={onDismiss}
-            className="w-10 h-10 rounded-full bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)] flex items-center justify-center text-[var(--sf-text-primary)] hover:bg-[var(--sf-surface-card-hover)]"
-          >
-            <ChevronDown className="w-5 h-5" />
-          </button>
-          <div className="hidden md:flex items-center gap-1 p-1 rounded-full bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)]">
-            {(["Flagship", "Turntable", "Cassette", "Click-Wheel", "Minimal"] as PlayerSkin[]).map(
-              (m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setSkin(m)}
-                  className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
-                    skin === m
-                      ? "bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)]"
-                      : "text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)]"
-                  }`}
-                >
-                  {m}
-                </button>
-              ),
-            )}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {state.format_report && (
-            <span className="text-xs px-3 py-1.5 rounded-full bg-[var(--sf-surface-pill)] text-[var(--sf-text-secondary)] border border-[var(--sf-border-subtle)]">
-              {formatFriendlyQuality(state.format_report)}
-            </span>
-          )}
-          <button
-            type="button"
-            disabled={!track}
-            onClick={onOpenLyrics}
-            className={`w-10 h-10 rounded-full bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)] flex items-center justify-center ${
-              state.lyrics ? "text-[var(--sf-accent)]" : "text-[var(--sf-text-secondary)]"
-            } hover:bg-[var(--sf-surface-card-hover)]`}
-          >
-            <Mic2 className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={onOpenQueue}
-            className="w-10 h-10 rounded-full bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)] flex items-center justify-center text-[var(--sf-text-primary)] hover:bg-[var(--sf-surface-card-hover)]"
-          >
-            <ListMusic className="w-4 h-4" />
-          </button>
-        </div>
-      </header>
-
-      <main className="relative z-10 flex-1 max-w-6xl w-full mx-auto grid grid-cols-1 lg:grid-cols-2 gap-10 items-center py-4 min-h-0">
-        <div className="flex flex-col items-center justify-center gap-6">
-          <SkinStage
-            skin={skin}
-            track={track}
-            playing={state.playback_status === "Playing"}
-            reduceEffects={state.reduce_effects}
-            positionMs={state.position_ms}
-          />
-
-          <div className="w-full max-w-md flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="font-display text-2xl font-bold text-[var(--sf-text-primary)] truncate">
-                {track?.title ?? "Nothing playing"}
-              </h2>
-              <p className="text-sm text-[var(--sf-text-secondary)] truncate">
-                {trackArtist(track)}
-              </p>
-            </div>
-            {track && (
-              <button
-                type="button"
-                onClick={() => api.toggleFavorite(track)}
-                className="p-2 rounded-full hover:bg-[var(--sf-surface-card-hover)]"
-              >
-                <Heart
-                  className={`w-5 h-5 ${
-                    isFav
-                      ? "fill-[var(--sf-accent)] text-[var(--sf-accent)]"
-                      : "text-[var(--sf-text-secondary)]"
-                  }`}
-                />
-              </button>
-            )}
-          </div>
-
-          <NowPlayingProgress
-            status={state.playback_status}
-            positionMs={state.position_ms}
-            durationMs={state.duration_ms}
-          />
-
-          <div className="w-full max-w-md flex items-center justify-evenly">
-            <button
-              type="button"
-              onClick={() => api.toggleShuffle()}
-              className={
-                state.shuffle
-                  ? "text-[var(--sf-accent)]"
-                  : "text-[var(--sf-text-muted)] hover:text-[var(--sf-text-secondary)]"
-              }
-            >
-              <Shuffle className="w-5 h-5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => api.prev()}
-              className="text-[var(--sf-text-primary)] hover:opacity-80"
-            >
-              <SkipBack className="w-7 h-7 fill-current" />
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                state.playback_status === "Playing" ? api.pause() : api.resume()
-              }
-              className="w-16 h-16 rounded-full bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] flex items-center justify-center hover:scale-105 transition-transform shadow-lg"
-            >
-              {state.playback_status === "Playing" ? (
-                <Pause className="w-7 h-7 fill-current" />
-              ) : (
-                <Play className="w-7 h-7 fill-current ml-0.5" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => api.next()}
-              className="text-[var(--sf-text-primary)] hover:opacity-80"
-            >
-              <SkipForward className="w-7 h-7 fill-current" />
-            </button>
-            <button
-              type="button"
-              onClick={() => api.cycleRepeat()}
-              className={
-                state.repeat_mode !== "off"
-                  ? "text-[var(--sf-accent)]"
-                  : "text-[var(--sf-text-muted)] hover:text-[var(--sf-text-secondary)]"
-              }
-            >
-              {state.repeat_mode === "one" ? (
-                <Repeat1 className="w-5 h-5" />
-              ) : (
-                <Repeat className="w-5 h-5" />
-              )}
-            </button>
-          </div>
-        </div>
-
-        <div className="hidden lg:flex flex-col h-[74vh] rounded-3xl bg-[var(--sf-surface-card)]/90 border border-[var(--sf-border-subtle)] p-6 min-h-0">
-          <div className="flex items-center justify-between gap-3 mb-4">
-            <span className="text-sm font-semibold text-[var(--sf-text-primary)]">
-              Synced Lyrics
-            </span>
-            {upNext && (
-              <span className="text-xs px-3 py-1 rounded-full bg-[var(--sf-surface-pill)] border border-[var(--sf-border-subtle)] text-[var(--sf-text-secondary)] truncate max-w-[240px]">
-                Up Next: {upNext.title}
-              </span>
-            )}
-          </div>
-          {!state.lyrics || !state.lyrics.lines.length ? (
-            <div className="flex-1 flex items-center justify-center">
-              <button
-                type="button"
-                disabled={!track}
-                onClick={onOpenLyrics}
-                className="px-4 py-2 rounded-full border border-[var(--sf-border-strong)] text-sm text-[var(--sf-text-primary)] hover:bg-[var(--sf-surface-card-hover)]"
-              >
-                Open Lyrics View
-              </button>
-            </div>
-          ) : (
-            <div className="flex-1 overflow-y-auto pr-2 space-y-5 py-10">
-              {state.lyrics.lines.map((line, i) => {
-                const isActive = Boolean(state.lyrics?.synced_lrc) && i === activeIdx;
-                const isNear = activeIdx >= 0 && Math.abs(i - activeIdx) <= 2;
-                return (
-                  <button
-                    key={`${i}-${line.start_ms}`}
-                    ref={isActive ? activeRef : null}
-                    type="button"
-                    disabled={!state.lyrics?.synced_lrc}
-                    onClick={() => api.seek(line.start_ms)}
-                    className={`block w-full text-left origin-left transition-[transform,opacity,color] duration-300 ease-out ${
-                      isActive
-                        ? `text-2xl font-bold scale-[1.03] ${
-                            state.reduce_effects
-                              ? "text-[var(--sf-text-primary)]"
-                              : "lyric-active-glow"
-                          }`
-                        : isNear
-                          ? "text-lg font-medium text-[var(--sf-text-secondary)]/80 hover:text-[var(--sf-text-primary)]"
-                          : "text-lg font-medium text-[var(--sf-text-muted)]/60 hover:text-[var(--sf-text-primary)]"
-                    }`}
-                  >
-                    {displayLines[i]}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </main>
-    </div>
-  );
-}
-
-function SkinStage({
-  skin,
-  track,
-  playing,
-  reduceEffects,
-  positionMs,
-}: {
-  skin: PlayerSkin;
-  track: TrackMeta | null;
-  playing: boolean;
-  reduceEffects: boolean;
-  positionMs: number;
-}) {
-  if (skin === "Turntable") {
-    return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Create Playlist"
+      onClick={onClose}
+    >
       <div
-        className={`relative w-64 h-64 rounded-full bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-strong)] flex items-center justify-center shadow-2xl ${
-          playing && !reduceEffects ? "animate-vinyl" : ""
-        }`}
+        onClick={(e) => e.stopPropagation()}
+        className="sf-fade-in w-full max-w-md rounded-3xl bg-[var(--sf-bg-elevated)] p-6 shadow-[0_24px_60px_rgba(0,0,0,0.6)]"
+        style={{ border: "1px solid var(--sf-border-subtle)" }}
       >
-        <div className="absolute inset-4 rounded-full border border-[var(--sf-text-primary)]/10" />
-        <div className="absolute inset-9 rounded-full border border-[var(--sf-text-primary)]/10" />
-        <div className="absolute inset-14 rounded-full border border-[var(--sf-text-primary)]/10" />
-        <Artwork
-          url={track?.artwork_url}
-          title={track?.title ?? "Softify"}
-          className="w-28 h-28 rounded-full"
-        />
-      </div>
-    );
-  }
-  if (skin === "Cassette") {
-    return (
-      <div className="w-76 h-48 rounded-2xl bg-[var(--sf-bg-surface)] border border-[var(--sf-border-strong)] p-4 flex flex-col justify-between shadow-2xl">
-        <div className="flex justify-between font-mono-tech text-[10px] text-[var(--sf-text-secondary)]">
-          <span>SIDE A · SOFTIFY C-90</span>
-          <span className="text-[var(--sf-accent)]">WARM TAPE</span>
+        <div className="flex items-center justify-between">
+          <h2 className="type-heading font-display text-lg font-semibold text-[var(--sf-text-primary)]">
+            New Playlist
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close dialog"
+            className="rounded-full p-1.5 text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-text-primary)]"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
-        <div className="rounded-xl bg-[var(--sf-bg-base)] border border-[var(--sf-border-subtle)] px-6 py-4 flex items-center justify-between">
-          <div className="w-8 h-8 rounded-full border-2 border-[var(--sf-text-secondary)]" />
-          <span className="font-mono-tech text-sm text-[var(--sf-text-primary)]">
-            {formatMs(positionMs)}
-          </span>
-          <div className="w-8 h-8 rounded-full border-2 border-[var(--sf-text-secondary)]" />
-        </div>
-        <p className="text-sm font-semibold text-[var(--sf-text-primary)] truncate">
-          {track?.title ?? "No Tape Loaded"}
+
+        <p className="type-meta mt-1 text-xs text-[var(--sf-text-muted)]">
+          Give your collection a warm name. You can always rename it later.
         </p>
-      </div>
-    );
-  }
-  if (skin === "Click-Wheel") {
-    return (
-      <div className="flex flex-col items-center gap-4">
-        <div className="w-60 rounded-xl bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-strong)] p-2.5 flex items-center gap-3">
-          <Artwork
-            url={track?.artwork_url}
-            title={track?.title ?? "Softify"}
-            className="w-14 h-14 rounded-lg"
+
+        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+          <input
+            type="text"
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Late night vinyl, Sunday morning..."
+            className="w-full rounded-2xl bg-[var(--sf-surface-input)] px-4 py-3 text-sm text-[var(--sf-text-primary)] placeholder:text-[var(--sf-text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--sf-accent)]/50"
+            style={{ border: "1px solid var(--sf-border-subtle)" }}
           />
-          <div className="min-w-0">
-            <p className="font-mono-tech text-[9px] text-[var(--sf-accent)]">NOW PLAYING</p>
-            <p className="text-xs font-semibold text-[var(--sf-text-primary)] truncate">
-              {track?.title ?? "-"}
-            </p>
-            <p className="text-[11px] text-[var(--sf-text-secondary)] truncate">
-              {trackArtist(track)}
-            </p>
+
+          <div className="flex justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-full px-4 py-2 text-xs font-medium text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-text-primary)]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={!name.trim() || submitting}
+              className="flex items-center gap-1.5 rounded-full bg-[var(--sf-accent)] px-5 py-2 text-xs font-semibold text-[var(--sf-accent-contrast)] hover:bg-[var(--sf-accent-hover)] disabled:opacity-45"
+            >
+              {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              <span>Create</span>
+            </button>
           </div>
-        </div>
-        <div className="relative w-40 h-40 rounded-full bg-[var(--sf-bg-surface)] border border-[var(--sf-border-strong)] flex items-center justify-center">
-          <span className="absolute top-3 text-[10px] font-mono-tech text-[var(--sf-text-secondary)]">
-            MENU
-          </span>
-          <button
-            type="button"
-            onClick={() => api.prev()}
-            className="absolute left-3 text-[var(--sf-text-primary)]"
-          >
-            <SkipBack className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => api.next()}
-            className="absolute right-3 text-[var(--sf-text-primary)]"
-          >
-            <SkipForward className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => (playing ? api.pause() : api.resume())}
-            className="absolute bottom-3 text-[var(--sf-text-primary)]"
-          >
-            {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-          </button>
-          <div className="w-14 h-14 rounded-full bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)]" />
-        </div>
+        </form>
       </div>
-    );
-  }
-  if (skin === "Minimal") {
-    return (
-      <div className="py-6 flex flex-col items-center gap-3">
-        <span className="text-xs text-[var(--sf-text-secondary)] tracking-wide">
-          {track?.album ?? "Softify Listening"}
-        </span>
-        <Artwork
-          url={track?.artwork_url}
-          title={track?.title ?? "Softify"}
-          className="w-44 h-44 rounded-3xl shadow-2xl"
-        />
-      </div>
-    );
-  }
-  return (
-    <Artwork
-      url={track?.artwork_url}
-      title={track?.title ?? "Softify"}
-      className="w-64 h-64 rounded-3xl border border-[var(--sf-border-subtle)] shadow-2xl"
-    />
+    </div>
   );
 }
 
-export function LyricsOverlay({
-  state,
-  romanizeLyrics,
-  onDismiss,
-}: {
-  state: AppStateSnapshot;
-  romanizeLyrics: boolean;
-  onDismiss: () => void;
-}) {
-  const track = state.current_track;
-  const lyrics = state.lyrics;
-  const activeIdx = useActiveLyricIndex(lyrics, state.playback_status, state.position_ms);
-  const activeRef = useRef<HTMLButtonElement | null>(null);
-  const displayLines = useMemo(
-    () =>
-      (lyrics?.lines ?? []).map((l) => {
-        const raw = l.text || "...";
-        return romanizeLyrics ? romanizeText(raw) : raw;
-      }),
-    [lyrics, romanizeLyrics],
-  );
+/* -------------------------------------------------------------------------- */
+/* SpotifyImportDialog                                                        */
+/* -------------------------------------------------------------------------- */
+
+export interface SpotifyImportDialogProps {
+  open: boolean;
+  onClose: () => void;
+  onImported: (summary: ImportSummaryDto) => void;
+}
+
+export function SpotifyImportDialog({
+  open,
+  onClose,
+  onImported,
+}: SpotifyImportDialogProps) {
+  const [url, setUrl] = useState("");
+  const [name, setName] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [summary, setSummary] = useState<ImportSummaryDto | null>(null);
+
+  useEscapeClose(open, onClose);
 
   useEffect(() => {
-    activeRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, [activeIdx]);
+    if (open) {
+      setUrl("");
+      setName("");
+      setLoading(false);
+      setError(null);
+      setSummary(null);
+    }
+  }, [open]);
+
+  if (!open) return null;
+
+  const handleImport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedUrl = url.trim();
+    if (!trimmedUrl || loading) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await api.importSpotifyPlaylist(
+        trimmedUrl,
+        name.trim() || undefined
+      );
+      setSummary(res);
+      onImported(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[var(--sf-bg-base)] flex flex-col justify-between p-6 overflow-hidden sf-fade-in">
-      <ArtworkBackdrop
-        url={track?.artwork_url}
-        title={track?.title ?? "Softify"}
-        reduceEffects={state.reduce_effects}
-      />
-
-      <header className="relative z-10 flex items-center justify-between">
-        <span className="px-3.5 py-1 rounded-full bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)] text-xs font-medium text-[var(--sf-text-primary)]">
-          Lyrics
-        </span>
-
-        <button
-          type="button"
-          onClick={onDismiss}
-          className="w-10 h-10 rounded-full bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)] flex items-center justify-center text-[var(--sf-text-primary)] hover:bg-[var(--sf-surface-card-hover)]"
-        >
-          <X className="w-5 h-5" />
-        </button>
-      </header>
-
-      <main className="relative z-10 flex-1 max-w-5xl w-full mx-auto grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-12 items-center min-h-0 py-4">
-        <div className="hidden lg:flex flex-col gap-4">
-          <Artwork
-            url={track?.artwork_url}
-            title={track?.title ?? "Softify"}
-            className="w-[280px] h-[280px] rounded-3xl border border-[var(--sf-border-subtle)] shadow-2xl"
-          />
-          <div>
-            <h2 className="font-display text-xl font-bold text-[var(--sf-text-primary)] truncate">
-              {track?.title ?? "Lyrics"}
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Import Spotify Playlist"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="sf-fade-in w-full max-w-md rounded-3xl bg-[var(--sf-bg-elevated)] p-6 shadow-[0_24px_60px_rgba(0,0,0,0.6)]"
+        style={{ border: "1px solid var(--sf-border-subtle)" }}
+      >
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-[var(--sf-accent)]" />
+            <h2 className="type-heading font-display text-lg font-semibold text-[var(--sf-text-primary)]">
+              Import Spotify Playlist
             </h2>
-            <p className="text-sm text-[var(--sf-text-secondary)] truncate">
-              {[trackArtist(track), track?.album].filter(Boolean).join(" · ")}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close dialog"
+            className="rounded-full p-1.5 text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-text-primary)]"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {summary ? (
+          <div className="mt-5 space-y-4">
+            <div
+              className="rounded-2xl bg-[var(--sf-bg-surface)] p-4"
+              style={{ border: "1px solid var(--sf-border-subtle)" }}
+            >
+              <div className="flex items-center gap-2 text-[var(--sf-success)]">
+                <CheckCircle2 className="h-4 w-4" />
+                <span className="type-body text-sm font-medium">
+                  Imported &ldquo;{summary.playlist_name}&rdquo;
+                </span>
+              </div>
+              <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-xl bg-[var(--sf-bg-elevated)] p-2.5">
+                  <p className="font-mono-tech text-base font-semibold text-[var(--sf-text-primary)]">
+                    {summary.matched}
+                  </p>
+                  <p className="type-meta text-[11px] text-[var(--sf-text-muted)]">
+                    Matched
+                  </p>
+                </div>
+                <div className="rounded-xl bg-[var(--sf-bg-elevated)] p-2.5">
+                  <p className="font-mono-tech text-base font-semibold text-[var(--sf-accent)]">
+                    {summary.needs_review}
+                  </p>
+                  <p className="type-meta text-[11px] text-[var(--sf-text-muted)]">
+                    Review
+                  </p>
+                </div>
+                <div className="rounded-xl bg-[var(--sf-bg-elevated)] p-2.5">
+                  <p className="font-mono-tech text-base font-semibold text-[var(--sf-text-secondary)]">
+                    {summary.total}
+                  </p>
+                  <p className="type-meta text-[11px] text-[var(--sf-text-muted)]">
+                    Total
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-full bg-[var(--sf-accent)] px-5 py-2 text-xs font-semibold text-[var(--sf-accent-contrast)] hover:bg-[var(--sf-accent-hover)]"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleImport} className="mt-4 space-y-4">
+            <p className="type-meta text-xs text-[var(--sf-text-muted)]">
+              Paste a public Spotify playlist URL or URI. Softify will match
+              tracks locally into a new playlist.
+            </p>
+
+            <div className="space-y-3">
+              <div>
+                <label className="type-meta mb-1.5 block text-xs text-[var(--sf-text-secondary)]">
+                  Spotify Playlist URL
+                </label>
+                <input
+                  type="text"
+                  autoFocus
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  placeholder="https://open.spotify.com/playlist/..."
+                  className="w-full rounded-2xl bg-[var(--sf-surface-input)] px-4 py-2.5 text-sm text-[var(--sf-text-primary)] placeholder:text-[var(--sf-text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--sf-accent)]/50"
+                  style={{ border: "1px solid var(--sf-border-subtle)" }}
+                />
+              </div>
+
+              <div>
+                <label className="type-meta mb-1.5 block text-xs text-[var(--sf-text-secondary)]">
+                  Custom Name (optional)
+                </label>
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Keep original playlist name"
+                  className="w-full rounded-2xl bg-[var(--sf-surface-input)] px-4 py-2.5 text-sm text-[var(--sf-text-primary)] placeholder:text-[var(--sf-text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--sf-accent)]/50"
+                  style={{ border: "1px solid var(--sf-border-subtle)" }}
+                />
+              </div>
+            </div>
+
+            {error && (
+              <p className="rounded-2xl bg-[var(--sf-danger)]/10 px-3.5 py-2 text-xs text-[var(--sf-danger)]">
+                {error}
+              </p>
+            )}
+
+            {loading && (
+              <div className="flex items-center gap-2 text-xs text-[var(--sf-text-secondary)]">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--sf-accent)]" />
+                <span>Fetching and matching tracks...</span>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-full px-4 py-2 text-xs font-medium text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-text-primary)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={!url.trim() || loading}
+                className="flex items-center gap-1.5 rounded-full bg-[var(--sf-accent)] px-5 py-2 text-xs font-semibold text-[var(--sf-accent-contrast)] hover:bg-[var(--sf-accent-hover)] disabled:opacity-45"
+              >
+                {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span>{loading ? "Importing..." : "Import"}</span>
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* AddToPlaylistDialog                                                        */
+/* -------------------------------------------------------------------------- */
+
+export interface AddToPlaylistDialogProps {
+  open: boolean;
+  track: TrackMeta | null;
+  playlists: PlaylistSummaryDto[];
+  onClose: () => void;
+  onSelectPlaylist: (playlistId: string) => void;
+  onCreateNew: () => void;
+}
+
+export function AddToPlaylistDialog({
+  open,
+  track,
+  playlists,
+  onClose,
+  onSelectPlaylist,
+  onCreateNew,
+}: AddToPlaylistDialogProps) {
+  useEscapeClose(open, onClose);
+
+  if (!open || !track) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Add to Playlist"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="sf-fade-in flex max-h-[80vh] w-full max-w-md flex-col overflow-hidden rounded-3xl bg-[var(--sf-bg-elevated)] shadow-[0_24px_60px_rgba(0,0,0,0.6)]"
+        style={{ border: "1px solid var(--sf-border-subtle)" }}
+      >
+        <div
+          className="flex shrink-0 items-center justify-between px-6 py-4"
+          style={{ borderBottom: "1px solid var(--sf-border-subtle)" }}
+        >
+          <div className="min-w-0 pr-3">
+            <h2 className="type-heading font-display text-base font-semibold text-[var(--sf-text-primary)]">
+              Add to Playlist
+            </h2>
+            <p className="type-meta truncate text-xs text-[var(--sf-text-muted)]">
+              {track.title} · {trackArtist(track)}
             </p>
           </div>
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => api.prev()}
-              className="text-[var(--sf-text-primary)]"
-            >
-              <SkipBack className="w-5 h-5 fill-current" />
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                state.playback_status === "Playing" ? api.pause() : api.resume()
-              }
-              className="w-11 h-11 rounded-full bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] flex items-center justify-center"
-            >
-              {state.playback_status === "Playing" ? (
-                <Pause className="w-5 h-5 fill-current" />
-              ) : (
-                <Play className="w-5 h-5 fill-current ml-0.5" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => api.next()}
-              className="text-[var(--sf-text-primary)]"
-            >
-              <SkipForward className="w-5 h-5 fill-current" />
-            </button>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close dialog"
+            className="rounded-full p-1.5 text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-text-primary)]"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-3">
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onCreateNew();
+            }}
+            className="mb-2 flex w-full items-center gap-3 rounded-2xl bg-[var(--sf-bg-accent-soft)] px-3.5 py-3 text-left text-sm font-medium text-[var(--sf-accent)] hover:bg-[var(--sf-bg-surface-hover)]"
+          >
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--sf-accent)]/20">
+              <Plus className="h-4 w-4" />
+            </div>
+            <span>Create New Playlist</span>
+          </button>
+
+          {playlists.length === 0 ? (
+            <p className="type-meta py-8 text-center text-xs text-[var(--sf-text-muted)]">
+              No playlists yet. Create one above to get started.
+            </p>
+          ) : (
+            <div className="space-y-1">
+              {playlists.map((pl) => (
+                <button
+                  key={pl.id}
+                  type="button"
+                  onClick={() => {
+                    onSelectPlaylist(pl.id);
+                    onClose();
+                  }}
+                  className="flex w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left hover:bg-[var(--sf-surface-card-hover)]"
+                >
+                  <Artwork
+                    url={pl.artwork_url}
+                    title={pl.name}
+                    className="h-10 w-10 rounded-xl"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="type-body truncate text-sm font-medium text-[var(--sf-text-primary)]">
+                      {pl.name}
+                    </p>
+                    <p className="type-meta text-xs text-[var(--sf-text-muted)]">
+                      {pl.track_count} {pl.track_count === 1 ? "track" : "tracks"}
+                    </p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* TermsDialog                                                                */
+/* -------------------------------------------------------------------------- */
+
+export interface TermsDialogProps {
+  open: boolean;
+  onClose: () => void;
+  termsVersion: string;
+}
+
+export function TermsDialog({ open, onClose, termsVersion }: TermsDialogProps) {
+  useEscapeClose(open, onClose);
+
+  if (!open) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Terms and Privacy"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="sf-fade-in flex max-h-[82vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl bg-[var(--sf-bg-elevated)] shadow-[0_24px_60px_rgba(0,0,0,0.6)]"
+        style={{ border: "1px solid var(--sf-border-subtle)" }}
+      >
+        <div
+          className="flex shrink-0 items-center justify-between px-6 py-4"
+          style={{ borderBottom: "1px solid var(--sf-border-subtle)" }}
+        >
+          <div>
+            <h2 className="type-heading font-display text-lg font-semibold text-[var(--sf-text-primary)]">
+              Terms &amp; Privacy
+            </h2>
+            <p className="type-meta font-mono-tech text-[11px] text-[var(--sf-text-muted)]">
+              Version {termsVersion}
+            </p>
           </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close dialog"
+            className="rounded-full p-1.5 text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-text-primary)]"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="type-body flex-1 space-y-4 overflow-y-auto px-6 py-5 text-sm leading-relaxed text-[var(--sf-text-secondary)]">
+          <section className="space-y-1.5">
+            <h3 className="type-heading font-display text-sm font-semibold text-[var(--sf-text-primary)]">
+              1. Local-First Library &amp; Privacy
+            </h3>
+            <p>
+              Softify stores your playlists, favorites, listening history, and
+              preferences locally on your device. No account registration or
+              telemetry tracking is required.
+            </p>
+          </section>
+
+          <section className="space-y-1.5">
+            <h3 className="type-heading font-display text-sm font-semibold text-[var(--sf-text-primary)]">
+              2. Streaming &amp; Third-Party Sources
+            </h3>
+            <p>
+              When you search, play tracks, or fetch lyrics, Softify communicates
+              directly with the configured media providers to resolve streams and
+              metadata. Use Softify in accordance with applicable copyright laws
+              and provider terms in your region.
+            </p>
+          </section>
+
+          <section className="space-y-1.5">
+            <h3 className="type-heading font-display text-sm font-semibold text-[var(--sf-text-primary)]">
+              3. Open-Source Software
+            </h3>
+            <p>
+              Softify is provided &ldquo;as is&rdquo; without warranty of any
+              kind. You are free to inspect, modify, and use it under the terms
+              of its GPL-3.0 license.
+            </p>
+          </section>
         </div>
 
         <div
-          className="h-full overflow-y-auto pr-4 py-28 flex flex-col gap-7"
-          style={{ contain: "layout style" }}
+          className="flex shrink-0 justify-end px-6 py-4"
+          style={{ borderTop: "1px solid var(--sf-border-subtle)" }}
         >
-          {!lyrics || !lyrics.lines.length ? (
-            <div className="my-auto flex flex-col items-center gap-2">
-              <p className="text-base text-[var(--sf-text-secondary)]">
-                No lyrics available for this track
-              </p>
-            </div>
-          ) : (
-            lyrics.lines.map((line, i) => {
-              const isSynced = Boolean(lyrics.synced_lrc);
-              const isActive = isSynced && i === activeIdx;
-              const isNear = isSynced && activeIdx >= 0 && Math.abs(i - activeIdx) <= 2;
-              return (
-                <button
-                  key={`${i}-${line.start_ms}`}
-                  ref={isActive ? activeRef : null}
-                  type="button"
-                  disabled={!isSynced}
-                  onClick={() => api.seek(line.start_ms)}
-                  className={`w-full text-left bg-transparent border-0 p-0 origin-left transition-[transform,opacity,color] duration-300 ease-out focus:outline-none ${
-                    !isSynced
-                      ? "text-2xl font-semibold text-[var(--sf-text-primary)]/90"
-                      : isActive
-                        ? `text-3xl font-bold scale-[1.04] ${
-                            state.reduce_effects
-                              ? "text-[var(--sf-text-primary)]"
-                              : "lyric-active-glow"
-                          }`
-                        : isNear
-                          ? "text-2xl font-semibold text-[var(--sf-text-secondary)]/80 hover:text-[var(--sf-text-primary)]"
-                          : "text-2xl font-semibold text-[var(--sf-text-muted)]/60 hover:text-[var(--sf-text-primary)]"
-                  }`}
-                >
-                  {displayLines[i]}
-                </button>
-              );
-            })
-          )}
-        </div>
-      </main>
-
-      <footer className="relative z-10 flex items-center justify-between">
-        <div className="inline-flex items-center rounded-full bg-[var(--sf-bg-surface)] border border-[var(--sf-border-subtle)] px-2 py-1 text-xs font-mono-tech">
           <button
             type="button"
-            disabled={!lyrics}
-            onClick={() => api.adjustLyricsOffset(-500)}
-            className="px-2.5 py-1 text-[var(--sf-text-primary)] hover:opacity-80 disabled:opacity-40"
-          >
-            -0.5s
-          </button>
-          <span className="px-2 text-[var(--sf-text-primary)]">
-            {((lyrics?.offset_ms ?? 0) / 1000).toFixed(1)}s
-          </span>
-          <button
-            type="button"
-            disabled={!lyrics}
-            onClick={() => api.adjustLyricsOffset(500)}
-            className="px-2.5 py-1 text-[var(--sf-text-primary)] hover:opacity-80 disabled:opacity-40"
-          >
-            +0.5s
-          </button>
-        </div>
-
-        <span className="px-3 py-1 rounded-full bg-[var(--sf-surface-pill)] border border-[var(--sf-border-subtle)] text-xs text-[var(--sf-text-secondary)]">
-          {lyrics?.synced_lrc ? "Synced" : "Plain Text"}
-        </span>
-      </footer>
-    </div>
-  );
-}
-
-export function QueueOverlay({
-  state,
-  onDismiss,
-}: {
-  state: AppStateSnapshot;
-  onDismiss: () => void;
-}) {
-  return (
-    <div className="fixed inset-0 z-45 bg-[var(--sf-bg-base)] flex flex-col p-6 sf-fade-in">
-      <header className="flex items-center justify-between mb-4">
-        <div>
-          <h2 className="font-display text-2xl font-bold text-[var(--sf-text-primary)]">Up Next</h2>
-          <p className="text-xs text-[var(--sf-text-muted)]">
-            {state.queue.length} {state.queue.length === 1 ? "track" : "tracks"} in queue
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => api.clearQueue()}
-            className="px-4 py-1.5 rounded-full border border-[var(--sf-border-strong)] text-xs font-medium text-[var(--sf-text-primary)] hover:bg-[var(--sf-surface-card-hover)]"
-          >
-            Clear
-          </button>
-          <button
-            type="button"
-            onClick={onDismiss}
-            className="px-4 py-1.5 rounded-full bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] text-xs font-semibold"
+            onClick={onClose}
+            className="rounded-full bg-[var(--sf-accent)] px-5 py-2 text-xs font-semibold text-[var(--sf-accent-contrast)] hover:bg-[var(--sf-accent-hover)]"
           >
             Close
           </button>
         </div>
-      </header>
-
-      <div className="flex-1 overflow-y-auto divide-y divide-[var(--sf-border-subtle)]">
-        {state.queue.length === 0 ? (
-          <div className="h-full flex items-center justify-center text-sm text-[var(--sf-text-muted)]">
-            Your queue is empty. Pick a song to start listening.
-          </div>
-        ) : (
-          state.queue.map((track, idx) => {
-            const isCurrent = state.queue_index === idx;
-            return (
-              <div
-                key={`q-${idx}-${trackKey(track)}`}
-                onClick={() => api.playTrack(track)}
-                className={`flex items-center gap-3 p-3 rounded-2xl cursor-pointer transition-colors ${
-                  isCurrent ? "bg-[var(--sf-bg-surface)]" : "hover:bg-[var(--sf-surface-card)]"
-                }`}
-              >
-                <Artwork
-                  url={track.artwork_url}
-                  title={track.title}
-                  className="w-11 h-11 rounded-xl"
-                />
-                <div className="min-w-0 flex-1">
-                  <p
-                    className={`text-sm font-semibold truncate ${
-                      isCurrent ? "text-[var(--sf-accent)]" : "text-[var(--sf-text-primary)]"
-                    }`}
-                  >
-                    {track.title}
-                  </p>
-                  <p className="text-xs text-[var(--sf-text-secondary)] truncate">
-                    {trackArtist(track)}
-                  </p>
-                </div>
-                {isCurrent ? (
-                  <span className="px-2.5 py-1 rounded-full bg-[var(--sf-bg-accent-soft)] border border-[var(--sf-border-subtle)] text-[10px] font-semibold text-[var(--sf-accent)]">
-                    Now Playing
-                  </span>
-                ) : state.queue_index !== null && idx > state.queue_index ? (
-                  <span className="font-mono-tech text-xs text-[var(--sf-text-muted)]">
-                    #{idx - state.queue_index}
-                  </span>
-                ) : null}
-              </div>
-            );
-          })
-        )}
       </div>
     </div>
   );
