@@ -444,12 +444,6 @@ impl SpatialEngine {
             let mut l = frame[0];
             let mut r = frame[1];
 
-            if self.mono_enabled {
-                let m = 0.5 * (l + r);
-                l = m;
-                r = m;
-            }
-
             // 1. 3D Sims (Mid/Side expansion + 12ms Haas side decorrelation)
             if self.widening_enabled && self.widening_3d > 0.001 {
                 let mid = 0.5 * (l + r);
@@ -507,7 +501,14 @@ impl SpatialEngine {
                 r = r * dry + wet_r * wet;
             }
 
-            // 4. Soft Limiter
+            // 4. Mono collapse (if enabled, collapse after spatial/reverb so output is true mono)
+            if self.mono_enabled {
+                let m = 0.5 * (l + r);
+                l = m;
+                r = m;
+            }
+
+            // 5. Soft Limiter
             frame[0] = (l * 0.98).tanh();
             frame[1] = (r * 0.98).tanh();
         }

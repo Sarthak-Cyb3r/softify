@@ -454,7 +454,23 @@ impl MusicProvider for YtMusicProvider {
             "params": "EgWKAQIIAWoKEAMQBBAJEAoQBQ%3D%3D"
         });
         let val = self.post_innertube("search", &body).await?;
-        let items = parse_search_results(&val, q.limit.clamp(1, 50) as usize);
+        let mut items = parse_search_results(&val, q.limit.clamp(1, 50) as usize);
+        if items.is_empty() {
+            let fallback_body = json!({
+                "context": {
+                    "client": {
+                        "clientName": "WEB_REMIX",
+                        "clientVersion": "1.20240610.01.00",
+                        "hl": "en",
+                        "gl": "IN"
+                    }
+                },
+                "query": q.text
+            });
+            if let Ok(fb_val) = self.post_innertube("search", &fallback_body).await {
+                items = parse_search_results(&fb_val, q.limit.clamp(1, 50) as usize);
+            }
+        }
         Ok(Page {
             items,
             next: Cursor(None),

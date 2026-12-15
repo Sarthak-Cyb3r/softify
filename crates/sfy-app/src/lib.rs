@@ -152,6 +152,82 @@ fn to_playlist_dto(p: PlaylistSummary) -> PlaylistSummaryDto {
     }
 }
 
+fn rank_and_filter_search_results(query: &str, items: Vec<TrackMeta>) -> Vec<TrackMeta> {
+    let q_lower = query.trim().to_lowercase();
+    let tokens: Vec<&str> = q_lower
+        .split_whitespace()
+        .filter(|t| t.len() >= 2)
+        .collect();
+    if tokens.is_empty() {
+        return items;
+    }
+
+    let mut scored: Vec<(i32, usize, TrackMeta)> = items
+        .into_iter()
+        .enumerate()
+        .map(|(idx, t)| {
+            let title_l = t.title.to_lowercase();
+            let artist_l = t
+                .artists
+                .iter()
+                .map(|a| a.name.to_lowercase())
+                .collect::<Vec<_>>()
+                .join(" ");
+            let album_l = t.album.as_deref().unwrap_or("").to_lowercase();
+
+            let mut score = 0i32;
+            if title_l == q_lower || artist_l == q_lower {
+                score += 100;
+            } else if title_l.starts_with(&q_lower) || artist_l.contains(&q_lower) {
+                score += 60;
+            }
+            for tok in &tokens {
+                if title_l.contains(tok) {
+                    score += 20;
+                }
+                if artist_l.contains(tok) {
+                    score += 20;
+                } else if album_l.contains(tok) {
+                    score += 5;
+                }
+            }
+            // Demote obvious spam/compilation titles when searching an artist/song
+            if (title_l.contains("songs")
+                || title_l.contains("jukebox")
+                || title_l.contains("mashup"))
+                && !q_lower.contains("songs")
+                && !q_lower.contains("mashup")
+            {
+                score -= 15;
+            }
+            (score, idx, t)
+        })
+        .collect();
+
+    let has_relevant = scored.iter().any(|(s, _, _)| *s > 0);
+    if has_relevant {
+        scored.retain(|(s, _, _)| *s > 0);
+    }
+    scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::with_capacity(scored.len());
+    for (_, _, t) in scored {
+        let key = format!(
+            "{}::{}",
+            t.title.trim().to_lowercase(),
+            t.artists
+                .first()
+                .map(|a| a.name.trim().to_lowercase())
+                .unwrap_or_default()
+        );
+        if seen.insert(key) {
+            out.push(t);
+        }
+    }
+    out
+}
+
 impl SoftifyApp {
     pub fn new(
         providers: Vec<Arc<dyn MusicProvider>>,
@@ -630,7 +706,7 @@ impl SoftifyApp {
                 d.error.map(|e| format!(" err={e}")).unwrap_or_default()
             ));
         }
-        items
+        rank_and_filter_search_results(query, items)
     }
 
     pub async fn play_track(self: &Arc<Self>, track: TrackMeta) -> Result<(), String> {

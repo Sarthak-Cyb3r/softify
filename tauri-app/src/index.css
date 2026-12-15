@@ -95,3 +95,12 @@
   color: #ffffff;
   text-shadow: 0 0 24px rgba(244, 246, 250, 0.38);
 }
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

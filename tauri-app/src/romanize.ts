@@ -12,12 +12,12 @@ const DEVA_CONS: Record<string, string> = {
 };
 
 const DEVA_VOWEL_INDEP: Record<string, string> = {
-  अ: "a", आ: "aa", इ: "i", ई: "ee", उ: "u", ऊ: "oo",
+  अ: "a", आ: "a", इ: "i", ई: "i", उ: "u", ऊ: "u",
   ऋ: "ri", ए: "e", ऐ: "ai", ओ: "o", औ: "au", अं: "am", अः: "ah",
 };
 
 const DEVA_MATRA: Record<string, string> = {
-  "ा": "aa", "ि": "i", "ी": "ee", "ु": "u", "ू": "oo",
+  "ा": "a", "ि": "i", "ी": "i", "ु": "u", "ू": "u",
   "ृ": "ri", "े": "e", "ै": "ai", "ो": "o", "ौ": "au",
   "ॅ": "e", "ॉ": "o",
 };
@@ -33,12 +33,12 @@ const GURU_CONS: Record<string, string> = {
 };
 
 const GURU_VOWEL_INDEP: Record<string, string> = {
-  ਅ: "a", ਆ: "aa", ਇ: "i", ਈ: "ee", ਉ: "u", ਊ: "oo",
+  ਅ: "a", ਆ: "a", ਇ: "i", ਈ: "i", ਉ: "u", ਊ: "u",
   ਏ: "e", ਐ: "ai", ਓ: "o", ਔ: "au", ੲ: "", ੳ: "",
 };
 
 const GURU_MATRA: Record<string, string> = {
-  "ਾ": "aa", "ਿ": "i", "ੀ": "ee", "ੁ": "u", "ੂ": "oo",
+  "ਾ": "a", "ਿ": "i", "ੀ": "i", "ੁ": "u", "ੂ": "u",
   "ੇ": "e", "ੈ": "ai", "ੋ": "o", "ੌ": "au",
 };
 

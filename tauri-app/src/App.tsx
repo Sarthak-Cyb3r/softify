@@ -1473,7 +1473,7 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
           />
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
           {[...Object.keys(presetGains), ...(preset === "Custom" ? ["Custom"] : [])].map((p) => (
             <button
               key={p}
@@ -1483,10 +1483,10 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
                 const target = presetGains[p];
                 if (target) applyEq([...target], preampDb, p);
               }}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-medium disabled:opacity-40 ${
+              className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap disabled:opacity-40 ${
                 preset === p
                   ? "bg-[#F4F6FA] text-[#0B0D12]"
-                  : "bg-[#1B202E] text-[#9BA3B4]"
+                  : "bg-[#1B202E] text-[#9BA3B4] hover:text-[#F4F6FA]"
               }`}
             >
               {p}
@@ -1704,9 +1704,9 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
             <div className="flex flex-wrap gap-2">
               {(
                 [
-                  ["Chill", 0.08, 65],
-                  ["Balanced", 0.16, 85],
-                  ["Extreme", 0.5, 100],
+                  ["Chill", 0.1, 70],
+                  ["Balanced", 0.25, 90],
+                  ["Extreme", 0.6, 100],
                 ] as const
               ).map(([name, sp, dp]) => (
                 <button
@@ -1871,6 +1871,7 @@ function SettingsView({
 }) {
   const [otaStatus, setOtaStatus] = useState<import("./api").OtaStatus | null>(null);
   const [otaBusy, setOtaBusy] = useState(false);
+  const [otaMsg, setOtaMsg] = useState<string | null>(null);
 
   useEffect(() => {
     api.getOtaStatus().then(setOtaStatus).catch(() => {});
@@ -1975,6 +1976,7 @@ function SettingsView({
                 ? `Active: OTA v${otaStatus.ota_version} (Built-in v${otaStatus.builtin_version})`
                 : `Active: Built-in v${otaStatus?.builtin_version ?? "5.0.0"}`}
             </p>
+            {otaMsg && <p className="font-mono-tech text-[11px] text-[#E2E8F5] mt-1">{otaMsg}</p>}
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -1982,23 +1984,22 @@ function SettingsView({
               disabled={otaBusy}
               onClick={() => {
                 setOtaBusy(true);
+                setOtaMsg("Checking GitHub OTA manifest...");
                 api
                   .checkOtaUpdate()
                   .then((res) => {
                     setOtaStatus(res);
-                    window.dispatchEvent(
-                      new CustomEvent("softify:toast", {
-                        detail: res.update_available
-                          ? `UI v${res.ota_version} installed — click Reload UI`
-                          : "UI is up to date",
-                      }),
-                    );
+                    const msg = res.update_available
+                      ? `UI v${res.ota_version} installed — click Reload UI`
+                      : `UI is up to date (v${res.builtin_version})`;
+                    setOtaMsg(msg);
+                    window.dispatchEvent(new CustomEvent("softify:toast", { detail: msg }));
                   })
-                  .catch((err) =>
-                    window.dispatchEvent(
-                      new CustomEvent("softify:toast", { detail: `OTA check: ${String(err)}` }),
-                    ),
-                  )
+                  .catch((err) => {
+                    const msg = `OTA check failed: ${String(err)}`;
+                    setOtaMsg(msg);
+                    window.dispatchEvent(new CustomEvent("softify:toast", { detail: msg }));
+                  })
                   .finally(() => setOtaBusy(false));
               }}
               className="px-3.5 py-1.5 rounded-full bg-[#F4F6FA] text-[#0B0D12] text-xs font-semibold disabled:opacity-50"
