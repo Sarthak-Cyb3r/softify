@@ -243,9 +243,9 @@ impl AudioSink for CpalSink {
                     .ok_or_else(|| EngineError::Output("no default output device".into()))?;
                 let shared_consumer = Arc::new(Mutex::new(Some(consumer)));
                 let candidates = [
-                    cpal::BufferSize::Fixed(1024),
-                    cpal::BufferSize::Fixed(2048),
                     cpal::BufferSize::Default,
+                    cpal::BufferSize::Fixed(2048),
+                    cpal::BufferSize::Fixed(1024),
                 ];
                 let mut stream_res: Option<cpal::Stream> = None;
                 let mut last_err: Option<EngineError> = None;
@@ -295,6 +295,13 @@ impl AudioSink for CpalSink {
                                 eq.process_interleaved(data);
                                 spatial.sync_from(&spatial_cb);
                                 spatial.process_interleaved(data);
+                                for s in data.iter_mut() {
+                                    if !s.is_finite() {
+                                        *s = 0.0;
+                                    } else {
+                                        *s = s.clamp(-1.0, 1.0);
+                                    }
+                                }
                             }
                             delivered_cb.fetch_add(count, Ordering::Relaxed);
                         },
@@ -931,15 +938,27 @@ fn push_samples_to_ring(
     prod: &mut rtrb::Producer<f32>,
     samples: impl IntoIterator<Item = f32>,
     stop: &AtomicBool,
-) {
+    paused: &AtomicBool,
+) -> bool {
+    let mut stalled_ms = 0u64;
     for s in samples {
         while prod.push(s).is_err() {
             if stop.load(Ordering::Relaxed) {
-                return;
+                return false;
             }
             std::thread::sleep(Duration::from_millis(2));
+            if paused.load(Ordering::Relaxed) {
+                stalled_ms = 0;
+            } else {
+                stalled_ms += 2;
+                if stalled_ms >= 5_000 {
+                    return false;
+                }
+            }
         }
+        stalled_ms = 0;
     }
+    true
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1048,7 +1067,15 @@ fn run_decode_loop(
                 tail_buf.extend(chunk);
                 if tail_buf.len() > target_tail_samples {
                     let excess = tail_buf.len() - target_tail_samples;
-                    push_samples_to_ring(&mut prod, tail_buf.drain(..excess), &stop);
+                    if !push_samples_to_ring(&mut prod, tail_buf.drain(..excess), &stop, &paused)
+                        && !stop.load(Ordering::Relaxed)
+                    {
+                        snap_tx.send_modify(|s| {
+                            s.status = PlaybackStatus::Error;
+                            s.last_error = Some("Audio output device stalled".into());
+                        });
+                        break 'track_loop;
+                    }
                 }
 
                 // Update sample-accurate playback position from delivered output samples.
@@ -1076,7 +1103,7 @@ fn run_decode_loop(
 
                 let Some(next) = next_opt else {
                     // No next track (or gapless+crossfade disabled): flush tail and finish.
-                    push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop);
+                    push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop, &paused);
                     break;
                 };
 
@@ -1091,7 +1118,7 @@ fn run_decode_loop(
                 ) {
                     Ok(t) => t,
                     Err(e) => {
-                        push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop);
+                        push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop, &paused);
                         snap_tx.send_modify(|s| {
                             s.status = PlaybackStatus::Error;
                             s.last_error = Some(e);
@@ -1146,17 +1173,17 @@ fn run_decode_loop(
                                 mixed_out.push((a * fade_out + b * fade_in).clamp(-1.0, 1.0));
                             }
                         }
-                        push_samples_to_ring(&mut prod, mixed_out, &stop);
+                        push_samples_to_ring(&mut prod, mixed_out, &stop, &paused);
                     }
                     // Flush any leftover outgoing tail (if incoming was shorter than crossfade).
                     if !tail_buf.is_empty() {
-                        push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop);
+                        push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop, &paused);
                     }
                     // Retain any leftover incoming samples in tail_buf for the new track.
                     tail_buf = incoming;
                 } else {
                     // Pure gapless: flush any remaining samples and hand off with zero silence.
-                    push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop);
+                    push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop, &paused);
                 }
 
                 current = next_track;
