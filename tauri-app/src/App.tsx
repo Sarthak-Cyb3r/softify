@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  Activity,
   ArrowLeft,
   AudioWaveform,
+  Bell,
   Check,
   Disc3,
   Heart,
@@ -16,6 +16,7 @@ import {
   Plus,
   Repeat,
   Repeat1,
+  RotateCcw,
   Search,
   Settings,
   Shuffle,
@@ -31,19 +32,34 @@ import {
   trackKey,
   type AppStateSnapshot,
   type ArtistProfileDto,
+  type OtaStatus,
   type PlaylistSummaryDto,
   type TrackMeta,
 } from "./api";
 import { Artwork } from "./components/Artwork";
 import {
+  getUserDisplayName,
+  hasCompletedOnboarding,
+  Onboarding,
+  setUserDisplayName,
+} from "./components/Onboarding";
+import {
+  formatFriendlyQuality,
   LyricsOverlay,
   NowPlayingOverlay,
   QueueOverlay,
   type PlayerSkin,
 } from "./components/Overlays";
 import { TrackRow } from "./components/TrackRow";
+import {
+  getNotificationDeviceState,
+  parseDeepLink,
+  saveNotificationPreferences,
+  type NotificationPreferences,
+} from "./notifications";
+import { applyTheme, SOFTIFY_WARM_DARK } from "./theme";
 
-type NavRoute = "home" | "search" | "library" | "audiolab" | "diagnostics" | "settings";
+export type AppRoute = "home" | "search" | "library" | "audiolab" | "settings";
 
 const INITIAL_STATE: AppStateSnapshot = {
   playback_status: "Stopped",
@@ -67,15 +83,24 @@ const INITIAL_STATE: AppStateSnapshot = {
   lyrics: null,
 };
 
+function getTimeGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return "Good morning";
+  if (hour < 17) return "Good afternoon";
+  return "Good evening";
+}
+
 export default function App() {
   const [state, setState] = useState<AppStateSnapshot>(INITIAL_STATE);
-  const [route, setRoute] = useState<NavRoute>("home");
+  const [route, setRoute] = useState<AppRoute>("home");
   const [selectedPlaylist, setSelectedPlaylist] = useState<PlaylistSummaryDto | null>(null);
   const [selectedArtist, setSelectedArtist] = useState<string | null>(null);
   const [showNowPlaying, setShowNowPlaying] = useState(false);
   const [showQueue, setShowQueue] = useState(false);
   const [showLyrics, setShowLyrics] = useState(false);
   const [defaultSkin, setDefaultSkin] = useState<PlayerSkin>("Flagship");
+  const [displayName, setDisplayName] = useState<string>(() => getUserDisplayName());
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(() => !hasCompletedOnboarding());
   const [romanizeLyrics, setRomanizeLyrics] = useState<boolean>(() => {
     try {
       return localStorage.getItem("softify.romanizeLyrics") === "true";
@@ -84,6 +109,10 @@ export default function App() {
     }
   });
   const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    applyTheme(SOFTIFY_WARM_DARK);
+  }, []);
 
   const toggleRomanizeLyrics = (next: boolean) => {
     setRomanizeLyrics(next);
@@ -132,6 +161,7 @@ export default function App() {
       timer = setTimeout(() => setToast(null), 2400);
     };
     window.addEventListener("softify:toast", onToast);
+
     const onOpenArtist = (e: Event) => {
       const artistName = (e as CustomEvent<string>).detail;
       if (!artistName) return;
@@ -142,59 +172,84 @@ export default function App() {
       setSelectedArtist(artistName);
     };
     window.addEventListener("softify:openArtist", onOpenArtist);
+
+    const onDeepLink = (e: Event) => {
+      const rawUrl = (e as CustomEvent<string>).detail;
+      if (!rawUrl) return;
+      const target = parseDeepLink(rawUrl);
+      if (!target) return;
+      setShowNowPlaying(false);
+      setShowLyrics(false);
+      setShowQueue(false);
+      setSelectedPlaylist(null);
+      if (target.route === "artist") {
+        setSelectedArtist(target.artistName);
+      } else {
+        setSelectedArtist(null);
+        setRoute(target.route);
+      }
+    };
+    window.addEventListener("softify:deeplink", onDeepLink);
+
     return () => {
       window.removeEventListener("softify:toast", onToast);
       window.removeEventListener("softify:openArtist", onOpenArtist);
+      window.removeEventListener("softify:deeplink", onDeepLink);
       if (timer) clearTimeout(timer);
     };
   }, []);
 
-  const navItems: { id: NavRoute; label: string; icon: React.ReactNode; dividerBefore?: boolean }[] = [
+  const navItems: { id: AppRoute; label: string; icon: React.ReactNode; dividerBefore?: boolean }[] = [
     { id: "home", label: "Home", icon: <Home className="w-4 h-4" /> },
     { id: "search", label: "Search", icon: <Search className="w-4 h-4" /> },
     { id: "library", label: "Library", icon: <Library className="w-4 h-4" /> },
     { id: "audiolab", label: "Audio Lab", icon: <Sliders className="w-4 h-4" />, dividerBefore: true },
-    { id: "diagnostics", label: "Diagnostics", icon: <Activity className="w-4 h-4" /> },
     { id: "settings", label: "Settings", icon: <Settings className="w-4 h-4" /> },
   ];
 
-  const selectRoute = (id: NavRoute) => {
+  const selectRoute = (id: AppRoute) => {
     setSelectedPlaylist(null);
     setSelectedArtist(null);
     setRoute(id);
   };
 
   return (
-    <div className="h-screen w-screen bg-[#0B0D12] text-[#F4F6FA] flex flex-col overflow-hidden">
+    <div className="h-screen w-screen bg-[var(--sf-bg-base)] text-[var(--sf-text-primary)] flex flex-col overflow-hidden">
       <div className="flex-1 flex min-h-0">
         {/* Desktop Sidebar */}
-        <aside className="hidden md:flex w-[240px] shrink-0 bg-[#131722] border-r border-[#1D2230] p-4 flex-col justify-between">
+        <aside className="hidden md:flex w-[240px] shrink-0 bg-[var(--sf-surface-sidebar)] border-r border-[var(--sf-border-subtle)] p-4 flex-col justify-between">
           <div className="flex flex-col gap-6">
             <div className="flex items-center gap-2.5 px-2 pt-1">
-              <span className="w-8 h-8 rounded-full bg-[#F4F6FA] text-[#0B0D12] flex items-center justify-center">
+              <span className="w-8 h-8 rounded-full bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] flex items-center justify-center">
                 <AudioWaveform className="w-4 h-4" />
               </span>
-              <span className="font-display text-lg font-bold tracking-tight text-[#F4F6FA]">
+              <span className="font-display text-lg font-bold tracking-tight text-[var(--sf-text-primary)]">
                 Softify
               </span>
             </div>
 
             <nav className="flex flex-col gap-1">
               {navItems.map((item) => {
-                const active = route === item.id;
+                const active = route === item.id && !selectedArtist && !selectedPlaylist;
                 return (
                   <React.Fragment key={item.id}>
-                    {item.dividerBefore && <div className="my-2 border-t border-[#1D2230]" />}
+                    {item.dividerBefore && (
+                      <div className="my-2 border-t border-[var(--sf-border-subtle)]" />
+                    )}
                     <button
                       type="button"
                       onClick={() => selectRoute(item.id)}
-                      className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors text-left ${
+                      className={`flex items-center gap-3 px-3 py-2.5 rounded-2xl text-sm transition-colors text-left ${
                         active
-                          ? "bg-[#1B202E] text-[#F4F6FA] font-semibold"
-                          : "text-[#9BA3B4] hover:text-[#F4F6FA] hover:bg-[#1B202E]/60"
+                          ? "bg-[var(--sf-bg-accent-soft)] text-[var(--sf-text-primary)] font-semibold border border-[var(--sf-border-subtle)]"
+                          : "text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)] hover:bg-[var(--sf-surface-card-hover)]"
                       }`}
                     >
-                      <span className={active ? "text-[#F4F6FA]" : "text-[#9BA3B4]"}>
+                      <span
+                        className={
+                          active ? "text-[var(--sf-accent)]" : "text-[var(--sf-text-secondary)]"
+                        }
+                      >
                         {item.icon}
                       </span>
                       {item.label}
@@ -205,26 +260,24 @@ export default function App() {
             </nav>
           </div>
 
-          <div className="rounded-xl bg-[#1B202E] border border-[#1D2230] p-3">
-            <p className="font-mono-tech text-[11px] text-[#F4F6FA] truncate">
-              {state.format_report
-                ? `${state.format_report.output_device.toUpperCase()} · ${(
-                    state.format_report.output_sample_rate_hz / 1000
-                  ).toFixed(1)} kHz`
-                : "AUDIO ENGINE · READY"}
+          <button
+            type="button"
+            onClick={() => selectRoute("audiolab")}
+            className="rounded-2xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] hover:bg-[var(--sf-surface-card-hover)] p-3.5 text-left"
+          >
+            <p className="text-xs font-semibold text-[var(--sf-text-primary)] truncate">
+              {state.format_report?.output_device ?? "Audio Preferences"}
             </p>
-            <p className="font-mono-tech text-[10px] text-[#9BA3B4] truncate mt-0.5">
+            <p className="text-[11px] text-[var(--sf-text-secondary)] truncate mt-0.5">
               {state.format_report
-                ? `f32 PCM · ${state.format_report.source_codec.toUpperCase()} ${
-                    state.format_report.source_bitrate_kbps ?? 0
-                  } kbps`
-                : "f32 PCM · Low Latency"}
+                ? formatFriendlyQuality(state.format_report)
+                : "High Quality · Ready"}
             </p>
-          </div>
+          </button>
         </aside>
 
         {/* Main Scrollable Content */}
-        <main className="flex-1 min-w-0 overflow-y-auto p-5 md:p-7">
+        <main className="flex-1 min-w-0 overflow-y-auto p-5 md:p-8">
           {selectedArtist ? (
             <ArtistProfileView
               artistName={selectedArtist}
@@ -240,6 +293,7 @@ export default function App() {
           ) : route === "home" ? (
             <HomeView
               state={state}
+              displayName={displayName}
               onOpenQueue={() => setShowQueue(true)}
               onOpenLyrics={() => setShowLyrics(true)}
             />
@@ -249,17 +303,20 @@ export default function App() {
             <LibraryView state={state} onOpenPlaylist={setSelectedPlaylist} />
           ) : route === "audiolab" ? (
             <AudioLabView state={state} />
-          ) : route === "settings" ? (
+          ) : (
             <SettingsView
               state={state}
+              displayName={displayName}
+              onUpdateDisplayName={(next) => {
+                setDisplayName(next);
+                setUserDisplayName(next);
+              }}
               defaultSkin={defaultSkin}
               onSelectDefaultSkin={setDefaultSkin}
               romanizeLyrics={romanizeLyrics}
               onToggleRomanizeLyrics={toggleRomanizeLyrics}
-              onOpenDiagnostics={() => setRoute("diagnostics")}
+              onReplayOnboarding={() => setShowOnboarding(true)}
             />
-          ) : (
-            <DiagnosticsView state={state} />
           )}
         </main>
       </div>
@@ -273,22 +330,22 @@ export default function App() {
       />
 
       {/* Mobile Floating Mini-Player + Bottom Bar */}
-      <div className="md:hidden bg-[#131722] border-t border-[#1D2230]">
+      <div className="md:hidden bg-[var(--sf-surface-playerbar)] border-t border-[var(--sf-border-subtle)]">
         {state.current_track && (
           <div
             onClick={() => setShowNowPlaying(true)}
-            className="mx-3 my-2 px-3 py-2 rounded-xl bg-[#1B202E] border border-[#262C3D] flex items-center gap-3"
+            className="mx-3 my-2 px-3 py-2 rounded-2xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-strong)] flex items-center gap-3"
           >
             <Artwork
               url={state.current_track.artwork_url}
               title={state.current_track.title}
-              className="w-10 h-10 rounded-lg"
+              className="w-10 h-10 rounded-xl"
             />
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-[#F4F6FA] truncate">
+              <p className="text-sm font-semibold text-[var(--sf-text-primary)] truncate">
                 {state.current_track.title}
               </p>
-              <p className="text-xs text-[#9BA3B4] truncate">
+              <p className="text-xs text-[var(--sf-text-secondary)] truncate">
                 {trackArtist(state.current_track)}
               </p>
             </div>
@@ -298,7 +355,7 @@ export default function App() {
                 e.stopPropagation();
                 state.playback_status === "Playing" ? api.pause() : api.resume();
               }}
-              className="p-2 text-[#F4F6FA]"
+              className="p-2 text-[var(--sf-text-primary)]"
             >
               {state.playback_status === "Playing" ? (
                 <Pause className="w-5 h-5" />
@@ -309,7 +366,7 @@ export default function App() {
           </div>
         )}
         <div className="flex items-center justify-around py-2">
-          {navItems.slice(0, 4).concat(navItems[5]).map((item) => {
+          {navItems.map((item) => {
             const active = route === item.id;
             return (
               <button
@@ -317,7 +374,7 @@ export default function App() {
                 type="button"
                 onClick={() => selectRoute(item.id)}
                 className={`flex flex-col items-center gap-1 text-[11px] ${
-                  active ? "text-[#F4F6FA]" : "text-[#6E7687]"
+                  active ? "text-[var(--sf-accent)]" : "text-[var(--sf-text-muted)]"
                 }`}
               >
                 {item.icon}
@@ -348,8 +405,17 @@ export default function App() {
       {showQueue && (
         <QueueOverlay state={state} onDismiss={() => setShowQueue(false)} />
       )}
+      {showOnboarding && (
+        <Onboarding
+          initialName={displayName}
+          onComplete={(nextName) => {
+            setDisplayName(nextName);
+            setShowOnboarding(false);
+          }}
+        />
+      )}
       {toast && (
-        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[#1F2536] border border-[#2E364D] text-xs font-medium text-[#F4F6FA] shadow-lg pointer-events-none">
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[var(--sf-bg-surface)] border border-[var(--sf-border-strong)] text-xs font-medium text-[var(--sf-text-primary)] shadow-lg pointer-events-none">
           {toast}
         </div>
       )}
@@ -359,15 +425,18 @@ export default function App() {
 
 function HomeView({
   state,
+  displayName,
   onOpenQueue,
   onOpenLyrics,
 }: {
   state: AppStateSnapshot;
+  displayName: string;
   onOpenQueue: () => void;
   onOpenLyrics: () => void;
 }) {
   const [filter, setFilter] = useState("All");
   const hero = state.current_track ?? state.history[0] ?? state.favorites[0] ?? null;
+  const greeting = `${getTimeGreeting()}${displayName ? `, ${displayName}` : ""}`;
 
   const recentDistinct = useMemo(() => {
     const seen = new Set<string>();
@@ -417,19 +486,26 @@ function HomeView({
   ];
 
   return (
-    <div className="flex flex-col gap-8 pb-6">
-      <header className="flex flex-wrap items-center gap-5">
-        <h1 className="font-display text-3xl font-bold text-[#F4F6FA]">Listen Now</h1>
+    <div className="flex flex-col gap-8 pb-6 sf-fade-in">
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="font-display text-3xl font-bold text-[var(--sf-text-primary)]">
+            {greeting}
+          </h1>
+          <p className="text-xs text-[var(--sf-text-secondary)] mt-1">
+            Settle in and pick up right where you left off
+          </p>
+        </div>
         <div className="flex items-center gap-2">
           {["All", "Relax", "Mixes", "Focus"].map((chip) => (
             <button
               key={chip}
               type="button"
               onClick={() => setFilter(chip)}
-              className={`px-3.5 py-1 rounded-full text-xs font-medium transition-colors ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors ${
                 filter === chip
-                  ? "bg-[#F4F6FA] text-[#0B0D12]"
-                  : "bg-[#131722] border border-[#1D2230] text-[#9BA3B4] hover:text-[#F4F6FA]"
+                  ? "bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] font-semibold"
+                  : "bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)]"
               }`}
             >
               {chip}
@@ -438,27 +514,34 @@ function HomeView({
         </div>
       </header>
 
-      {/* Bento Hero Row */}
+      {/* Cozy Bento Hero Row */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        <div className="lg:col-span-7 rounded-2xl bg-[#131722] border border-[#1D2230] p-6 flex flex-col sm:flex-row items-center gap-6">
+        <div
+          className="lg:col-span-7 rounded-3xl border border-[var(--sf-border-subtle)] p-6 flex flex-col sm:flex-row items-center gap-6"
+          style={{ background: "var(--sf-grad-hero)" }}
+        >
           <Artwork
             url={hero?.artwork_url}
             title={hero?.title ?? "Softify"}
-            className="w-40 h-40 sm:w-[176px] sm:h-[176px] rounded-2xl border border-[#1D2230]"
+            className="w-40 h-40 sm:w-[176px] sm:h-[176px] rounded-2xl border border-[var(--sf-border-subtle)] shadow-xl"
           />
           <div className="min-w-0 flex-1 w-full flex flex-col gap-3">
-            <div className="flex items-center justify-between text-xs text-[#9BA3B4]">
-              <span>Quick Pick</span>
-              <span className="font-mono-tech">{formatMs(hero?.duration_ms)}</span>
+            <div className="flex items-center justify-between text-xs text-[var(--sf-text-secondary)]">
+              <span className="px-2.5 py-0.5 rounded-full bg-[var(--sf-bg-accent-soft)] text-[var(--sf-accent)] font-medium">
+                {state.current_track ? "Now Playing" : "Quick Pick"}
+              </span>
+              <span className="font-mono-tech text-[var(--sf-text-muted)]">
+                {formatMs(hero?.duration_ms)}
+              </span>
             </div>
             <div>
-              <h2 className="font-display text-2xl font-bold text-[#F4F6FA] truncate">
-                {hero?.title ?? "Ready to stream"}
+              <h2 className="font-display text-2xl font-bold text-[var(--sf-text-primary)] truncate">
+                {hero?.title ?? "Ready to listen"}
               </h2>
-              <p className="text-sm text-[#9BA3B4] truncate">
+              <p className="text-sm text-[var(--sf-text-secondary)] truncate mt-0.5">
                 {hero
                   ? [trackArtist(hero), hero.album].filter(Boolean).join(" · ")
-                  : "Search JioSaavn or YouTube Music to start playback"}
+                  : "Search for your favorite songs or artists to begin"}
               </p>
             </div>
             <div className="flex items-center gap-[3px] h-5">
@@ -469,7 +552,9 @@ function HomeView({
                   style={{
                     height: `${h}%`,
                     backgroundColor:
-                      i / waveHeights.length <= progress ? "#F4F6FA" : "#262C3D",
+                      i / waveHeights.length <= progress
+                        ? "var(--sf-accent)"
+                        : "var(--sf-border-strong)",
                   }}
                 />
               ))}
@@ -479,7 +564,7 @@ function HomeView({
                 <button
                   type="button"
                   onClick={() => api.playTrack(hero)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#F4F6FA] text-[#0B0D12] text-xs font-semibold hover:opacity-90"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] text-xs font-semibold hover:brightness-105"
                 >
                   <Play className="w-3.5 h-3.5 fill-current" />
                   Play Now
@@ -487,7 +572,7 @@ function HomeView({
                 <button
                   type="button"
                   onClick={onOpenQueue}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-[#262C3D] text-xs font-medium text-[#F4F6FA] hover:bg-[#1B202E]"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-[var(--sf-border-strong)] text-xs font-medium text-[var(--sf-text-primary)] hover:bg-[var(--sf-surface-card-hover)]"
                 >
                   <ListMusic className="w-3.5 h-3.5" />
                   Queue
@@ -496,7 +581,7 @@ function HomeView({
                   type="button"
                   disabled={!state.current_track}
                   onClick={onOpenLyrics}
-                  className="p-2 rounded-full border border-[#262C3D] text-[#9BA3B4] hover:text-[#F4F6FA] hover:bg-[#1B202E]"
+                  className="p-2 rounded-full border border-[var(--sf-border-strong)] text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)] hover:bg-[var(--sf-surface-card-hover)] disabled:opacity-40"
                 >
                   <Mic2 className="w-4 h-4" />
                 </button>
@@ -507,19 +592,23 @@ function HomeView({
 
         {jumpBackIn.length > 0 && (
           <div className="lg:col-span-5 flex flex-col gap-3">
-            <h3 className="text-base font-semibold text-[#F4F6FA]">Jump Back In</h3>
+            <h3 className="text-base font-semibold text-[var(--sf-text-primary)]">Jump Back In</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1">
               {jumpBackIn.map((t) => (
                 <button
                   key={`jbi-${trackKey(t)}`}
                   type="button"
                   onClick={() => api.playTrack(t)}
-                  className="flex items-center gap-3 p-3 rounded-xl bg-[#131722] border border-[#1D2230] hover:bg-[#1B202E] transition-colors text-left"
+                  className="flex items-center gap-3 p-3 rounded-2xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] hover:bg-[var(--sf-surface-card-hover)] transition-colors text-left"
                 >
-                  <Artwork url={t.artwork_url} title={t.title} className="w-12 h-12 rounded-lg" />
+                  <Artwork url={t.artwork_url} title={t.title} className="w-12 h-12 rounded-xl" />
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-semibold text-[#F4F6FA] truncate">{t.title}</p>
-                    <p className="text-[11px] text-[#9BA3B4] truncate">{trackArtist(t)}</p>
+                    <p className="text-xs font-semibold text-[var(--sf-text-primary)] truncate">
+                      {t.title}
+                    </p>
+                    <p className="text-[11px] text-[var(--sf-text-secondary)] truncate">
+                      {trackArtist(t)}
+                    </p>
                   </div>
                 </button>
               ))}
@@ -530,7 +619,7 @@ function HomeView({
 
       {recentDistinct.length > 0 && (
         <section className="flex flex-col gap-3">
-          <h3 className="text-lg font-semibold text-[#F4F6FA]">Recently Played</h3>
+          <h3 className="text-lg font-semibold text-[var(--sf-text-primary)]">Recently Played</h3>
           <div className="flex gap-4 overflow-x-auto pb-2">
             {recentDistinct.slice(0, 12).map((t) => (
               <SquareCard key={`rp-${trackKey(t)}`} track={t} />
@@ -541,7 +630,9 @@ function HomeView({
 
       {recommended.length > 0 && (
         <section className="flex flex-col gap-3">
-          <h3 className="text-lg font-semibold text-[#F4F6FA]">Recommended For You</h3>
+          <h3 className="text-lg font-semibold text-[var(--sf-text-primary)]">
+            Recommended For You
+          </h3>
           <div className="flex gap-4 overflow-x-auto pb-2">
             {recommended.map((t) => (
               <SquareCard key={`rec-${trackKey(t)}`} track={t} />
@@ -552,8 +643,8 @@ function HomeView({
 
       {state.favorites.length > 0 && (
         <section className="flex flex-col gap-2">
-          <h3 className="text-lg font-semibold text-[#F4F6FA]">Favorites</h3>
-          <div className="rounded-2xl bg-[#131722] border border-[#1D2230] px-2">
+          <h3 className="text-lg font-semibold text-[var(--sf-text-primary)]">Favorites</h3>
+          <div className="rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] px-2 py-1">
             {state.favorites.slice(0, 10).map((t) => (
               <TrackRow key={`fav-${trackKey(t)}`} track={t} isFavorite />
             ))}
@@ -569,17 +660,23 @@ function SquareCard({ track }: { track: TrackMeta }) {
     <button
       type="button"
       onClick={() => api.playTrack(track)}
-      className="group w-[164px] shrink-0 rounded-2xl bg-[#131722] border border-[#1D2230] hover:bg-[#1B202E] transition-colors p-3 flex flex-col gap-2.5 text-left"
+      className="group w-[164px] shrink-0 rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] hover:bg-[var(--sf-surface-card-hover)] transition-colors p-3 flex flex-col gap-2.5 text-left"
     >
       <div className="relative w-[140px] h-[140px]">
-        <Artwork url={track.artwork_url} title={track.title} className="w-[140px] h-[140px] rounded-xl" />
-        <span className="absolute bottom-2 right-2 w-8 h-8 rounded-full bg-[#F4F6FA] text-[#0B0D12] flex items-center justify-center shadow-lg opacity-90 group-hover:scale-105 transition-transform">
+        <Artwork
+          url={track.artwork_url}
+          title={track.title}
+          className="w-[140px] h-[140px] rounded-2xl"
+        />
+        <span className="absolute bottom-2 right-2 w-8 h-8 rounded-full bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] flex items-center justify-center shadow-lg opacity-95 group-hover:scale-105 transition-transform">
           <Play className="w-4 h-4 fill-current ml-0.5" />
         </span>
       </div>
       <div className="min-w-0 w-full">
-        <p className="text-sm font-semibold text-[#F4F6FA] truncate">{track.title}</p>
-        <p className="text-xs text-[#9BA3B4] truncate">{trackArtist(track)}</p>
+        <p className="text-sm font-semibold text-[var(--sf-text-primary)] truncate">
+          {track.title}
+        </p>
+        <p className="text-xs text-[var(--sf-text-secondary)] truncate">{trackArtist(track)}</p>
       </div>
     </button>
   );
@@ -589,7 +686,6 @@ function SearchView({ state }: { state: AppStateSnapshot }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<TrackMeta[]>([]);
   const [searching, setSearching] = useState(false);
-  const [filter, setFilter] = useState("All");
   const favSet = useMemo(() => new Set(state.favorites.map(trackKey)), [state.favorites]);
 
   const runSearch = async (q: string) => {
@@ -602,24 +698,18 @@ function SearchView({ state }: { state: AppStateSnapshot }) {
     }
   };
 
-  const filtered = useMemo(() => {
-    if (filter === "JioSaavn") return results.filter((r) => r.provider === "jiosaavn");
-    if (filter === "YT Music") return results.filter((r) => r.provider === "ytmusic");
-    return results;
-  }, [results, filter]);
-
   const genres = [
-    ["Bollywood Hits", "Hindi · Soundtracks", "#28354E"],
-    ["Lo-Fi & Chill", "Focus · Late Night", "#243A36"],
-    ["Romantic", "Love & Soul", "#3E2634"],
-    ["Pop", "Charts & Hits", "#2E2A4A"],
-    ["Hip-Hop", "Beats & Bars", "#3A3022"],
-    ["Indie", "Alternative", "#1F3242"],
+    ["Bollywood Hits", "Hindi · Soundtracks", "#332520"],
+    ["Lo-Fi & Chill", "Focus · Late Night", "#24302A"],
+    ["Romantic", "Love & Soul", "#392329"],
+    ["Pop", "Charts & Hits", "#2B2639"],
+    ["Hip-Hop", "Beats & Bars", "#362C1E"],
+    ["Indie", "Alternative & Acoustic", "#202D36"],
   ];
 
   return (
-    <div className="flex flex-col gap-5 pb-6">
-      <h1 className="font-display text-3xl font-bold text-[#F4F6FA]">Search</h1>
+    <div className="flex flex-col gap-5 pb-6 sf-fade-in">
+      <h1 className="font-display text-3xl font-bold text-[var(--sf-text-primary)]">Search</h1>
 
       <form
         onSubmit={(e) => {
@@ -629,43 +719,26 @@ function SearchView({ state }: { state: AppStateSnapshot }) {
         className="flex items-center gap-3"
       >
         <div className="relative flex-1">
-          <Search className="w-4 h-4 text-[#9BA3B4] absolute left-4 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-[var(--sf-text-secondary)] absolute left-4 top-1/2 -translate-y-1/2" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Artists, songs, albums, or moods"
-            className="w-full pl-11 pr-4 py-2.5 rounded-full bg-[#131722] border border-[#262C3D] text-sm text-[#F4F6FA] placeholder-[#6E7687] focus:outline-none focus:border-[#F4F6FA]"
+            className="w-full pl-11 pr-4 py-2.5 rounded-full bg-[var(--sf-surface-card)] border border-[var(--sf-border-strong)] text-sm text-[var(--sf-text-primary)] placeholder-[var(--sf-text-muted)] focus:outline-none focus:border-[var(--sf-accent)]"
           />
         </div>
         <button
           type="submit"
           disabled={searching || !query.trim()}
-          className="px-5 py-2.5 rounded-full bg-[#F4F6FA] text-[#0B0D12] text-sm font-semibold disabled:opacity-50"
+          className="px-5 py-2.5 rounded-full bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] text-sm font-semibold disabled:opacity-50"
         >
           {searching ? "Searching..." : "Search"}
         </button>
       </form>
 
-      <div className="flex items-center gap-2">
-        {["All", "JioSaavn", "YT Music"].map((chip) => (
-          <button
-            key={chip}
-            type="button"
-            onClick={() => setFilter(chip)}
-            className={`px-3.5 py-1 rounded-full text-xs font-medium ${
-              filter === chip
-                ? "bg-[#F4F6FA] text-[#0B0D12]"
-                : "bg-[#131722] border border-[#1D2230] text-[#9BA3B4]"
-            }`}
-          >
-            {chip}
-          </button>
-        ))}
-      </div>
-
-      {filtered.length === 0 ? (
+      {results.length === 0 ? (
         <div className="flex flex-col gap-3">
-          <h2 className="text-lg font-semibold text-[#F4F6FA]">Browse Genres</h2>
+          <h2 className="text-lg font-semibold text-[var(--sf-text-primary)]">Browse Moods</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {genres.map(([title, sub, bg]) => (
               <button
@@ -676,10 +749,10 @@ function SearchView({ state }: { state: AppStateSnapshot }) {
                   runSearch(title);
                 }}
                 style={{ backgroundColor: bg }}
-                className="h-24 rounded-2xl border border-[#1D2230] p-4 flex flex-col justify-between text-left hover:opacity-90 transition-opacity"
+                className="h-24 rounded-3xl border border-[var(--sf-border-subtle)] p-4 flex flex-col justify-between text-left hover:brightness-110 transition-all"
               >
-                <span className="text-base font-bold text-[#F4F6FA]">{title}</span>
-                <span className="text-xs text-[#9BA3B4]">{sub}</span>
+                <span className="text-base font-bold text-[var(--sf-text-primary)]">{title}</span>
+                <span className="text-xs text-[var(--sf-text-secondary)]">{sub}</span>
               </button>
             ))}
           </div>
@@ -687,10 +760,10 @@ function SearchView({ state }: { state: AppStateSnapshot }) {
       ) : (
         <div className="flex flex-col gap-5">
           <div>
-            <p className="text-sm font-medium text-[#9BA3B4] mb-2">Top Result</p>
+            <p className="text-sm font-medium text-[var(--sf-text-secondary)] mb-2">Top Result</p>
             <div
               onClick={() =>
-                api.playTrack(filtered[0]).catch((err) =>
+                api.playTrack(results[0]).catch((err) =>
                   window.dispatchEvent(
                     new CustomEvent("softify:toast", {
                       detail: `Playback failed: ${String(err)}`,
@@ -698,24 +771,25 @@ function SearchView({ state }: { state: AppStateSnapshot }) {
                   ),
                 )
               }
-              className="rounded-2xl bg-[#131722] border border-[#1D2230] p-4 flex items-center gap-4 cursor-pointer hover:bg-[#1B202E]"
+              className="rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] p-4 flex items-center gap-4 cursor-pointer hover:bg-[var(--sf-surface-card-hover)]"
             >
               <Artwork
-                url={filtered[0].artwork_url}
-                title={filtered[0].title}
-                className="w-20 h-20 rounded-xl"
+                url={results[0].artwork_url}
+                title={results[0].title}
+                className="w-20 h-20 rounded-2xl"
               />
               <div className="min-w-0 flex-1">
-                <h3 className="font-display text-xl font-bold text-[#F4F6FA] truncate">
-                  {filtered[0].title}
+                <h3 className="font-display text-xl font-bold text-[var(--sf-text-primary)] truncate">
+                  {results[0].title}
                 </h3>
-                <p className="text-sm text-[#9BA3B4] truncate">
-                  {trackArtist(filtered[0])} · {filtered[0].provider.toUpperCase()}
+                <p className="text-sm text-[var(--sf-text-secondary)] truncate">
+                  {trackArtist(results[0])}
+                  {results[0].album ? ` · ${results[0].album}` : ""}
                 </p>
               </div>
               <button
                 type="button"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#F4F6FA] text-[#0B0D12] text-xs font-semibold"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] text-xs font-semibold"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
                 Play
@@ -724,9 +798,9 @@ function SearchView({ state }: { state: AppStateSnapshot }) {
           </div>
 
           <div>
-            <p className="text-sm font-medium text-[#9BA3B4] mb-2">Tracks</p>
-            <div className="rounded-2xl bg-[#131722] border border-[#1D2230] px-2">
-              {filtered.map((t, i) => (
+            <p className="text-sm font-medium text-[var(--sf-text-secondary)] mb-2">Tracks</p>
+            <div className="rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] px-2 py-1">
+              {results.map((t, i) => (
                 <TrackRow
                   key={`sr-${i}-${trackKey(t)}`}
                   track={t}
@@ -769,7 +843,10 @@ function LibraryView({
     setImporting(true);
     setImportStatus("Fetching & matching tracks...");
     try {
-      const res = await api.importSpotifyPlaylist(importInput.trim(), importName.trim() || undefined);
+      const res = await api.importSpotifyPlaylist(
+        importInput.trim(),
+        importName.trim() || undefined,
+      );
       setImportStatus(
         `Imported "${res.playlist_name}": ${res.matched} matched, ${res.needs_review} review, ${res.failed} failed (of ${res.total})`,
       );
@@ -783,8 +860,8 @@ function LibraryView({
   };
 
   return (
-    <div className="flex flex-col gap-5 pb-6">
-      <h1 className="font-display text-3xl font-bold text-[#F4F6FA]">Library</h1>
+    <div className="flex flex-col gap-5 pb-6 sf-fade-in">
+      <h1 className="font-display text-3xl font-bold text-[var(--sf-text-primary)]">Library</h1>
       <div className="flex items-center gap-2">
         {(
           [
@@ -799,8 +876,8 @@ function LibraryView({
             onClick={() => setTab(id)}
             className={`px-4 py-1.5 rounded-full text-xs font-medium ${
               tab === id
-                ? "bg-[#F4F6FA] text-[#0B0D12]"
-                : "bg-[#131722] border border-[#1D2230] text-[#9BA3B4]"
+                ? "bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] font-semibold"
+                : "bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] text-[var(--sf-text-secondary)]"
             }`}
           >
             {label}
@@ -815,12 +892,12 @@ function LibraryView({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="New playlist name"
-              className="flex-1 px-4 py-2 rounded-full bg-[#131722] border border-[#262C3D] text-sm text-[#F4F6FA] placeholder-[#6E7687] focus:outline-none focus:border-[#F4F6FA]"
+              className="flex-1 px-4 py-2 rounded-full bg-[var(--sf-surface-card)] border border-[var(--sf-border-strong)] text-sm text-[var(--sf-text-primary)] placeholder-[var(--sf-text-muted)] focus:outline-none focus:border-[var(--sf-accent)]"
             />
             <button
               type="submit"
               disabled={!name.trim()}
-              className="inline-flex items-center gap-1 px-4 py-2 rounded-full bg-[#F4F6FA] text-[#0B0D12] text-xs font-semibold disabled:opacity-50"
+              className="inline-flex items-center gap-1 px-4 py-2 rounded-full bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] text-xs font-semibold disabled:opacity-50"
             >
               <Plus className="w-3.5 h-3.5" />
               Create
@@ -829,14 +906,14 @@ function LibraryView({
 
           <form
             onSubmit={runImport}
-            className="rounded-2xl bg-[#131722] border border-[#1D2230] p-4 flex flex-col gap-3 max-w-2xl"
+            className="rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] p-4 flex flex-col gap-3 max-w-2xl"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-semibold text-[#F4F6FA]">
-                Import Spotify Playlist (Link or CSV)
+              <span className="text-sm font-semibold text-[var(--sf-text-primary)]">
+                Import Playlist (Link or CSV)
               </span>
-              <span className="font-mono-tech text-[10px] text-[#9BA3B4]">
-                NO API KEY · NO RATE LIMIT
+              <span className="text-[11px] text-[var(--sf-text-muted)]">
+                Instant local matching
               </span>
             </div>
             <div className="flex flex-col sm:flex-row gap-2">
@@ -844,24 +921,24 @@ function LibraryView({
                 value={importInput}
                 onChange={(e) => setImportInput(e.target.value)}
                 placeholder="Paste Spotify playlist URL/ID or Exportify CSV..."
-                className="flex-1 px-3.5 py-2 rounded-xl bg-[#0B0D12] border border-[#262C3D] text-xs text-[#F4F6FA] placeholder-[#6E7687] focus:outline-none focus:border-[#F4F6FA]"
+                className="flex-1 px-3.5 py-2 rounded-xl bg-[var(--sf-surface-input)] border border-[var(--sf-border-strong)] text-xs text-[var(--sf-text-primary)] placeholder-[var(--sf-text-muted)] focus:outline-none focus:border-[var(--sf-accent)]"
               />
               <input
                 value={importName}
                 onChange={(e) => setImportName(e.target.value)}
                 placeholder="Custom name (optional)"
-                className="sm:w-44 px-3.5 py-2 rounded-xl bg-[#0B0D12] border border-[#262C3D] text-xs text-[#F4F6FA] placeholder-[#6E7687] focus:outline-none focus:border-[#F4F6FA]"
+                className="sm:w-44 px-3.5 py-2 rounded-xl bg-[var(--sf-surface-input)] border border-[var(--sf-border-strong)] text-xs text-[var(--sf-text-primary)] placeholder-[var(--sf-text-muted)] focus:outline-none focus:border-[var(--sf-accent)]"
               />
               <button
                 type="submit"
                 disabled={importing || !importInput.trim()}
-                className="px-4 py-2 rounded-xl bg-[#F4F6FA] text-[#0B0D12] text-xs font-semibold disabled:opacity-50"
+                className="px-4 py-2 rounded-xl bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] text-xs font-semibold disabled:opacity-50"
               >
                 {importing ? "Importing..." : "Import"}
               </button>
             </div>
             {importStatus && (
-              <p className="font-mono-tech text-[11px] text-[#9BA3B4]">{importStatus}</p>
+              <p className="text-xs text-[var(--sf-text-secondary)]">{importStatus}</p>
             )}
           </form>
 
@@ -870,18 +947,26 @@ function LibraryView({
               <div
                 key={pl.id}
                 onClick={() => onOpenPlaylist(pl)}
-                className="group flex items-center gap-3 p-3.5 rounded-2xl bg-[#131722] border border-[#1D2230] hover:bg-[#1B202E] cursor-pointer text-left"
+                className="group flex items-center gap-3 p-3.5 rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] hover:bg-[var(--sf-surface-card-hover)] cursor-pointer text-left"
               >
                 {pl.artwork_url ? (
-                  <Artwork url={pl.artwork_url} title={pl.name} className="w-14 h-14 rounded-xl" />
+                  <Artwork
+                    url={pl.artwork_url}
+                    title={pl.name}
+                    className="w-14 h-14 rounded-2xl"
+                  />
                 ) : (
-                  <div className="w-14 h-14 rounded-xl shrink-0 bg-gradient-to-br from-[#232A3E] to-[#161B29] border border-[#2A3248] flex items-center justify-center text-[#9BA3B4]">
+                  <div className="w-14 h-14 rounded-2xl shrink-0 bg-[var(--sf-bg-surface)] border border-[var(--sf-border-strong)] flex items-center justify-center text-[var(--sf-text-secondary)]">
                     <ListMusic className="w-6 h-6" />
                   </div>
                 )}
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-[#F4F6FA] truncate">{pl.name}</p>
-                  <p className="text-xs text-[#9BA3B4]">{pl.track_count} tracks</p>
+                  <p className="text-sm font-semibold text-[var(--sf-text-primary)] truncate">
+                    {pl.name}
+                  </p>
+                  <p className="text-xs text-[var(--sf-text-secondary)]">
+                    {pl.track_count} tracks
+                  </p>
                 </div>
                 <button
                   type="button"
@@ -894,7 +979,7 @@ function LibraryView({
                       ),
                     );
                   }}
-                  className="p-2 rounded-full text-[#6E7687] hover:text-[#FF5449] hover:bg-[#262C3D]/70 opacity-0 group-hover:opacity-100 transition-opacity"
+                  className="p-2 rounded-full text-[var(--sf-text-muted)] hover:text-[var(--sf-danger)] hover:bg-[var(--sf-bg-surface-hover)] opacity-0 group-hover:opacity-100 transition-opacity"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -905,7 +990,7 @@ function LibraryView({
       )}
 
       {tab === "likes" && (
-        <div className="rounded-2xl bg-[#131722] border border-[#1D2230] px-2">
+        <div className="rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] px-2 py-1">
           {state.favorites.map((t, i) => (
             <TrackRow key={`lk-${i}-${trackKey(t)}`} track={t} isFavorite />
           ))}
@@ -913,7 +998,7 @@ function LibraryView({
       )}
 
       {tab === "history" && (
-        <div className="rounded-2xl bg-[#131722] border border-[#1D2230] px-2">
+        <div className="rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] px-2 py-1">
           {state.history.map((t, i) => (
             <TrackRow
               key={`hs-${i}-${trackKey(t)}`}
@@ -969,19 +1054,19 @@ function PlaylistDetailView({
   };
 
   return (
-    <div className="flex flex-col gap-5 pb-6">
+    <div className="flex flex-col gap-5 pb-6 sf-fade-in">
       <div className="flex items-center gap-3 flex-wrap">
         <button
           type="button"
           onClick={onBack}
-          className="p-2 rounded-full bg-[#131722] border border-[#1D2230] text-[#F4F6FA]"
+          className="p-2 rounded-full bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] text-[var(--sf-text-primary)]"
         >
           <ArrowLeft className="w-4 h-4" />
         </button>
         {playlist.artwork_url ? (
-          <Artwork url={playlist.artwork_url} title={plName} className="w-12 h-12 rounded-xl" />
+          <Artwork url={playlist.artwork_url} title={plName} className="w-12 h-12 rounded-2xl" />
         ) : (
-          <div className="w-12 h-12 rounded-xl shrink-0 bg-gradient-to-br from-[#232A3E] to-[#161B29] border border-[#2A3248] flex items-center justify-center text-[#9BA3B4]">
+          <div className="w-12 h-12 rounded-2xl shrink-0 bg-[var(--sf-bg-surface)] border border-[var(--sf-border-strong)] flex items-center justify-center text-[var(--sf-text-secondary)]">
             <ListMusic className="w-5 h-5" />
           </div>
         )}
@@ -992,11 +1077,11 @@ function PlaylistDetailView({
                 value={draftName}
                 onChange={(e) => setDraftName(e.target.value)}
                 autoFocus
-                className="px-3 py-1 rounded-lg bg-[#131722] border border-[#262C3D] text-sm text-[#F4F6FA] focus:outline-none focus:border-[#F4F6FA]"
+                className="px-3 py-1 rounded-xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-strong)] text-sm text-[var(--sf-text-primary)] focus:outline-none focus:border-[var(--sf-accent)]"
               />
               <button
                 type="submit"
-                className="p-1.5 rounded-full bg-[#F4F6FA] text-[#0B0D12]"
+                className="p-1.5 rounded-full bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)]"
                 title="Save name"
               >
                 <Check className="w-3.5 h-3.5" />
@@ -1004,20 +1089,20 @@ function PlaylistDetailView({
             </form>
           ) : (
             <div className="flex items-center gap-2">
-              <h1 className="font-display text-2xl font-bold text-[#F4F6FA] truncate">
+              <h1 className="font-display text-2xl font-bold text-[var(--sf-text-primary)] truncate">
                 {plName}
               </h1>
               <button
                 type="button"
                 title="Rename playlist"
                 onClick={() => setRenaming(true)}
-                className="p-1.5 rounded-full text-[#9BA3B4] hover:text-[#F4F6FA] hover:bg-[#1B202E]"
+                className="p-1.5 rounded-full text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)] hover:bg-[var(--sf-surface-card-hover)]"
               >
                 <Pencil className="w-3.5 h-3.5" />
               </button>
             </div>
           )}
-          <p className="text-xs text-[#9BA3B4]">{tracks.length} tracks</p>
+          <p className="text-xs text-[var(--sf-text-secondary)]">{tracks.length} tracks</p>
         </div>
         <div className="flex items-center gap-2">
           {tracks.length > 0 && (
@@ -1025,7 +1110,7 @@ function PlaylistDetailView({
               <button
                 type="button"
                 onClick={() => api.playTrack(tracks[0])}
-                className="px-4 py-2 rounded-full bg-[#F4F6FA] text-[#0B0D12] text-xs font-semibold"
+                className="px-4 py-2 rounded-full bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] text-xs font-semibold"
               >
                 Play All
               </button>
@@ -1041,7 +1126,7 @@ function PlaylistDetailView({
                     }),
                   );
                 }}
-                className="px-3.5 py-2 rounded-full bg-[#1B202E] text-[#F4F6FA] text-xs font-medium border border-[#262C3D]"
+                className="px-3.5 py-2 rounded-full bg-[var(--sf-surface-card)] text-[var(--sf-text-primary)] text-xs font-medium border border-[var(--sf-border-strong)]"
               >
                 Queue All
               </button>
@@ -1058,14 +1143,14 @@ function PlaylistDetailView({
                 onBack();
               });
             }}
-            className="p-2 rounded-full bg-[#1B202E] text-[#9BA3B4] hover:text-[#FF5449] border border-[#262C3D]"
+            className="p-2 rounded-full bg-[var(--sf-surface-card)] text-[var(--sf-text-secondary)] hover:text-[var(--sf-danger)] border border-[var(--sf-border-strong)]"
           >
             <Trash2 className="w-4 h-4" />
           </button>
         </div>
       </div>
 
-      <div className="rounded-2xl bg-[#131722] border border-[#1D2230] px-2">
+      <div className="rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] px-2 py-1">
         {tracks.map((t, i) => (
           <TrackRow
             key={`pl-${i}-${trackKey(t)}`}
@@ -1114,36 +1199,32 @@ function ArtistProfileView({
   }, [artistName]);
 
   return (
-    <div className="flex flex-col gap-6 pb-6">
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1B2236] via-[#131722] to-[#0E111A] border border-[#262C3D] p-6">
-        {profile?.artwork_url && (
-          <img
-            src={profile.artwork_url}
-            alt=""
-            className="absolute inset-0 w-full h-full object-cover opacity-20 blur-2xl scale-110 pointer-events-none"
-          />
-        )}
+    <div className="flex flex-col gap-6 pb-6 sf-fade-in">
+      <div
+        className="relative overflow-hidden rounded-3xl border border-[var(--sf-border-strong)] p-6"
+        style={{ background: "var(--sf-grad-artist)" }}
+      >
         <div className="relative flex flex-col sm:flex-row sm:items-end gap-5">
           <button
             type="button"
             onClick={onBack}
-            className="self-start sm:self-start p-2 rounded-full bg-[#0B0D12]/60 border border-white/10 text-[#F4F6FA]"
+            className="self-start p-2 rounded-full bg-[var(--sf-bg-base)]/70 border border-[var(--sf-border-strong)] text-[var(--sf-text-primary)]"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
           <Artwork
             url={profile?.artwork_url ?? null}
             title={artistName}
-            className="w-24 h-24 rounded-full border-2 border-white/15 shadow-2xl"
+            className="w-24 h-24 rounded-full border-2 border-[var(--sf-accent)]/40 shadow-2xl"
           />
           <div className="flex-1 min-w-0">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/10 text-[10px] font-mono-tech uppercase tracking-wider text-[#E2E8F5]">
-              Artist Profile
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--sf-bg-accent-soft)] text-[11px] font-medium text-[var(--sf-accent)]">
+              Artist
             </span>
-            <h1 className="font-display text-3xl md:text-4xl font-extrabold text-[#F4F6FA] truncate mt-1.5">
+            <h1 className="font-display text-3xl md:text-4xl font-extrabold text-[var(--sf-text-primary)] truncate mt-1.5">
               {profile?.name ?? artistName}
             </h1>
-            <p className="text-xs text-[#9BA3B4] mt-1">
+            <p className="text-xs text-[var(--sf-text-secondary)] mt-1">
               {loading
                 ? "Loading discography..."
                 : `${profile?.top_tracks.length ?? 0} top tracks · ${
@@ -1156,7 +1237,7 @@ function ArtistProfileView({
               <button
                 type="button"
                 onClick={() => api.playTrack(profile.top_tracks[0])}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#F4F6FA] text-[#0B0D12] text-xs font-semibold"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] text-xs font-semibold"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
                 Play Top
@@ -1173,7 +1254,7 @@ function ArtistProfileView({
                     }),
                   );
                 }}
-                className="px-3.5 py-2 rounded-full bg-[#1B202E] text-[#F4F6FA] text-xs font-medium border border-[#262C3D]"
+                className="px-3.5 py-2 rounded-full bg-[var(--sf-surface-card)] text-[var(--sf-text-primary)] text-xs font-medium border border-[var(--sf-border-strong)]"
               >
                 Queue Top
               </button>
@@ -1183,10 +1264,14 @@ function ArtistProfileView({
       </div>
 
       <section className="flex flex-col gap-3">
-        <h2 className="font-display text-lg font-bold text-[#F4F6FA]">Popular Tracks</h2>
-        <div className="rounded-2xl bg-[#131722] border border-[#1D2230] px-2">
+        <h2 className="font-display text-lg font-bold text-[var(--sf-text-primary)]">
+          Popular Tracks
+        </h2>
+        <div className="rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] px-2 py-1">
           {loading ? (
-            <p className="text-xs text-[#9BA3B4] p-4">Fetching tracks for {artistName}...</p>
+            <p className="text-xs text-[var(--sf-text-secondary)] p-4">
+              Fetching tracks for {artistName}...
+            </p>
           ) : profile && profile.top_tracks.length > 0 ? (
             profile.top_tracks.map((t, i) => (
               <TrackRow
@@ -1196,29 +1281,41 @@ function ArtistProfileView({
               />
             ))
           ) : (
-            <p className="text-xs text-[#9BA3B4] p-4">No tracks found for this artist.</p>
+            <p className="text-xs text-[var(--sf-text-secondary)] p-4">
+              No tracks found for this artist.
+            </p>
           )}
         </div>
       </section>
 
       {profile && profile.albums.length > 0 && (
         <section className="flex flex-col gap-3">
-          <h2 className="font-display text-lg font-bold text-[#F4F6FA]">Albums & Singles</h2>
+          <h2 className="font-display text-lg font-bold text-[var(--sf-text-primary)]">
+            Albums & Singles
+          </h2>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
             {profile.albums.map((alb) => (
               <div
                 key={alb.title}
-                className="rounded-2xl bg-[#131722] border border-[#1D2230] p-3 flex flex-col gap-2"
+                className="rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] p-3 flex flex-col gap-2"
               >
                 {alb.artwork_url ? (
-                  <Artwork url={alb.artwork_url} title={alb.title} className="w-full aspect-square rounded-xl" />
+                  <Artwork
+                    url={alb.artwork_url}
+                    title={alb.title}
+                    className="w-full aspect-square rounded-2xl"
+                  />
                 ) : (
-                  <div className="w-full aspect-square rounded-xl bg-[#1B202E] flex items-center justify-center text-[#6E7687]">
+                  <div className="w-full aspect-square rounded-2xl bg-[var(--sf-bg-surface)] flex items-center justify-center text-[var(--sf-text-muted)]">
                     <Disc3 className="w-8 h-8" />
                   </div>
                 )}
-                <p className="text-xs font-semibold text-[#F4F6FA] truncate">{alb.title}</p>
-                <p className="text-[11px] text-[#9BA3B4]">{alb.track_count} tracks</p>
+                <p className="text-xs font-semibold text-[var(--sf-text-primary)] truncate">
+                  {alb.title}
+                </p>
+                <p className="text-[11px] text-[var(--sf-text-secondary)]">
+                  {alb.track_count} tracks
+                </p>
               </div>
             ))}
           </div>
@@ -1240,12 +1337,14 @@ function SwitchToggle({
       type="button"
       onClick={onToggle}
       className={`w-11 h-6 rounded-full transition-colors p-0.5 shrink-0 ${
-        enabled ? "bg-[#F4F6FA]" : "bg-[#262C3D]"
+        enabled ? "bg-[var(--sf-accent)]" : "bg-[var(--sf-border-strong)]"
       }`}
     >
       <div
         className={`w-5 h-5 rounded-full transition-transform ${
-          enabled ? "translate-x-5 bg-[#0B0D12]" : "translate-x-0 bg-[#9BA3B4]"
+          enabled
+            ? "translate-x-5 bg-[var(--sf-accent-contrast)]"
+            : "translate-x-0 bg-[var(--sf-text-secondary)]"
         }`}
       />
     </button>
@@ -1327,13 +1426,15 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
   const [wideningEnabled, setWideningEnabled] = useState(init.wideningEnabled);
   const [widening3d, setWidening3d] = useState(init.widening3d);
   const [eightDEnabled, setEightDEnabled] = useState(init.eightDEnabled);
-  const [eightDPreset, setEightDPreset] = useState<"Chill" | "Balanced" | "Extreme">(init.eightDPreset);
+  const [eightDPreset, setEightDPreset] = useState<"Chill" | "Balanced" | "Extreme">(
+    init.eightDPreset,
+  );
   const [eightDSpeed, setEightDSpeed] = useState(init.eightDSpeed);
   const [eightDDepth, setEightDDepth] = useState(init.eightDDepth);
   const [reverbEnabled, setReverbEnabled] = useState(init.reverbEnabled);
-  const [reverbPreset, setReverbPreset] = useState<"Room" | "Studio" | "Hall" | "Cathedral" | "Dreamy">(
-    init.reverbPreset,
-  );
+  const [reverbPreset, setReverbPreset] = useState<
+    "Room" | "Studio" | "Hall" | "Cathedral" | "Dreamy"
+  >(init.reverbPreset);
   const [reverbMix, setReverbMix] = useState(init.reverbMix);
   const [reverbRoom, setReverbRoom] = useState(init.reverbRoom);
   const [reverbDamp, setReverbDamp] = useState(init.reverbDamp);
@@ -1390,7 +1491,7 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
 
   const reportErr = (err: unknown) => {
     window.dispatchEvent(
-      new CustomEvent("softify:toast", { detail: `Audio Lab error: ${String(err)}` }),
+      new CustomEvent("softify:toast", { detail: `Audio update failed: ${String(err)}` }),
     );
   };
 
@@ -1422,7 +1523,22 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
       .catch(reportErr);
   };
 
-  const bands = ["32", "64", "125", "250", "500", "1k", "2k", "3k", "4k", "6k", "8k", "10k", "12k", "16k"];
+  const bands = [
+    "32",
+    "64",
+    "125",
+    "250",
+    "500",
+    "1k",
+    "2k",
+    "3k",
+    "4k",
+    "6k",
+    "8k",
+    "10k",
+    "12k",
+    "16k",
+  ];
   const presetGains: Record<string, number[]> = {
     Flat: Array(14).fill(0),
     "AutoEQ · Harman": [4.5, 3.5, 1.5, -0.5, -1.0, 0.5, 2.0, 3.0, 3.5, 2.5, 1.5, 2.0, 1.0, 0.0],
@@ -1448,20 +1564,26 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
   };
 
   return (
-    <div className="flex flex-col gap-6 pb-6">
+    <div className="flex flex-col gap-6 pb-6 sf-fade-in">
       <div className="flex items-center justify-between gap-4">
-        <h1 className="font-display text-3xl font-bold text-[#F4F6FA]">Audio Lab</h1>
-        <span className="px-3 py-1 rounded-full bg-[#1F2536] border border-[#262C3D] font-mono-tech text-[11px] text-[#E2E8F5]">
-          32-BIT FLOAT · MOCHY DSP
+        <h1 className="font-display text-3xl font-bold text-[var(--sf-text-primary)]">
+          Audio Lab
+        </h1>
+        <span className="px-3.5 py-1 rounded-full bg-[var(--sf-surface-pill)] border border-[var(--sf-border-subtle)] text-xs font-medium text-[var(--sf-text-secondary)]">
+          Audio Preferences
         </span>
       </div>
 
       {/* Equalizer Card with ON/OFF Toggle */}
-      <div className="rounded-2xl bg-[#131722] border border-[#1D2230] p-5 flex flex-col gap-4">
+      <div className="rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] p-5 flex flex-col gap-4">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-[#F4F6FA]">14-Band Parametric Equalizer</h2>
-            <p className="text-xs text-[#9BA3B4]">{eqEnabled ? preset : "Bypassed"}</p>
+            <h2 className="text-base font-semibold text-[var(--sf-text-primary)]">
+              14-Band Equalizer
+            </h2>
+            <p className="text-xs text-[var(--sf-text-secondary)]">
+              {eqEnabled ? preset : "Bypassed"}
+            </p>
           </div>
           <SwitchToggle
             enabled={eqEnabled}
@@ -1485,8 +1607,8 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
               }}
               className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap disabled:opacity-40 ${
                 preset === p
-                  ? "bg-[#F4F6FA] text-[#0B0D12]"
-                  : "bg-[#1B202E] text-[#9BA3B4] hover:text-[#F4F6FA]"
+                  ? "bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] font-semibold"
+                  : "bg-[var(--sf-bg-surface)] text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)]"
               }`}
             >
               {p}
@@ -1494,10 +1616,14 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
           ))}
         </div>
 
-        <div className={`flex flex-col gap-4 ${eqEnabled ? "" : "opacity-40 pointer-events-none"}`}>
+        <div
+          className={`flex flex-col gap-4 ${eqEnabled ? "" : "opacity-40 pointer-events-none"}`}
+        >
           <div className="flex items-center justify-between">
-            <label className="flex items-center gap-2 font-mono-tech text-[11px] text-[#9BA3B4]">
-              <span>Preamp {preampDb > 0 ? `+${preampDb.toFixed(1)}` : preampDb.toFixed(1)} dB</span>
+            <label className="flex items-center gap-2 font-mono-tech text-[11px] text-[var(--sf-text-secondary)]">
+              <span>
+                Preamp {preampDb > 0 ? `+${preampDb.toFixed(1)}` : preampDb.toFixed(1)} dB
+              </span>
               <input
                 type="range"
                 min={-12}
@@ -1505,17 +1631,19 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
                 step={0.5}
                 value={preampDb}
                 onChange={(e) => applyEq(gainsDb, Number(e.target.value), preset)}
-                className="w-28 accent-[#F4F6FA] cursor-pointer"
+                className="w-28 accent-[var(--sf-accent)] cursor-pointer"
               />
             </label>
-            <span className="font-mono-tech text-[11px] text-[#6E7687]">±12.0 dB · Zero-Latency</span>
+            <span className="font-mono-tech text-[11px] text-[var(--sf-text-muted)]">
+              ±12.0 dB Range
+            </span>
           </div>
           <div className="grid grid-cols-[repeat(14,minmax(0,1fr))] gap-1.5 items-end pt-1">
             {bands.map((freq, idx) => {
               const val = gainsDb[idx] ?? 0;
               return (
                 <div key={freq} className="flex flex-col items-center gap-2">
-                  <span className="font-mono-tech text-[9px] text-[#9BA3B4] tabular-nums">
+                  <span className="font-mono-tech text-[9px] text-[var(--sf-text-secondary)] tabular-nums">
                     {val > 0 ? `+${val.toFixed(1)}` : val.toFixed(1)}
                   </span>
                   <input
@@ -1531,9 +1659,11 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
                       applyEq(next, preampDb, "Custom");
                     }}
                     style={{ writingMode: "vertical-lr", direction: "rtl" }}
-                    className="h-28 w-3 accent-[#F4F6FA] cursor-pointer"
+                    className="h-28 w-3 accent-[var(--sf-accent)] cursor-pointer"
                   />
-                  <span className="font-mono-tech text-[9px] text-[#6E7687]">{freq}</span>
+                  <span className="font-mono-tech text-[9px] text-[var(--sf-text-muted)]">
+                    {freq}
+                  </span>
                 </div>
               );
             })}
@@ -1541,13 +1671,15 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
         </div>
       </div>
 
-      {/* 3D Sims Card with ON/OFF Toggle */}
-      <div className="rounded-2xl bg-[#131722] border border-[#1D2230] p-5 flex flex-col gap-4">
+      {/* Spatial Width Card */}
+      <div className="rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] p-5 flex flex-col gap-4">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-[#F4F6FA]">3D Sims · Spatial Width</h2>
-            <p className="text-xs text-[#9BA3B4]">
-              Mid/side stereo expansion and Haas early-reflection room depth
+            <h2 className="text-base font-semibold text-[var(--sf-text-primary)]">
+              Spatial Width
+            </h2>
+            <p className="text-xs text-[var(--sf-text-secondary)]">
+              Natural stereo expansion and gentle room depth
             </p>
           </div>
           <SwitchToggle
@@ -1560,7 +1692,7 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
           />
         </div>
         {wideningEnabled && (
-          <label className="flex items-center justify-between gap-4 text-xs text-[#9BA3B4]">
+          <label className="flex items-center justify-between gap-4 text-xs text-[var(--sf-text-secondary)]">
             <span className="font-mono-tech">Room Sound: {widening3d}%</span>
             <input
               type="range"
@@ -1573,18 +1705,18 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
                 setWidening3d(v);
                 pushSpatial({ widening3dPct: v });
               }}
-              className="w-56 accent-[#F4F6FA] cursor-pointer"
+              className="w-56 accent-[var(--sf-accent)] cursor-pointer"
             />
           </label>
         )}
       </div>
 
-      {/* Reverb Card with ON/OFF Toggle & Presets */}
-      <div className="rounded-2xl bg-[#131722] border border-[#1D2230] p-5 flex flex-col gap-4">
+      {/* Reverb Card */}
+      <div className="rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] p-5 flex flex-col gap-4">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-[#F4F6FA]">Reverb</h2>
-            <p className="text-xs text-[#9BA3B4]">
+            <h2 className="text-base font-semibold text-[var(--sf-text-primary)]">Reverb</h2>
+            <p className="text-xs text-[var(--sf-text-secondary)]">
               {reverbEnabled ? `${reverbPreset} · ${reverbMix}% mix` : "Off"}
             </p>
           </div>
@@ -1621,15 +1753,15 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
                   }}
                   className={`px-3 py-1 rounded-full text-xs font-medium ${
                     reverbPreset === name
-                      ? "bg-[#F4F6FA] text-[#0B0D12]"
-                      : "bg-[#1B202E] text-[#9BA3B4]"
+                      ? "bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] font-semibold"
+                      : "bg-[var(--sf-bg-surface)] text-[var(--sf-text-secondary)]"
                   }`}
                 >
                   {name}
                 </button>
               ))}
             </div>
-            <label className="flex items-center justify-between gap-4 text-xs text-[#9BA3B4]">
+            <label className="flex items-center justify-between gap-4 text-xs text-[var(--sf-text-secondary)]">
               <span className="font-mono-tech">Mix: {reverbMix}%</span>
               <input
                 type="range"
@@ -1642,10 +1774,10 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
                   setReverbMix(v);
                   pushSpatial({ reverbMixPct: v });
                 }}
-                className="w-56 accent-[#F4F6FA] cursor-pointer"
+                className="w-56 accent-[var(--sf-accent)] cursor-pointer"
               />
             </label>
-            <label className="flex items-center justify-between gap-4 text-xs text-[#9BA3B4]">
+            <label className="flex items-center justify-between gap-4 text-xs text-[var(--sf-text-secondary)]">
               <span className="font-mono-tech">Room size: {reverbRoom}%</span>
               <input
                 type="range"
@@ -1658,10 +1790,10 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
                   setReverbRoom(v);
                   pushSpatial({ reverbRoomPct: v });
                 }}
-                className="w-56 accent-[#F4F6FA] cursor-pointer"
+                className="w-56 accent-[var(--sf-accent)] cursor-pointer"
               />
             </label>
-            <label className="flex items-center justify-between gap-4 text-xs text-[#9BA3B4]">
+            <label className="flex items-center justify-between gap-4 text-xs text-[var(--sf-text-secondary)]">
               <span className="font-mono-tech">Damping: {reverbDamp}%</span>
               <input
                 type="range"
@@ -1674,19 +1806,19 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
                   setReverbDamp(v);
                   pushSpatial({ reverbDampPct: v });
                 }}
-                className="w-56 accent-[#F4F6FA] cursor-pointer"
+                className="w-56 accent-[var(--sf-accent)] cursor-pointer"
               />
             </label>
           </>
         )}
       </div>
 
-      {/* 8D Audio Card with ON/OFF Toggle & Presets */}
-      <div className="rounded-2xl bg-[#131722] border border-[#1D2230] p-5 flex flex-col gap-4">
+      {/* 8D Audio Card */}
+      <div className="rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] p-5 flex flex-col gap-4">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-[#F4F6FA]">8D Audio</h2>
-            <p className="text-xs text-[#9BA3B4]">
+            <h2 className="text-base font-semibold text-[var(--sf-text-primary)]">8D Audio</h2>
+            <p className="text-xs text-[var(--sf-text-secondary)]">
               Rotating spatial sound that moves around you
             </p>
           </div>
@@ -1720,15 +1852,15 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
                   }}
                   className={`px-3 py-1 rounded-full text-xs font-medium ${
                     eightDPreset === name
-                      ? "bg-[#F4F6FA] text-[#0B0D12]"
-                      : "bg-[#1B202E] text-[#9BA3B4]"
+                      ? "bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] font-semibold"
+                      : "bg-[var(--sf-bg-surface)] text-[var(--sf-text-secondary)]"
                   }`}
                 >
                   {name}
                 </button>
               ))}
             </div>
-            <label className="flex items-center justify-between gap-4 text-xs text-[#9BA3B4]">
+            <label className="flex items-center justify-between gap-4 text-xs text-[var(--sf-text-secondary)]">
               <span className="font-mono-tech">
                 Rotation speed: {eightDSpeed.toFixed(2)} Hz (~{(1 / eightDSpeed).toFixed(1)}s/round)
               </span>
@@ -1743,10 +1875,10 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
                   setEightDSpeed(v);
                   pushSpatial({ eightDSpeedHz: v });
                 }}
-                className="w-56 accent-[#F4F6FA] cursor-pointer"
+                className="w-56 accent-[var(--sf-accent)] cursor-pointer"
               />
             </label>
-            <label className="flex items-center justify-between gap-4 text-xs text-[#9BA3B4]">
+            <label className="flex items-center justify-between gap-4 text-xs text-[var(--sf-text-secondary)]">
               <span className="font-mono-tech">Spatial depth: {eightDDepth}%</span>
               <input
                 type="range"
@@ -1759,7 +1891,7 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
                   setEightDDepth(v);
                   pushSpatial({ eightDDepthPct: v });
                 }}
-                className="w-56 accent-[#F4F6FA] cursor-pointer"
+                className="w-56 accent-[var(--sf-accent)] cursor-pointer"
               />
             </label>
           </>
@@ -1767,10 +1899,12 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
       </div>
 
       {/* Mono Audio Toggle */}
-      <div className="rounded-2xl bg-[#131722] border border-[#1D2230] p-5 flex items-center justify-between gap-3">
+      <div className="rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] p-5 flex items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-[#F4F6FA]">Mono Audio</h2>
-          <p className="text-xs text-[#9BA3B4]">Combine left and right channels into one mono mix</p>
+          <h2 className="text-base font-semibold text-[var(--sf-text-primary)]">Mono Audio</h2>
+          <p className="text-xs text-[var(--sf-text-secondary)]">
+            Combine left and right channels into one mono mix
+          </p>
         </div>
         <SwitchToggle
           enabled={monoEnabled}
@@ -1783,12 +1917,12 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
       </div>
 
       {/* Transition Card */}
-      <div className="rounded-2xl bg-[#131722] border border-[#1D2230] p-5 flex flex-col gap-4">
+      <div className="rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] p-5 flex flex-col gap-4">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-base font-semibold text-[#F4F6FA]">Transition</h2>
-            <p className="text-xs text-[#9BA3B4]">
-              Gapless album continuity and equal-power track crossfade
+            <h2 className="text-base font-semibold text-[var(--sf-text-primary)]">Transition</h2>
+            <p className="text-xs text-[var(--sf-text-secondary)]">
+              Seamless album continuity and smooth track crossfade
             </p>
           </div>
           <SwitchToggle
@@ -1800,7 +1934,7 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
             }}
           />
         </div>
-        <label className="flex items-center justify-between gap-4 text-xs text-[#9BA3B4]">
+        <label className="flex items-center justify-between gap-4 text-xs text-[var(--sf-text-secondary)]">
           <span className="font-mono-tech">Manual Crossfade: {crossfadeSec.toFixed(1)}s</span>
           <input
             type="range"
@@ -1813,19 +1947,24 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
               setCrossfadeSec(sec);
               api.setMixConfig(gapless, Math.round(sec * 1000)).catch(reportErr);
             }}
-            className="w-56 accent-[#F4F6FA] cursor-pointer"
+            className="w-56 accent-[var(--sf-accent)] cursor-pointer"
           />
         </label>
       </div>
 
       {/* Audio Quality */}
-      <div className="rounded-2xl bg-[#131722] border border-[#1D2230] p-5 flex flex-col gap-3">
-        <h2 className="text-base font-semibold text-[#F4F6FA]">Audio Quality</h2>
+      <div className="rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] p-5 flex flex-col gap-3">
+        <div>
+          <h2 className="text-base font-semibold text-[var(--sf-text-primary)]">Audio Quality</h2>
+          <p className="text-xs text-[var(--sf-text-secondary)] mt-0.5">
+            Choose your preferred streaming clarity
+          </p>
+        </div>
         <div className="flex flex-wrap gap-2">
           {[
-            ["max", "Max Quality"],
-            ["320", "320 Preferred"],
-            ["saver", "Data Saver"],
+            ["max", "Best Available"],
+            ["320", "High Quality · 320 kbps"],
+            ["saver", "Standard Quality"],
           ].map(([id, label]) => (
             <button
               key={id}
@@ -1835,7 +1974,9 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
                 api.setQualityMode(id);
               }}
               className={`px-3.5 py-1.5 rounded-full text-xs font-medium ${
-                quality === id ? "bg-[#F4F6FA] text-[#0B0D12]" : "bg-[#1B202E] text-[#9BA3B4]"
+                quality === id
+                  ? "bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] font-semibold"
+                  : "bg-[var(--sf-bg-surface)] text-[var(--sf-text-secondary)]"
               }`}
             >
               {label}
@@ -1843,10 +1984,9 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
           ))}
         </div>
         {state.format_report && (
-          <p className="font-mono-tech text-xs text-[#9BA3B4]">
-            Active Output: {state.format_report.output_device} ·{" "}
-            {state.format_report.source_sample_rate_hz} Hz -&gt;{" "}
-            {state.format_report.output_sample_rate_hz} Hz · f32 interleaved PCM
+          <p className="text-xs text-[var(--sf-text-secondary)]">
+            Output: {state.format_report.output_device} ·{" "}
+            {formatFriendlyQuality(state.format_report)}
           </p>
         )}
       </div>
@@ -1856,46 +1996,76 @@ function AudioLabView({ state }: { state: AppStateSnapshot }) {
 
 function SettingsView({
   state,
+  displayName,
+  onUpdateDisplayName,
   defaultSkin,
   onSelectDefaultSkin,
   romanizeLyrics,
   onToggleRomanizeLyrics,
-  onOpenDiagnostics,
+  onReplayOnboarding,
 }: {
   state: AppStateSnapshot;
+  displayName: string;
+  onUpdateDisplayName: (next: string) => void;
   defaultSkin: PlayerSkin;
   onSelectDefaultSkin: (s: PlayerSkin) => void;
   romanizeLyrics: boolean;
   onToggleRomanizeLyrics: (next: boolean) => void;
-  onOpenDiagnostics: () => void;
+  onReplayOnboarding: () => void;
 }) {
-  const [otaStatus, setOtaStatus] = useState<import("./api").OtaStatus | null>(null);
+  const [otaStatus, setOtaStatus] = useState<OtaStatus | null>(null);
   const [otaBusy, setOtaBusy] = useState(false);
   const [otaMsg, setOtaMsg] = useState<string | null>(null);
+  const [deviceState, setDeviceState] = useState(() => getNotificationDeviceState());
 
   useEffect(() => {
     api.getOtaStatus().then(setOtaStatus).catch(() => {});
   }, []);
 
+  const toggleNotifPref = (key: keyof NotificationPreferences) => {
+    const nextPrefs = saveNotificationPreferences({
+      ...deviceState.preferences,
+      [key]: !deviceState.preferences[key],
+    });
+    setDeviceState({ ...deviceState, preferences: nextPrefs });
+  };
+
   return (
-    <div className="flex flex-col gap-5 pb-6 max-w-3xl">
+    <div className="flex flex-col gap-5 pb-6 max-w-3xl sf-fade-in">
       <div className="flex items-center justify-between">
-        <h1 className="font-display text-3xl font-bold text-[#F4F6FA]">Settings</h1>
-        <span className="font-mono-tech text-xs text-[#6E7687]">
-          Softify v5.0.0 · Rust Audio Core
+        <h1 className="font-display text-3xl font-bold text-[var(--sf-text-primary)]">Settings</h1>
+        <span className="font-mono-tech text-xs text-[var(--sf-text-muted)]">
+          Softify v5.0.0
         </span>
       </div>
 
-      <div className="rounded-2xl bg-[#131722] border border-[#1D2230] p-5 flex flex-col gap-4">
+      {/* Personalization & Appearance */}
+      <div className="rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] p-5 flex flex-col gap-4">
         <div>
-          <h2 className="text-lg font-semibold text-[#F4F6FA]">Customisation Studio</h2>
-          <p className="text-xs text-[#9BA3B4]">
-            Player skins, blur effects, and interface behavior
+          <h2 className="text-lg font-semibold text-[var(--sf-text-primary)]">
+            Personalization & Player
+          </h2>
+          <p className="text-xs text-[var(--sf-text-secondary)]">
+            Your greeting, player skins, and interface comfort
           </p>
         </div>
 
-        <div className="flex flex-col gap-2">
-          <span className="text-xs font-medium text-[#9BA3B4]">
+        <label className="flex flex-col gap-1.5">
+          <span className="text-xs font-medium text-[var(--sf-text-secondary)]">
+            Display Name
+          </span>
+          <input
+            type="text"
+            maxLength={40}
+            value={displayName}
+            onChange={(e) => onUpdateDisplayName(e.target.value)}
+            placeholder="Your name for Home greeting"
+            className="max-w-xs px-3.5 py-2 rounded-xl bg-[var(--sf-surface-input)] border border-[var(--sf-border-strong)] text-sm text-[var(--sf-text-primary)] placeholder-[var(--sf-text-muted)] focus:outline-none focus:border-[var(--sf-accent)]"
+          />
+        </label>
+
+        <div className="border-t border-[var(--sf-border-subtle)] pt-4 flex flex-col gap-2">
+          <span className="text-xs font-medium text-[var(--sf-text-secondary)]">
             Default Player Skin: {defaultSkin}
           </span>
           <div className="flex flex-wrap gap-2">
@@ -1907,76 +2077,120 @@ function SettingsView({
                   onClick={() => onSelectDefaultSkin(skin)}
                   className={`px-3.5 py-1.5 rounded-full text-xs font-medium ${
                     defaultSkin === skin
-                      ? "bg-[#F4F6FA] text-[#0B0D12]"
-                      : "bg-[#1B202E] text-[#9BA3B4]"
+                      ? "bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] font-semibold"
+                      : "bg-[var(--sf-bg-surface)] text-[var(--sf-text-secondary)]"
                   }`}
                 >
                   {skin}
                 </button>
-              )
+              ),
             )}
           </div>
         </div>
 
-        <div className="border-t border-[#1D2230] pt-4 flex items-center justify-between">
+        <div className="border-t border-[var(--sf-border-subtle)] pt-4 flex items-center justify-between">
           <div>
-            <p className="text-sm font-medium text-[#F4F6FA]">Reduce Effects</p>
-            <p className="text-xs text-[#9BA3B4]">
-              Disables ambient backdrop blur in Now Playing & Lyrics
+            <p className="text-sm font-medium text-[var(--sf-text-primary)]">Reduce Effects</p>
+            <p className="text-xs text-[var(--sf-text-secondary)]">
+              Disables ambient backdrop motion in Now Playing & Lyrics
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => api.setReduceEffects(!state.reduce_effects)}
-            className={`w-11 h-6 rounded-full transition-colors p-0.5 ${
-              state.reduce_effects ? "bg-[#F4F6FA]" : "bg-[#262C3D]"
-            }`}
-          >
-            <div
-              className={`w-5 h-5 rounded-full transition-transform ${
-                state.reduce_effects
-                  ? "translate-x-5 bg-[#0B0D12]"
-                  : "translate-x-0 bg-[#9BA3B4]"
-              }`}
-            />
-          </button>
+          <SwitchToggle
+            enabled={state.reduce_effects}
+            onToggle={() => api.setReduceEffects(!state.reduce_effects)}
+          />
         </div>
 
-        <div className="border-t border-[#1D2230] pt-4 flex items-center justify-between">
+        <div className="border-t border-[var(--sf-border-subtle)] pt-4 flex items-center justify-between">
           <div>
-            <p className="text-sm font-medium text-[#F4F6FA]">Romanize Lyrics</p>
-            <p className="text-xs text-[#9BA3B4]">
+            <p className="text-sm font-medium text-[var(--sf-text-primary)]">Romanize Lyrics</p>
+            <p className="text-xs text-[var(--sf-text-secondary)]">
               Transliterate non-Latin lyrics to Latin script for all songs
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => onToggleRomanizeLyrics(!romanizeLyrics)}
-            className={`w-11 h-6 rounded-full transition-colors p-0.5 ${
-              romanizeLyrics ? "bg-[#F4F6FA]" : "bg-[#262C3D]"
-            }`}
-          >
-            <div
-              className={`w-5 h-5 rounded-full transition-transform ${
-                romanizeLyrics
-                  ? "translate-x-5 bg-[#0B0D12]"
-                  : "translate-x-0 bg-[#9BA3B4]"
-              }`}
-            />
-          </button>
+          <SwitchToggle
+            enabled={romanizeLyrics}
+            onToggle={() => onToggleRomanizeLyrics(!romanizeLyrics)}
+          />
         </div>
       </div>
 
-      <div className="rounded-2xl bg-[#131722] border border-[#1D2230] p-5 flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-3">
+      {/* Notifications & Device Status */}
+      <div className="rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] p-5 flex flex-col gap-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <span className="w-9 h-9 rounded-2xl bg-[var(--sf-bg-accent-soft)] text-[var(--sf-accent)] flex items-center justify-center shrink-0">
+              <Bell className="w-4 h-4" />
+            </span>
+            <div>
+              <h2 className="text-base font-semibold text-[var(--sf-text-primary)]">
+                Notifications & Device Status
+              </h2>
+              <p className="text-xs text-[var(--sf-text-secondary)] mt-0.5">
+                {deviceState.remoteDeliveryNote}
+              </p>
+            </div>
+          </div>
+          <span className="shrink-0 px-2.5 py-1 rounded-full bg-[var(--sf-bg-surface)] border border-[var(--sf-border-subtle)] text-[11px] font-medium text-[var(--sf-success)]">
+            Local Ready
+          </span>
+        </div>
+
+        <div className="rounded-2xl bg-[var(--sf-surface-input)] border border-[var(--sf-border-subtle)] p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
           <div>
-            <p className="text-sm font-semibold text-[#F4F6FA]">Over-The-Air UI Updates</p>
-            <p className="text-xs text-[#9BA3B4]">
+            <p className="text-[var(--sf-text-muted)]">Device Registration ID</p>
+            <p className="font-mono-tech text-[11px] text-[var(--sf-text-primary)] truncate mt-0.5">
+              {deviceState.deviceId}
+            </p>
+          </div>
+          <div>
+            <p className="text-[var(--sf-text-muted)]">Remote Push Delivery</p>
+            <p className="text-[var(--sf-text-secondary)] mt-0.5">
+              {deviceState.pushToken ? "Registered" : "Pending future admin dashboard"}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-3 pt-1">
+          {(
+            [
+              ["newReleases", "New Releases", "Alerts when favorite artists release new music"],
+              ["appUpdates", "App Updates", "Notices when a Softify UI or app update is ready"],
+              ["announcements", "Announcements", "Seasonal highlights and community updates"],
+            ] as const
+          ).map(([key, label, desc]) => (
+            <div
+              key={key}
+              className="flex items-center justify-between gap-3 border-t border-[var(--sf-border-subtle)] pt-3 first:border-t-0 first:pt-0"
+            >
+              <div>
+                <p className="text-sm font-medium text-[var(--sf-text-primary)]">{label}</p>
+                <p className="text-xs text-[var(--sf-text-secondary)]">{desc}</p>
+              </div>
+              <SwitchToggle
+                enabled={deviceState.preferences[key]}
+                onToggle={() => toggleNotifPref(key)}
+              />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* OTA UI Updates */}
+      <div className="rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] p-5 flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div>
+            <p className="text-sm font-semibold text-[var(--sf-text-primary)]">
+              Over-The-Air UI Updates
+            </p>
+            <p className="text-xs text-[var(--sf-text-secondary)]">
               {otaStatus?.ota_active
                 ? `Active: OTA v${otaStatus.ota_version} (Built-in v${otaStatus.builtin_version})`
                 : `Active: Built-in v${otaStatus?.builtin_version ?? "5.0.0"}`}
             </p>
-            {otaMsg && <p className="font-mono-tech text-[11px] text-[#E2E8F5] mt-1">{otaMsg}</p>}
+            {otaMsg && (
+              <p className="font-mono-tech text-[11px] text-[var(--sf-accent)] mt-1">{otaMsg}</p>
+            )}
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -1984,7 +2198,7 @@ function SettingsView({
               disabled={otaBusy}
               onClick={() => {
                 setOtaBusy(true);
-                setOtaMsg("Checking GitHub OTA manifest...");
+                setOtaMsg("Checking for UI updates...");
                 api
                   .checkOtaUpdate()
                   .then((res) => {
@@ -1996,13 +2210,13 @@ function SettingsView({
                     window.dispatchEvent(new CustomEvent("softify:toast", { detail: msg }));
                   })
                   .catch((err) => {
-                    const msg = `OTA check failed: ${String(err)}`;
+                    const msg = `Update check failed: ${String(err)}`;
                     setOtaMsg(msg);
                     window.dispatchEvent(new CustomEvent("softify:toast", { detail: msg }));
                   })
                   .finally(() => setOtaBusy(false));
               }}
-              className="px-3.5 py-1.5 rounded-full bg-[#F4F6FA] text-[#0B0D12] text-xs font-semibold disabled:opacity-50"
+              className="px-3.5 py-1.5 rounded-full bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] text-xs font-semibold disabled:opacity-50"
             >
               {otaBusy ? "Checking..." : "Check UI Update"}
             </button>
@@ -2011,7 +2225,7 @@ function SettingsView({
                 <button
                   type="button"
                   onClick={() => window.location.reload()}
-                  className="px-3 py-1.5 rounded-full bg-[#1B202E] text-[#F4F6FA] text-xs font-medium border border-[#262C3D]"
+                  className="px-3 py-1.5 rounded-full bg-[var(--sf-bg-surface)] text-[var(--sf-text-primary)] text-xs font-medium border border-[var(--sf-border-strong)]"
                 >
                   Reload UI
                 </button>
@@ -2023,7 +2237,7 @@ function SettingsView({
                       window.location.reload();
                     });
                   }}
-                  className="px-3 py-1.5 rounded-full bg-[#1B202E] text-[#9BA3B4] text-xs font-medium"
+                  className="px-3 py-1.5 rounded-full bg-[var(--sf-bg-surface)] text-[var(--sf-text-secondary)] text-xs font-medium"
                 >
                   Revert
                 </button>
@@ -2033,76 +2247,22 @@ function SettingsView({
         </div>
       </div>
 
+      {/* Replay Welcome Tour */}
       <button
         type="button"
-        onClick={onOpenDiagnostics}
-        className="rounded-2xl bg-[#131722] border border-[#1D2230] p-5 flex items-center justify-between hover:bg-[#1B202E] text-left"
+        onClick={onReplayOnboarding}
+        className="rounded-3xl bg-[var(--sf-surface-card)] border border-[var(--sf-border-subtle)] p-5 flex items-center justify-between hover:bg-[var(--sf-surface-card-hover)] text-left"
       >
         <div>
-          <p className="text-sm font-semibold text-[#F4F6FA]">Diagnostics</p>
-          <p className="text-xs text-[#9BA3B4]">
-            Stream telemetry, pipeline diagram, and live core logs
+          <p className="text-sm font-semibold text-[var(--sf-text-primary)]">
+            Replay Welcome Tour
+          </p>
+          <p className="text-xs text-[var(--sf-text-secondary)]">
+            Revisit the Softify introduction, identity, and preferences walkthrough
           </p>
         </div>
-        <Activity className="w-5 h-5 text-[#9BA3B4]" />
+        <RotateCcw className="w-5 h-5 text-[var(--sf-accent)]" />
       </button>
-    </div>
-  );
-}
-
-function DiagnosticsView({ state }: { state: AppStateSnapshot }) {
-  const f = state.format_report;
-  const stages = [
-    ["SOURCE", f ? `${f.source_bitrate_kbps ?? 0} ${f.source_codec.toUpperCase()}` : "IDLE"],
-    ["DECODER", "f32 PCM"],
-    [
-      "RESAMPLER",
-      f ? `${(f.source_sample_rate_hz / 1000).toFixed(1)} -> ${(f.output_sample_rate_hz / 1000).toFixed(1)}k` : "Bypass",
-    ],
-    ["OUTPUT", f?.output_device ?? "System"],
-  ];
-
-  return (
-    <div className="flex flex-col gap-5 pb-6">
-      <h1 className="font-display text-3xl font-bold text-[#F4F6FA]">Diagnostics</h1>
-      {state.last_error && (
-        <p className="text-xs text-[#FF5449] font-mono-tech">Last error: {state.last_error}</p>
-      )}
-
-      <div className="rounded-2xl bg-[#131722] border border-[#1D2230] p-4 grid grid-cols-4 gap-3 text-center">
-        {stages.map(([label, val]) => (
-          <div key={label} className="min-w-0">
-            <p className="font-mono-tech text-[10px] text-[#6E7687]">{label}</p>
-            <p className="font-mono-tech text-xs font-bold text-[#F4F6FA] truncate mt-1">
-              {val}
-            </p>
-          </div>
-        ))}
-      </div>
-
-      <div className="rounded-2xl bg-[#131722] border border-[#1D2230] p-4 space-y-1">
-        <h2 className="text-sm font-semibold text-[#F4F6FA] mb-2">Provider Results</h2>
-        {state.provider_diagnostics.map((d) => (
-          <p
-            key={d.provider_id}
-            className={`font-mono-tech text-xs ${d.error ? "text-[#FF5449]" : "text-[#E2E8F5]"}`}
-          >
-            {d.provider_id}: {d.status} ({d.result_count})
-            {d.error ? ` - ${d.error}` : ""}
-          </p>
-        ))}
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <h2 className="text-sm font-semibold text-[#F4F6FA]">Live Core Logs</h2>
-        <div className="rounded-2xl bg-[#131722] border border-[#1D2230] p-3 max-h-64 overflow-y-auto space-y-1">
-          {[...state.logs].reverse().map((line, i) => (
-            <p key={i} className="font-mono-tech text-[11px] text-[#9BA3B4]">
-              {line}
-            </p>
-          ))}
-        </div>
-      </div>
     </div>
   );
 }
@@ -2123,7 +2283,7 @@ function DesktopPlayerBar({
   const dur = Math.max(1, state.duration_ms ?? 1);
 
   return (
-    <footer className="hidden md:flex h-[84px] shrink-0 bg-[#131722] border-t border-[#1D2230] px-5 items-center gap-4">
+    <footer className="hidden md:flex h-[84px] shrink-0 bg-[var(--sf-surface-playerbar)] border-t border-[var(--sf-border-subtle)] px-5 items-center gap-4">
       <div
         onClick={() => track && onOpenNowPlaying()}
         className="w-[280px] flex items-center gap-3 cursor-pointer min-w-0"
@@ -2134,10 +2294,10 @@ function DesktopPlayerBar({
           className="w-12 h-12 rounded-xl"
         />
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-[#F4F6FA] truncate">
+          <p className="text-sm font-semibold text-[var(--sf-text-primary)] truncate">
             {track?.title ?? "Nothing playing"}
           </p>
-          <p className="text-xs text-[#9BA3B4] truncate">
+          <p className="text-xs text-[var(--sf-text-secondary)] truncate">
             {track ? trackArtist(track) : state.playback_status}
           </p>
         </div>
@@ -2148,9 +2308,13 @@ function DesktopPlayerBar({
               e.stopPropagation();
               api.toggleFavorite(track);
             }}
-            className="p-1.5 text-[#9BA3B4] hover:text-[#F4F6FA]"
+            className="p-1.5 text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)]"
           >
-            <Heart className={`w-4 h-4 ${isFav ? "fill-[#F4F6FA] text-[#F4F6FA]" : ""}`} />
+            <Heart
+              className={`w-4 h-4 ${
+                isFav ? "fill-[var(--sf-accent)] text-[var(--sf-accent)]" : ""
+              }`}
+            />
           </button>
         )}
       </div>
@@ -2160,11 +2324,19 @@ function DesktopPlayerBar({
           <button
             type="button"
             onClick={() => api.toggleShuffle()}
-            className={state.shuffle ? "text-[#F4F6FA]" : "text-[#6E7687] hover:text-[#9BA3B4]"}
+            className={
+              state.shuffle
+                ? "text-[var(--sf-accent)]"
+                : "text-[var(--sf-text-muted)] hover:text-[var(--sf-text-secondary)]"
+            }
           >
             <Shuffle className="w-4 h-4" />
           </button>
-          <button type="button" onClick={() => api.prev()} className="text-[#F4F6FA]">
+          <button
+            type="button"
+            onClick={() => api.prev()}
+            className="text-[var(--sf-text-primary)]"
+          >
             <SkipBack className="w-5 h-5 fill-current" />
           </button>
           <button
@@ -2174,7 +2346,7 @@ function DesktopPlayerBar({
                 ? api.pause()
                 : api.resume()
             }
-            className="w-9 h-9 rounded-full bg-[#F4F6FA] text-[#0B0D12] flex items-center justify-center hover:scale-105 transition-transform"
+            className="w-9 h-9 rounded-full bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] flex items-center justify-center hover:scale-105 transition-transform"
           >
             {state.playback_status === "Playing" || state.playback_status === "Buffering" ? (
               <Pause className="w-4 h-4 fill-current" />
@@ -2182,7 +2354,11 @@ function DesktopPlayerBar({
               <Play className="w-4 h-4 fill-current ml-0.5" />
             )}
           </button>
-          <button type="button" onClick={() => api.next()} className="text-[#F4F6FA]">
+          <button
+            type="button"
+            onClick={() => api.next()}
+            className="text-[var(--sf-text-primary)]"
+          >
             <SkipForward className="w-5 h-5 fill-current" />
           </button>
           <button
@@ -2190,8 +2366,8 @@ function DesktopPlayerBar({
             onClick={() => api.cycleRepeat()}
             className={
               state.repeat_mode !== "off"
-                ? "text-[#F4F6FA]"
-                : "text-[#6E7687] hover:text-[#9BA3B4]"
+                ? "text-[var(--sf-accent)]"
+                : "text-[var(--sf-text-muted)] hover:text-[var(--sf-text-secondary)]"
             }
           >
             {state.repeat_mode === "one" ? (
@@ -2203,7 +2379,7 @@ function DesktopPlayerBar({
         </div>
 
         <div className="w-full max-w-xl flex items-center gap-2">
-          <span className="font-mono-tech text-[10px] text-[#6E7687] tabular-nums">
+          <span className="font-mono-tech text-[10px] text-[var(--sf-text-muted)] tabular-nums">
             {formatMs(state.position_ms)}
           </span>
           <input
@@ -2212,9 +2388,9 @@ function DesktopPlayerBar({
             max={dur}
             value={Math.min(dur, state.position_ms)}
             onChange={(e) => api.seek(Number(e.target.value))}
-            className="flex-1 accent-[#F4F6FA] cursor-pointer h-1 bg-[#262C3D] rounded-lg"
+            className="flex-1 accent-[var(--sf-accent)] cursor-pointer h-1 bg-[var(--sf-border-strong)] rounded-lg"
           />
-          <span className="font-mono-tech text-[10px] text-[#6E7687] tabular-nums">
+          <span className="font-mono-tech text-[10px] text-[var(--sf-text-muted)] tabular-nums">
             {formatMs(state.duration_ms)}
           </span>
         </div>
@@ -2222,17 +2398,16 @@ function DesktopPlayerBar({
 
       <div className="w-[240px] flex items-center justify-end gap-2">
         {state.format_report && (
-          <span className="px-2.5 py-1 rounded-full bg-[#1F2536] border border-[#262C3D] font-mono-tech text-[10px] text-[#E2E8F5]">
-            {state.format_report.source_bitrate_kbps ?? 0}{" "}
-            {state.format_report.source_codec.toUpperCase()}
+          <span className="px-2.5 py-1 rounded-full bg-[var(--sf-surface-pill)] border border-[var(--sf-border-subtle)] text-[11px] text-[var(--sf-text-secondary)] truncate">
+            {formatFriendlyQuality(state.format_report)}
           </span>
         )}
         <button
           type="button"
           disabled={!track}
           onClick={onOpenLyrics}
-          className={`p-2 rounded-full hover:bg-[#1B202E] ${
-            state.lyrics ? "text-[#F4F6FA]" : "text-[#9BA3B4]"
+          className={`p-2 rounded-full hover:bg-[var(--sf-surface-card-hover)] ${
+            state.lyrics ? "text-[var(--sf-accent)]" : "text-[var(--sf-text-secondary)]"
           }`}
         >
           <Mic2 className="w-4 h-4" />
@@ -2240,7 +2415,7 @@ function DesktopPlayerBar({
         <button
           type="button"
           onClick={onOpenQueue}
-          className="p-2 rounded-full text-[#9BA3B4] hover:text-[#F4F6FA] hover:bg-[#1B202E]"
+          className="p-2 rounded-full text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)] hover:bg-[var(--sf-surface-card-hover)]"
         >
           <ListMusic className="w-4 h-4" />
         </button>

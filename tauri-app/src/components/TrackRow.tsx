@@ -22,11 +22,13 @@ export function TrackRow({
           ),
         )
       }
-      className="group flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-[#1B202E]/70 transition-colors cursor-pointer border-b border-[#1D2230]/60 last:border-b-0"
+      className="group flex items-center gap-3.5 px-3 py-2.5 rounded-2xl hover:bg-[var(--sf-surface-card-hover)] transition-colors cursor-pointer border-b border-[var(--sf-border-subtle)]/60 last:border-b-0"
     >
-      <Artwork url={track.artwork_url} title={track.title} className="w-11 h-11 rounded-lg" />
+      <Artwork url={track.artwork_url} title={track.title} className="w-11 h-11 rounded-xl" />
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium text-[#F4F6FA] truncate">{track.title}</p>
+        <p className="text-sm font-medium text-[var(--sf-text-primary)] truncate">
+          {track.title}
+        </p>
         {primaryArtist ? (
           <button
             type="button"
@@ -36,25 +38,21 @@ export function TrackRow({
                 new CustomEvent("softify:openArtist", { detail: primaryArtist }),
               );
             }}
-            className="text-xs text-[#9BA3B4] hover:text-[#F4F6FA] hover:underline truncate text-left max-w-full block"
+            className="text-xs text-[var(--sf-text-secondary)] hover:text-[var(--sf-accent)] hover:underline truncate text-left max-w-full block"
           >
             {trackArtist(track)}
           </button>
         ) : (
-          <p className="text-xs text-[#9BA3B4] truncate">{trackArtist(track)}</p>
+          <p className="text-xs text-[var(--sf-text-secondary)] truncate">
+            {trackArtist(track)}
+          </p>
         )}
       </div>
-      <span className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-medium tracking-wide bg-white/[0.03] text-[#9BA3B4]/85 border border-white/[0.06]">
-        <span
-          className={`w-1.5 h-1.5 rounded-full ${
-            track.provider === "jiosaavn" ? "bg-emerald-400/80" : "bg-rose-400/80"
-          }`}
-        />
-        {track.provider === "jiosaavn" ? "JioSaavn" : track.provider === "ytmusic" ? "YT Music" : track.provider}
-      </span>
-      <span className="hidden md:inline-block w-11 text-right text-xs font-mono-tech text-[#6E7687] tabular-nums">
+
+      <span className="hidden md:inline-block w-11 text-right text-xs font-mono-tech text-[var(--sf-text-muted)] tabular-nums">
         {formatMs(track.duration_ms)}
       </span>
+
       <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
         <button
           type="button"
@@ -65,7 +63,7 @@ export function TrackRow({
               new CustomEvent("softify:toast", { detail: `Playing next: ${track.title}` }),
             );
           }}
-          className="p-2 rounded-full text-[#9BA3B4] hover:text-[#F4F6FA] hover:bg-[#262C3D]/60 transition-colors"
+          className="p-2 rounded-full text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)] hover:bg-[var(--sf-bg-surface-hover)] transition-colors"
         >
           <ListPlus className="w-4 h-4" />
         </button>
@@ -78,7 +76,7 @@ export function TrackRow({
               new CustomEvent("softify:toast", { detail: `Added to queue: ${track.title}` }),
             );
           }}
-          className="p-2 rounded-full text-[#9BA3B4] hover:text-[#F4F6FA] hover:bg-[#262C3D]/60 transition-colors"
+          className="p-2 rounded-full text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)] hover:bg-[var(--sf-bg-surface-hover)] transition-colors"
         >
           <ListEnd className="w-4 h-4" />
         </button>
@@ -86,11 +84,13 @@ export function TrackRow({
           type="button"
           title="Favorite"
           onClick={() => api.toggleFavorite(track)}
-          className="p-2 rounded-full hover:bg-[#262C3D]/60 transition-colors"
+          className="p-2 rounded-full hover:bg-[var(--sf-bg-surface-hover)] transition-colors"
         >
           <Heart
             className={`w-4 h-4 ${
-              isFavorite ? "fill-[#F4F6FA] text-[#F4F6FA]" : "text-[#9BA3B4] hover:text-[#F4F6FA]"
+              isFavorite
+                ? "fill-[var(--sf-accent)] text-[var(--sf-accent)]"
+                : "text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)]"
             }`}
           />
         </button>
@@ -99,7 +99,7 @@ export function TrackRow({
             type="button"
             title="Remove from playlist"
             onClick={onRemove}
-            className="p-2 rounded-full text-[#9BA3B4] hover:text-[#FF5449] hover:bg-[#262C3D]/60 transition-colors"
+            className="p-2 rounded-full text-[var(--sf-text-secondary)] hover:text-[var(--sf-danger)] hover:bg-[var(--sf-bg-surface-hover)] transition-colors"
           >
             <Trash2 className="w-4 h-4" />
           </button>

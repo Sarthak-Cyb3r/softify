@@ -254,6 +254,121 @@ fn rollback_ota(state: State<'_, AppState>) -> Result<OtaStatus, String> {
     state.ota.rollback()
 }
 
+#[cfg(target_os = "linux")]
+fn snapshot_to_mpris_state(snap: &AppStateSnapshot) -> sfy_plat_linux::MprisState {
+    use sfy_audio::PlaybackStatus;
+
+    let playback_status = match snap.playback_status {
+        PlaybackStatus::Playing | PlaybackStatus::Buffering => "Playing",
+        PlaybackStatus::Paused => "Paused",
+        PlaybackStatus::Stopped | PlaybackStatus::Error => "Stopped",
+    }
+    .to_string();
+
+    let (title, artist, album, art_url, track_id, track_dur) = match &snap.current_track {
+        Some(t) => (
+            t.title.clone(),
+            t.artists
+                .iter()
+                .map(|a| a.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", "),
+            t.album.clone().unwrap_or_default(),
+            t.artwork_url.clone().unwrap_or_default(),
+            format!("{}_{}", t.provider.0, t.provider_track_id.0),
+            t.duration_ms,
+        ),
+        None => (
+            String::new(),
+            String::new(),
+            String::new(),
+            String::new(),
+            String::new(),
+            None,
+        ),
+    };
+
+    let length_micros = snap
+        .duration_ms
+        .or(track_dur)
+        .unwrap_or(0)
+        .saturating_mul(1000) as i64;
+    let position_micros = snap.position_ms.saturating_mul(1000) as i64;
+
+    sfy_plat_linux::MprisState {
+        playback_status,
+        title,
+        artist,
+        album,
+        art_url,
+        track_id,
+        length_micros,
+        position_micros,
+    }
+}
+
+#[cfg(target_os = "linux")]
+async fn handle_mpris_command(
+    cmd: sfy_plat_linux::MprisCommand,
+    app: &Arc<SoftifyApp>,
+    app_handle: &AppHandle,
+) {
+    use sfy_audio::PlaybackStatus;
+    use sfy_plat_linux::MprisCommand;
+
+    match cmd {
+        MprisCommand::Play => app.resume().await,
+        MprisCommand::Pause => app.pause().await,
+        MprisCommand::PlayPause => {
+            let status = app.snapshot().playback_status;
+            if matches!(status, PlaybackStatus::Playing | PlaybackStatus::Buffering) {
+                app.pause().await;
+            } else {
+                app.resume().await;
+            }
+        }
+        MprisCommand::Next => {
+            let _ = app.next().await;
+        }
+        MprisCommand::Previous => {
+            let _ = app.prev().await;
+        }
+        MprisCommand::Stop => {
+            app.pause().await;
+            app.seek(0).await;
+        }
+        MprisCommand::SeekOffsetMicros(offset_us) => {
+            let snap = app.snapshot();
+            let cur_ms = snap.position_ms as i64;
+            let delta_ms = offset_us / 1000;
+            let mut target_ms = (cur_ms + delta_ms).max(0) as u64;
+            if let Some(dur) = snap.duration_ms {
+                target_ms = target_ms.min(dur);
+            }
+            app.seek(target_ms).await;
+        }
+        MprisCommand::SetPositionMicros(pos_us) => {
+            let snap = app.snapshot();
+            let mut target_ms = (pos_us / 1000).max(0) as u64;
+            if let Some(dur) = snap.duration_ms {
+                target_ms = target_ms.min(dur);
+            }
+            app.seek(target_ms).await;
+        }
+        MprisCommand::Raise => {
+            if let Some(win) = app_handle.get_webview_window("main") {
+                let _ = win.unminimize();
+                let _ = win.show();
+                let _ = win.set_focus();
+            }
+        }
+        MprisCommand::Quit => {
+            app.persist_playback_snapshot();
+            app_handle.exit(0);
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -277,6 +392,41 @@ pub fn run() {
                 SoftifyApp::new(providers, priority, engine, store_arc, restored)
             });
 
+            #[cfg(target_os = "linux")]
+            let mpris_handle: Option<Arc<sfy_plat_linux::MprisHandle>> = {
+                let initial = snapshot_to_mpris_state(&core.snapshot());
+                let mpris_state = Arc::new(std::sync::Mutex::new(initial.clone()));
+                let (mpris_tx, mut mpris_rx) =
+                    tokio::sync::mpsc::channel::<sfy_plat_linux::MprisCommand>(32);
+                match tauri::async_runtime::block_on(sfy_plat_linux::start_mpris(
+                    mpris_state,
+                    mpris_tx,
+                )) {
+                    Ok(mpris) => {
+                        let mpris = Arc::new(mpris);
+                        let mpris_init = mpris.clone();
+                        tauri::async_runtime::spawn(async move {
+                            mpris_init.update(initial).await;
+                        });
+
+                        let cmd_app = core.clone();
+                        let cmd_handle = app.handle().clone();
+                        let mpris_keepalive = mpris.clone();
+                        tauri::async_runtime::spawn(async move {
+                            let _keepalive = mpris_keepalive;
+                            while let Some(cmd) = mpris_rx.recv().await {
+                                handle_mpris_command(cmd, &cmd_app, &cmd_handle).await;
+                            }
+                        });
+                        Some(mpris)
+                    }
+                    Err(err) => {
+                        tracing::warn!("failed to start MPRIS service: {err}");
+                        None
+                    }
+                }
+            };
+
             let mut rx = core.subscribe();
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -284,12 +434,21 @@ pub fn run() {
                     match rx.recv().await {
                         Ok(snap) => {
                             let _ = handle.emit("softify://state", &snap);
+                            #[cfg(target_os = "linux")]
+                            if let Some(ref mpris) = mpris_handle {
+                                mpris.update(snapshot_to_mpris_state(&snap)).await;
+                            }
                         }
                         Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
                         Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
                     }
                 }
             });
+
+            if let Some(win) = app.get_webview_window("main") {
+                let _ = win.show();
+                let _ = win.set_focus();
+            }
 
             let ota = Arc::new(OtaManager::new(&data_dir, env!("CARGO_PKG_VERSION")));
             app.manage(AppState { app: core, ota });

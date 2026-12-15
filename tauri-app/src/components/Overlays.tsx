@@ -19,6 +19,7 @@ import {
   trackArtist,
   trackKey,
   type AppStateSnapshot,
+  type AudioFormatReport,
   type LyricsDocument,
   type TrackMeta,
 } from "../api";
@@ -26,6 +27,14 @@ import { romanizeText } from "../romanize";
 import { Artwork, ArtworkBackdrop } from "./Artwork";
 
 export type PlayerSkin = "Flagship" | "Turntable" | "Cassette" | "Click-Wheel" | "Minimal";
+
+export function formatFriendlyQuality(report: AudioFormatReport | null | undefined): string {
+  if (!report) return "Audio Preferences";
+  const kbps = report.source_bitrate_kbps;
+  if (kbps && kbps >= 256) return `High Quality · ${kbps} kbps`;
+  if (kbps && kbps > 0) return `Standard Quality · ${kbps} kbps`;
+  return "High Quality";
+}
 
 function useSmoothPositionMs(status: string, positionMs: number): number {
   const [smooth, setSmooth] = useState(positionMs);
@@ -55,7 +64,7 @@ function getActiveLineIndex(lyrics: LyricsDocument | null, posMs: number): numbe
 function useActiveLyricIndex(
   lyrics: LyricsDocument | null,
   status: string,
-  positionMs: number
+  positionMs: number,
 ): number {
   const [activeIdx, setActiveIdx] = useState(() => getActiveLineIndex(lyrics, positionMs));
   useEffect(() => {
@@ -102,9 +111,9 @@ function NowPlayingProgress({
         onMouseUp={commitSeek}
         onTouchEnd={commitSeek}
         onKeyUp={commitSeek}
-        className="w-full accent-[#F4F6FA] cursor-pointer h-1.5 bg-[#262C3D] rounded-lg"
+        className="w-full accent-[var(--sf-accent)] cursor-pointer h-1.5 bg-[var(--sf-border-strong)] rounded-lg"
       />
-      <div className="flex justify-between text-[11px] font-mono-tech text-[#9BA3B4] tabular-nums">
+      <div className="flex justify-between text-[11px] font-mono-tech text-[var(--sf-text-secondary)] tabular-nums">
         <span>{formatMs(shown)}</span>
         <span>{formatMs(durationMs)}</span>
       </div>
@@ -139,7 +148,7 @@ export function NowPlayingOverlay({
         const raw = l.text || "...";
         return romanizeLyrics ? romanizeText(raw) : raw;
       }),
-    [state.lyrics, romanizeLyrics]
+    [state.lyrics, romanizeLyrics],
   );
   const activeRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
@@ -147,7 +156,7 @@ export function NowPlayingOverlay({
   }, [activeIdx]);
 
   return (
-    <div className="fixed inset-0 z-40 bg-[#0B0D12] flex flex-col justify-between p-6 overflow-hidden">
+    <div className="fixed inset-0 z-40 bg-[var(--sf-bg-base)] flex flex-col justify-between p-6 overflow-hidden sf-fade-in">
       <ArtworkBackdrop
         url={track?.artwork_url}
         title={track?.title ?? "Softify"}
@@ -159,11 +168,11 @@ export function NowPlayingOverlay({
           <button
             type="button"
             onClick={onDismiss}
-            className="w-10 h-10 rounded-full bg-[#131722]/80 border border-[#1D2230] flex items-center justify-center text-[#F4F6FA] hover:bg-[#1B202E]"
+            className="w-10 h-10 rounded-full bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)] flex items-center justify-center text-[var(--sf-text-primary)] hover:bg-[var(--sf-surface-card-hover)]"
           >
             <ChevronDown className="w-5 h-5" />
           </button>
-          <div className="hidden md:flex items-center gap-1 p-1 rounded-full bg-[#131722]/80 border border-[#1D2230]">
+          <div className="hidden md:flex items-center gap-1 p-1 rounded-full bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)]">
             {(["Flagship", "Turntable", "Cassette", "Click-Wheel", "Minimal"] as PlayerSkin[]).map(
               (m) => (
                 <button
@@ -172,38 +181,37 @@ export function NowPlayingOverlay({
                   onClick={() => setSkin(m)}
                   className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
                     skin === m
-                      ? "bg-[#F4F6FA] text-[#0B0D12]"
-                      : "text-[#9BA3B4] hover:text-[#F4F6FA]"
+                      ? "bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)]"
+                      : "text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)]"
                   }`}
                 >
                   {m}
                 </button>
-              )
+              ),
             )}
           </div>
         </div>
 
         <div className="flex items-center gap-2">
           {state.format_report && (
-            <span className="font-mono-tech text-[11px] px-3 py-1 rounded-full bg-[#1F2536] text-[#E2E8F5] border border-[#262C3D]">
-              {state.format_report.source_bitrate_kbps ?? 0} kbps{" "}
-              {state.format_report.source_codec.toUpperCase()}
+            <span className="text-xs px-3 py-1.5 rounded-full bg-[var(--sf-surface-pill)] text-[var(--sf-text-secondary)] border border-[var(--sf-border-subtle)]">
+              {formatFriendlyQuality(state.format_report)}
             </span>
           )}
           <button
             type="button"
             disabled={!track}
             onClick={onOpenLyrics}
-            className={`w-10 h-10 rounded-full bg-[#131722]/80 border border-[#1D2230] flex items-center justify-center ${
-              state.lyrics ? "text-[#F4F6FA]" : "text-[#9BA3B4]"
-            } hover:bg-[#1B202E]`}
+            className={`w-10 h-10 rounded-full bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)] flex items-center justify-center ${
+              state.lyrics ? "text-[var(--sf-accent)]" : "text-[var(--sf-text-secondary)]"
+            } hover:bg-[var(--sf-surface-card-hover)]`}
           >
             <Mic2 className="w-4 h-4" />
           </button>
           <button
             type="button"
             onClick={onOpenQueue}
-            className="w-10 h-10 rounded-full bg-[#131722]/80 border border-[#1D2230] flex items-center justify-center text-[#F4F6FA] hover:bg-[#1B202E]"
+            className="w-10 h-10 rounded-full bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)] flex items-center justify-center text-[var(--sf-text-primary)] hover:bg-[var(--sf-surface-card-hover)]"
           >
             <ListMusic className="w-4 h-4" />
           </button>
@@ -222,20 +230,24 @@ export function NowPlayingOverlay({
 
           <div className="w-full max-w-md flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <h2 className="font-display text-2xl font-bold text-[#F4F6FA] truncate">
+              <h2 className="font-display text-2xl font-bold text-[var(--sf-text-primary)] truncate">
                 {track?.title ?? "Nothing playing"}
               </h2>
-              <p className="text-sm text-[#9BA3B4] truncate">{trackArtist(track)}</p>
+              <p className="text-sm text-[var(--sf-text-secondary)] truncate">
+                {trackArtist(track)}
+              </p>
             </div>
             {track && (
               <button
                 type="button"
                 onClick={() => api.toggleFavorite(track)}
-                className="p-2 rounded-full hover:bg-[#1B202E]"
+                className="p-2 rounded-full hover:bg-[var(--sf-surface-card-hover)]"
               >
                 <Heart
                   className={`w-5 h-5 ${
-                    isFav ? "fill-[#F4F6FA] text-[#F4F6FA]" : "text-[#9BA3B4]"
+                    isFav
+                      ? "fill-[var(--sf-accent)] text-[var(--sf-accent)]"
+                      : "text-[var(--sf-text-secondary)]"
                   }`}
                 />
               </button>
@@ -252,14 +264,18 @@ export function NowPlayingOverlay({
             <button
               type="button"
               onClick={() => api.toggleShuffle()}
-              className={state.shuffle ? "text-[#F4F6FA]" : "text-[#6E7687] hover:text-[#9BA3B4]"}
+              className={
+                state.shuffle
+                  ? "text-[var(--sf-accent)]"
+                  : "text-[var(--sf-text-muted)] hover:text-[var(--sf-text-secondary)]"
+              }
             >
               <Shuffle className="w-5 h-5" />
             </button>
             <button
               type="button"
               onClick={() => api.prev()}
-              className="text-[#F4F6FA] hover:opacity-80"
+              className="text-[var(--sf-text-primary)] hover:opacity-80"
             >
               <SkipBack className="w-7 h-7 fill-current" />
             </button>
@@ -268,7 +284,7 @@ export function NowPlayingOverlay({
               onClick={() =>
                 state.playback_status === "Playing" ? api.pause() : api.resume()
               }
-              className="w-16 h-16 rounded-full bg-[#F4F6FA] text-[#0B0D12] flex items-center justify-center hover:scale-105 transition-transform"
+              className="w-16 h-16 rounded-full bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] flex items-center justify-center hover:scale-105 transition-transform shadow-lg"
             >
               {state.playback_status === "Playing" ? (
                 <Pause className="w-7 h-7 fill-current" />
@@ -279,7 +295,7 @@ export function NowPlayingOverlay({
             <button
               type="button"
               onClick={() => api.next()}
-              className="text-[#F4F6FA] hover:opacity-80"
+              className="text-[var(--sf-text-primary)] hover:opacity-80"
             >
               <SkipForward className="w-7 h-7 fill-current" />
             </button>
@@ -288,8 +304,8 @@ export function NowPlayingOverlay({
               onClick={() => api.cycleRepeat()}
               className={
                 state.repeat_mode !== "off"
-                  ? "text-[#F4F6FA]"
-                  : "text-[#6E7687] hover:text-[#9BA3B4]"
+                  ? "text-[var(--sf-accent)]"
+                  : "text-[var(--sf-text-muted)] hover:text-[var(--sf-text-secondary)]"
               }
             >
               {state.repeat_mode === "one" ? (
@@ -301,11 +317,13 @@ export function NowPlayingOverlay({
           </div>
         </div>
 
-        <div className="hidden lg:flex flex-col h-[74vh] rounded-2xl bg-[#131722]/75 border border-[#1D2230] p-6 min-h-0">
+        <div className="hidden lg:flex flex-col h-[74vh] rounded-3xl bg-[var(--sf-surface-card)]/90 border border-[var(--sf-border-subtle)] p-6 min-h-0">
           <div className="flex items-center justify-between gap-3 mb-4">
-            <span className="text-sm font-semibold text-[#F4F6FA]">Synced Lyrics</span>
+            <span className="text-sm font-semibold text-[var(--sf-text-primary)]">
+              Synced Lyrics
+            </span>
             {upNext && (
-              <span className="text-xs px-3 py-1 rounded-full bg-[#1B202E] border border-[#1D2230] text-[#9BA3B4] truncate max-w-[240px]">
+              <span className="text-xs px-3 py-1 rounded-full bg-[var(--sf-surface-pill)] border border-[var(--sf-border-subtle)] text-[var(--sf-text-secondary)] truncate max-w-[240px]">
                 Up Next: {upNext.title}
               </span>
             )}
@@ -316,7 +334,7 @@ export function NowPlayingOverlay({
                 type="button"
                 disabled={!track}
                 onClick={onOpenLyrics}
-                className="px-4 py-2 rounded-full border border-[#262C3D] text-sm text-[#F4F6FA] hover:bg-[#1B202E]"
+                className="px-4 py-2 rounded-full border border-[var(--sf-border-strong)] text-sm text-[var(--sf-text-primary)] hover:bg-[var(--sf-surface-card-hover)]"
               >
                 Open Lyrics View
               </button>
@@ -336,11 +354,13 @@ export function NowPlayingOverlay({
                     className={`block w-full text-left origin-left transition-[transform,opacity,color] duration-300 ease-out ${
                       isActive
                         ? `text-2xl font-bold scale-[1.03] ${
-                            state.reduce_effects ? "text-[#FFFFFF]" : "lyric-active-glow"
+                            state.reduce_effects
+                              ? "text-[var(--sf-text-primary)]"
+                              : "lyric-active-glow"
                           }`
                         : isNear
-                          ? "text-lg font-medium text-[#9BA3B4]/75 hover:text-[#F4F6FA]"
-                          : "text-lg font-medium text-[#9BA3B4]/35 hover:text-[#F4F6FA]"
+                          ? "text-lg font-medium text-[var(--sf-text-secondary)]/80 hover:text-[var(--sf-text-primary)]"
+                          : "text-lg font-medium text-[var(--sf-text-muted)]/60 hover:text-[var(--sf-text-primary)]"
                     }`}
                   >
                     {displayLines[i]}
@@ -371,30 +391,36 @@ function SkinStage({
   if (skin === "Turntable") {
     return (
       <div
-        className={`relative w-64 h-64 rounded-full bg-[#0E1118] border border-[#262C3D] flex items-center justify-center shadow-2xl ${
+        className={`relative w-64 h-64 rounded-full bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-strong)] flex items-center justify-center shadow-2xl ${
           playing && !reduceEffects ? "animate-vinyl" : ""
         }`}
       >
-        <div className="absolute inset-4 rounded-full border border-[#F4F6FA]/10" />
-        <div className="absolute inset-9 rounded-full border border-[#F4F6FA]/10" />
-        <div className="absolute inset-14 rounded-full border border-[#F4F6FA]/10" />
-        <Artwork url={track?.artwork_url} title={track?.title ?? "Softify"} className="w-28 h-28 rounded-full" />
+        <div className="absolute inset-4 rounded-full border border-[var(--sf-text-primary)]/10" />
+        <div className="absolute inset-9 rounded-full border border-[var(--sf-text-primary)]/10" />
+        <div className="absolute inset-14 rounded-full border border-[var(--sf-text-primary)]/10" />
+        <Artwork
+          url={track?.artwork_url}
+          title={track?.title ?? "Softify"}
+          className="w-28 h-28 rounded-full"
+        />
       </div>
     );
   }
   if (skin === "Cassette") {
     return (
-      <div className="w-76 h-48 rounded-2xl bg-[#1B202E] border border-[#262C3D] p-4 flex flex-col justify-between shadow-2xl">
-        <div className="flex justify-between font-mono-tech text-[10px] text-[#9BA3B4]">
+      <div className="w-76 h-48 rounded-2xl bg-[var(--sf-bg-surface)] border border-[var(--sf-border-strong)] p-4 flex flex-col justify-between shadow-2xl">
+        <div className="flex justify-between font-mono-tech text-[10px] text-[var(--sf-text-secondary)]">
           <span>SIDE A · SOFTIFY C-90</span>
-          <span className="text-[#F4F6FA]">TYPE IV METAL</span>
+          <span className="text-[var(--sf-accent)]">WARM TAPE</span>
         </div>
-        <div className="rounded-xl bg-[#0B0D12] border border-[#1D2230] px-6 py-4 flex items-center justify-between">
-          <div className="w-8 h-8 rounded-full border-2 border-[#9BA3B4]" />
-          <span className="font-mono-tech text-sm text-[#F4F6FA]">{formatMs(positionMs)}</span>
-          <div className="w-8 h-8 rounded-full border-2 border-[#9BA3B4]" />
+        <div className="rounded-xl bg-[var(--sf-bg-base)] border border-[var(--sf-border-subtle)] px-6 py-4 flex items-center justify-between">
+          <div className="w-8 h-8 rounded-full border-2 border-[var(--sf-text-secondary)]" />
+          <span className="font-mono-tech text-sm text-[var(--sf-text-primary)]">
+            {formatMs(positionMs)}
+          </span>
+          <div className="w-8 h-8 rounded-full border-2 border-[var(--sf-text-secondary)]" />
         </div>
-        <p className="text-sm font-semibold text-[#F4F6FA] truncate">
+        <p className="text-sm font-semibold text-[var(--sf-text-primary)] truncate">
           {track?.title ?? "No Tape Loaded"}
         </p>
       </div>
@@ -403,30 +429,48 @@ function SkinStage({
   if (skin === "Click-Wheel") {
     return (
       <div className="flex flex-col items-center gap-4">
-        <div className="w-60 rounded-xl bg-[#131722] border border-[#262C3D] p-2.5 flex items-center gap-3">
-          <Artwork url={track?.artwork_url} title={track?.title ?? "Softify"} className="w-14 h-14 rounded-lg" />
+        <div className="w-60 rounded-xl bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-strong)] p-2.5 flex items-center gap-3">
+          <Artwork
+            url={track?.artwork_url}
+            title={track?.title ?? "Softify"}
+            className="w-14 h-14 rounded-lg"
+          />
           <div className="min-w-0">
-            <p className="font-mono-tech text-[9px] text-[#F4F6FA]">NOW PLAYING</p>
-            <p className="text-xs font-semibold text-[#F4F6FA] truncate">{track?.title ?? "-"}</p>
-            <p className="text-[11px] text-[#9BA3B4] truncate">{trackArtist(track)}</p>
+            <p className="font-mono-tech text-[9px] text-[var(--sf-accent)]">NOW PLAYING</p>
+            <p className="text-xs font-semibold text-[var(--sf-text-primary)] truncate">
+              {track?.title ?? "-"}
+            </p>
+            <p className="text-[11px] text-[var(--sf-text-secondary)] truncate">
+              {trackArtist(track)}
+            </p>
           </div>
         </div>
-        <div className="relative w-40 h-40 rounded-full bg-[#1B202E] border border-[#262C3D] flex items-center justify-center">
-          <span className="absolute top-3 text-[10px] font-mono-tech text-[#9BA3B4]">MENU</span>
-          <button type="button" onClick={() => api.prev()} className="absolute left-3 text-[#F4F6FA]">
+        <div className="relative w-40 h-40 rounded-full bg-[var(--sf-bg-surface)] border border-[var(--sf-border-strong)] flex items-center justify-center">
+          <span className="absolute top-3 text-[10px] font-mono-tech text-[var(--sf-text-secondary)]">
+            MENU
+          </span>
+          <button
+            type="button"
+            onClick={() => api.prev()}
+            className="absolute left-3 text-[var(--sf-text-primary)]"
+          >
             <SkipBack className="w-4 h-4" />
           </button>
-          <button type="button" onClick={() => api.next()} className="absolute right-3 text-[#F4F6FA]">
+          <button
+            type="button"
+            onClick={() => api.next()}
+            className="absolute right-3 text-[var(--sf-text-primary)]"
+          >
             <SkipForward className="w-4 h-4" />
           </button>
           <button
             type="button"
             onClick={() => (playing ? api.pause() : api.resume())}
-            className="absolute bottom-3 text-[#F4F6FA]"
+            className="absolute bottom-3 text-[var(--sf-text-primary)]"
           >
             {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
           </button>
-          <div className="w-14 h-14 rounded-full bg-[#131722] border border-[#1D2230]" />
+          <div className="w-14 h-14 rounded-full bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)]" />
         </div>
       </div>
     );
@@ -434,10 +478,14 @@ function SkinStage({
   if (skin === "Minimal") {
     return (
       <div className="py-6 flex flex-col items-center gap-3">
-        <span className="font-mono-tech text-[11px] text-[#9BA3B4] uppercase">
-          {track?.album ?? "SOFTIFY AUDIO"}
+        <span className="text-xs text-[var(--sf-text-secondary)] tracking-wide">
+          {track?.album ?? "Softify Listening"}
         </span>
-        <Artwork url={track?.artwork_url} title={track?.title ?? "Softify"} className="w-40 h-40 rounded-2xl shadow-2xl" />
+        <Artwork
+          url={track?.artwork_url}
+          title={track?.title ?? "Softify"}
+          className="w-44 h-44 rounded-3xl shadow-2xl"
+        />
       </div>
     );
   }
@@ -445,7 +493,7 @@ function SkinStage({
     <Artwork
       url={track?.artwork_url}
       title={track?.title ?? "Softify"}
-      className="w-64 h-64 rounded-2xl border border-[#1D2230] shadow-2xl"
+      className="w-64 h-64 rounded-3xl border border-[var(--sf-border-subtle)] shadow-2xl"
     />
   );
 }
@@ -469,7 +517,7 @@ export function LyricsOverlay({
         const raw = l.text || "...";
         return romanizeLyrics ? romanizeText(raw) : raw;
       }),
-    [lyrics, romanizeLyrics]
+    [lyrics, romanizeLyrics],
   );
 
   useEffect(() => {
@@ -477,7 +525,7 @@ export function LyricsOverlay({
   }, [activeIdx]);
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#0B0D12] flex flex-col justify-between p-6 overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-[var(--sf-bg-base)] flex flex-col justify-between p-6 overflow-hidden sf-fade-in">
       <ArtworkBackdrop
         url={track?.artwork_url}
         title={track?.title ?? "Softify"}
@@ -485,31 +533,14 @@ export function LyricsOverlay({
       />
 
       <header className="relative z-10 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          {[
-            ["lrclib", "LRCLIB"],
-            ["betterlyrics", "Better Lyrics"],
-          ].map(([id, label]) => {
-            const active = lyrics?.source.toLowerCase() === id;
-            return (
-              <span
-                key={id}
-                className={`px-3 py-1 rounded-full font-mono-tech text-[11px] border ${
-                  active
-                    ? "bg-[#F4F6FA] text-[#0B0D12] border-[#F4F6FA]"
-                    : "bg-[#131722]/80 text-[#9BA3B4] border-[#1D2230]"
-                }`}
-              >
-                {label}
-              </span>
-            );
-          })}
-        </div>
+        <span className="px-3.5 py-1 rounded-full bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)] text-xs font-medium text-[var(--sf-text-primary)]">
+          Lyrics
+        </span>
 
         <button
           type="button"
           onClick={onDismiss}
-          className="w-10 h-10 rounded-full bg-[#131722]/80 border border-[#1D2230] flex items-center justify-center text-[#F4F6FA] hover:bg-[#1B202E]"
+          className="w-10 h-10 rounded-full bg-[var(--sf-bg-elevated)] border border-[var(--sf-border-subtle)] flex items-center justify-center text-[var(--sf-text-primary)] hover:bg-[var(--sf-surface-card-hover)]"
         >
           <X className="w-5 h-5" />
         </button>
@@ -520,18 +551,22 @@ export function LyricsOverlay({
           <Artwork
             url={track?.artwork_url}
             title={track?.title ?? "Softify"}
-            className="w-[280px] h-[280px] rounded-2xl border border-[#1D2230] shadow-2xl"
+            className="w-[280px] h-[280px] rounded-3xl border border-[var(--sf-border-subtle)] shadow-2xl"
           />
           <div>
-            <h2 className="font-display text-xl font-bold text-[#F4F6FA] truncate">
+            <h2 className="font-display text-xl font-bold text-[var(--sf-text-primary)] truncate">
               {track?.title ?? "Lyrics"}
             </h2>
-            <p className="text-sm text-[#9BA3B4] truncate">
+            <p className="text-sm text-[var(--sf-text-secondary)] truncate">
               {[trackArtist(track), track?.album].filter(Boolean).join(" · ")}
             </p>
           </div>
           <div className="flex items-center gap-3">
-            <button type="button" onClick={() => api.prev()} className="text-[#F4F6FA]">
+            <button
+              type="button"
+              onClick={() => api.prev()}
+              className="text-[var(--sf-text-primary)]"
+            >
               <SkipBack className="w-5 h-5 fill-current" />
             </button>
             <button
@@ -539,7 +574,7 @@ export function LyricsOverlay({
               onClick={() =>
                 state.playback_status === "Playing" ? api.pause() : api.resume()
               }
-              className="w-11 h-11 rounded-full bg-[#F4F6FA] text-[#0B0D12] flex items-center justify-center"
+              className="w-11 h-11 rounded-full bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] flex items-center justify-center"
             >
               {state.playback_status === "Playing" ? (
                 <Pause className="w-5 h-5 fill-current" />
@@ -547,7 +582,11 @@ export function LyricsOverlay({
                 <Play className="w-5 h-5 fill-current ml-0.5" />
               )}
             </button>
-            <button type="button" onClick={() => api.next()} className="text-[#F4F6FA]">
+            <button
+              type="button"
+              onClick={() => api.next()}
+              className="text-[var(--sf-text-primary)]"
+            >
               <SkipForward className="w-5 h-5 fill-current" />
             </button>
           </div>
@@ -559,7 +598,9 @@ export function LyricsOverlay({
         >
           {!lyrics || !lyrics.lines.length ? (
             <div className="my-auto flex flex-col items-center gap-2">
-              <p className="text-base text-[#9BA3B4]">No lyrics available for this track</p>
+              <p className="text-base text-[var(--sf-text-secondary)]">
+                No lyrics available for this track
+              </p>
             </div>
           ) : (
             lyrics.lines.map((line, i) => {
@@ -575,14 +616,16 @@ export function LyricsOverlay({
                   onClick={() => api.seek(line.start_ms)}
                   className={`w-full text-left bg-transparent border-0 p-0 origin-left transition-[transform,opacity,color] duration-300 ease-out focus:outline-none ${
                     !isSynced
-                      ? "text-2xl font-semibold text-[#F4F6FA]/90"
+                      ? "text-2xl font-semibold text-[var(--sf-text-primary)]/90"
                       : isActive
                         ? `text-3xl font-bold scale-[1.04] ${
-                            state.reduce_effects ? "text-[#FFFFFF]" : "lyric-active-glow"
+                            state.reduce_effects
+                              ? "text-[var(--sf-text-primary)]"
+                              : "lyric-active-glow"
                           }`
                         : isNear
-                          ? "text-2xl font-semibold text-[#9BA3B4]/75 hover:text-[#F4F6FA]"
-                          : "text-2xl font-semibold text-[#9BA3B4]/35 hover:text-[#F4F6FA]"
+                          ? "text-2xl font-semibold text-[var(--sf-text-secondary)]/80 hover:text-[var(--sf-text-primary)]"
+                          : "text-2xl font-semibold text-[var(--sf-text-muted)]/60 hover:text-[var(--sf-text-primary)]"
                   }`}
                 >
                   {displayLines[i]}
@@ -594,30 +637,30 @@ export function LyricsOverlay({
       </main>
 
       <footer className="relative z-10 flex items-center justify-between">
-        <div className="inline-flex items-center rounded-full bg-[#1B202E] border border-[#262C3D] px-2 py-1 text-xs font-mono-tech">
+        <div className="inline-flex items-center rounded-full bg-[var(--sf-bg-surface)] border border-[var(--sf-border-subtle)] px-2 py-1 text-xs font-mono-tech">
           <button
             type="button"
             disabled={!lyrics}
             onClick={() => api.adjustLyricsOffset(-500)}
-            className="px-2.5 py-1 text-[#F4F6FA] hover:opacity-80 disabled:opacity-40"
+            className="px-2.5 py-1 text-[var(--sf-text-primary)] hover:opacity-80 disabled:opacity-40"
           >
             -0.5s
           </button>
-          <span className="px-2 text-[#F4F6FA]">
+          <span className="px-2 text-[var(--sf-text-primary)]">
             {((lyrics?.offset_ms ?? 0) / 1000).toFixed(1)}s
           </span>
           <button
             type="button"
             disabled={!lyrics}
             onClick={() => api.adjustLyricsOffset(500)}
-            className="px-2.5 py-1 text-[#F4F6FA] hover:opacity-80 disabled:opacity-40"
+            className="px-2.5 py-1 text-[var(--sf-text-primary)] hover:opacity-80 disabled:opacity-40"
           >
             +0.5s
           </button>
         </div>
 
-        <span className="px-3 py-1 rounded-full bg-[#1F2536] border border-[#262C3D] text-xs font-mono-tech text-[#E2E8F5]">
-          {lyrics?.synced_lrc ? "Line Sync" : "Plain Text"}
+        <span className="px-3 py-1 rounded-full bg-[var(--sf-surface-pill)] border border-[var(--sf-border-subtle)] text-xs text-[var(--sf-text-secondary)]">
+          {lyrics?.synced_lrc ? "Synced" : "Plain Text"}
         </span>
       </footer>
     </div>
@@ -632,66 +675,78 @@ export function QueueOverlay({
   onDismiss: () => void;
 }) {
   return (
-    <div className="fixed inset-0 z-45 bg-[#0B0D12] flex flex-col p-6">
+    <div className="fixed inset-0 z-45 bg-[var(--sf-bg-base)] flex flex-col p-6 sf-fade-in">
       <header className="flex items-center justify-between mb-4">
         <div>
-          <h2 className="font-display text-2xl font-bold text-[#F4F6FA]">Up Next</h2>
-          <p className="font-mono-tech text-xs text-[#6E7687]">
-            {state.queue.length} TRACKS IN QUEUE
+          <h2 className="font-display text-2xl font-bold text-[var(--sf-text-primary)]">Up Next</h2>
+          <p className="text-xs text-[var(--sf-text-muted)]">
+            {state.queue.length} {state.queue.length === 1 ? "track" : "tracks"} in queue
           </p>
         </div>
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => api.clearQueue()}
-            className="px-4 py-1.5 rounded-full border border-[#262C3D] text-xs font-medium text-[#F4F6FA] hover:bg-[#1B202E]"
+            className="px-4 py-1.5 rounded-full border border-[var(--sf-border-strong)] text-xs font-medium text-[var(--sf-text-primary)] hover:bg-[var(--sf-surface-card-hover)]"
           >
             Clear
           </button>
           <button
             type="button"
             onClick={onDismiss}
-            className="px-4 py-1.5 rounded-full border border-[#262C3D] text-xs font-medium text-[#F4F6FA] hover:bg-[#1B202E]"
+            className="px-4 py-1.5 rounded-full bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] text-xs font-semibold"
           >
             Close
           </button>
         </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto divide-y divide-[#1D2230]">
-        {state.queue.map((track, idx) => {
-          const isCurrent = state.queue_index === idx;
-          return (
-            <div
-              key={`q-${idx}-${trackKey(track)}`}
-              onClick={() => api.playTrack(track)}
-              className={`flex items-center gap-3 p-3 rounded-xl cursor-pointer transition-colors ${
-                isCurrent ? "bg-[#1B202E]" : "hover:bg-[#131722]"
-              }`}
-            >
-              <Artwork url={track.artwork_url} title={track.title} className="w-11 h-11 rounded-lg" />
-              <div className="min-w-0 flex-1">
-                <p
-                  className={`text-sm font-semibold truncate ${
-                    isCurrent ? "text-[#F4F6FA]" : "text-[#E2E8F5]"
-                  }`}
-                >
-                  {track.title}
-                </p>
-                <p className="text-xs text-[#9BA3B4] truncate">{trackArtist(track)}</p>
+      <div className="flex-1 overflow-y-auto divide-y divide-[var(--sf-border-subtle)]">
+        {state.queue.length === 0 ? (
+          <div className="h-full flex items-center justify-center text-sm text-[var(--sf-text-muted)]">
+            Your queue is empty. Pick a song to start listening.
+          </div>
+        ) : (
+          state.queue.map((track, idx) => {
+            const isCurrent = state.queue_index === idx;
+            return (
+              <div
+                key={`q-${idx}-${trackKey(track)}`}
+                onClick={() => api.playTrack(track)}
+                className={`flex items-center gap-3 p-3 rounded-2xl cursor-pointer transition-colors ${
+                  isCurrent ? "bg-[var(--sf-bg-surface)]" : "hover:bg-[var(--sf-surface-card)]"
+                }`}
+              >
+                <Artwork
+                  url={track.artwork_url}
+                  title={track.title}
+                  className="w-11 h-11 rounded-xl"
+                />
+                <div className="min-w-0 flex-1">
+                  <p
+                    className={`text-sm font-semibold truncate ${
+                      isCurrent ? "text-[var(--sf-accent)]" : "text-[var(--sf-text-primary)]"
+                    }`}
+                  >
+                    {track.title}
+                  </p>
+                  <p className="text-xs text-[var(--sf-text-secondary)] truncate">
+                    {trackArtist(track)}
+                  </p>
+                </div>
+                {isCurrent ? (
+                  <span className="px-2.5 py-1 rounded-full bg-[var(--sf-bg-accent-soft)] border border-[var(--sf-border-subtle)] text-[10px] font-semibold text-[var(--sf-accent)]">
+                    Now Playing
+                  </span>
+                ) : state.queue_index !== null && idx > state.queue_index ? (
+                  <span className="font-mono-tech text-xs text-[var(--sf-text-muted)]">
+                    #{idx - state.queue_index}
+                  </span>
+                ) : null}
               </div>
-              {isCurrent ? (
-                <span className="px-2.5 py-1 rounded-full bg-[#1F2536] border border-[#262C3D] font-mono-tech text-[10px] text-[#E2E8F5]">
-                  NOW PLAYING
-                </span>
-              ) : state.queue_index !== null && idx > state.queue_index ? (
-                <span className="font-mono-tech text-xs text-[#6E7687]">
-                  #{idx - state.queue_index}
-                </span>
-              ) : null}
-            </div>
-          );
-        })}
+            );
+          })
+        )}
       </div>
     </div>
   );

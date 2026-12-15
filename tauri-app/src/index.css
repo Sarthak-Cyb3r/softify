@@ -1,48 +1,73 @@
 @import "tailwindcss";
 
+:root {
+  --sf-bg-base: #100e0d;
+  --sf-bg-elevated: #171412;
+  --sf-bg-surface: #1f1b18;
+  --sf-bg-surface-hover: #29231f;
+  --sf-bg-accent-soft: rgba(232, 168, 124, 0.14);
+  --sf-border-subtle: #2a2420;
+  --sf-border-strong: #3a322c;
+  --sf-text-primary: #f6f1eb;
+  --sf-text-secondary: #b4a99e;
+  --sf-text-muted: #7e746b;
+  --sf-accent: #e8a87c;
+  --sf-accent-hover: #f0b992;
+  --sf-accent-contrast: #14110f;
+  --sf-danger: #e86a60;
+  --sf-success: #7ec89b;
+  --sf-surface-sidebar: #151210;
+  --sf-surface-playerbar: #151210;
+  --sf-surface-card: #1b1715;
+  --sf-surface-card-hover: #241f1c;
+  --sf-surface-pill: #231e1b;
+  --sf-surface-input: #13100f;
+  --sf-grad-hero: linear-gradient(135deg, rgba(232, 168, 124, 0.12) 0%, rgba(27, 23, 21, 0.96) 55%, rgba(21, 18, 16, 1) 100%);
+  --sf-grad-artist: linear-gradient(135deg, #2b211b 0%, #1b1715 55%, #13100f 100%);
+  --sf-grad-onboarding: radial-gradient(circle at 50% 0%, rgba(232, 168, 124, 0.14), transparent 65%);
+  --sf-font-sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --sf-font-display: "Plus Jakarta Sans", "Inter", sans-serif;
+  --sf-font-mono: "JetBrains Mono", monospace;
+}
+
 @layer base {
   body {
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
-    background-color: #0b0d12;
-    color: #f4f6fa;
+    font-family: var(--sf-font-sans);
+    background-color: var(--sf-bg-base);
+    color: var(--sf-text-primary);
     overflow: hidden;
   }
 
   .font-display {
-    font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+    font-family: var(--sf-font-display);
     letter-spacing: -0.025em;
   }
 
   .font-mono-tech {
-    font-family: "JetBrains Mono", monospace;
+    font-family: var(--sf-font-mono);
   }
 
   :where(button, [role="button"]) {
     cursor: pointer;
     transition:
       transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
-      filter 160ms ease,
-      box-shadow 180ms ease,
       background-color 160ms ease,
       border-color 160ms ease,
+      color 160ms ease,
       opacity 160ms ease;
-    will-change: transform;
   }
 
   :where(button, [role="button"]):not(:disabled):hover {
-    filter: brightness(1.09);
     transform: translateY(-1px);
   }
 
   :where(button, [role="button"]):not(:disabled):active {
-    transform: scale(0.95) translateY(0);
-    filter: brightness(0.95);
-    box-shadow: 0 0 18px rgba(244, 246, 250, 0.14);
+    transform: scale(0.97) translateY(0);
   }
 
   :where(button, [role="button"]):focus-visible {
     outline: none;
-    box-shadow: 0 0 0 2px rgba(244, 246, 250, 0.36);
+    box-shadow: 0 0 0 2px rgba(232, 168, 124, 0.45);
   }
 
   :where(button, [role="button"]):disabled {
@@ -57,6 +82,10 @@
     :where(button, [role="button"]):not(:disabled):active {
       transform: none;
     }
+    .animate-vinyl,
+    .sf-fade-in {
+      animation: none !important;
+    }
   }
 }
 
@@ -70,12 +99,12 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #262c3d;
+  background: var(--sf-border-strong);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #3a4259;
+  background: var(--sf-text-muted);
 }
 
 @keyframes spin-slow {
@@ -91,9 +120,24 @@
   animation: spin-slow 9s linear infinite;
 }
 
+@keyframes sf-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.sf-fade-in {
+  animation: sf-fade-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .lyric-active-glow {
-  color: #ffffff;
-  text-shadow: 0 0 24px rgba(244, 246, 250, 0.38);
+  color: var(--sf-text-primary);
+  text-shadow: 0 0 22px rgba(232, 168, 124, 0.32);
 }
 
 .no-scrollbar::-webkit-scrollbar {

@@ -585,6 +585,302 @@ impl LyricsSource for BetterLyricsSource {
     }
 }
 
+pub struct NetEaseLyricsSource {
+    client: reqwest::Client,
+    base_url: String,
+}
+
+impl Default for NetEaseLyricsSource {
+    fn default() -> Self {
+        Self::new("https://music.163.com")
+    }
+}
+
+impl NetEaseLyricsSource {
+    pub fn new(base_url: impl Into<String>) -> Self {
+        let client = reqwest::Client::builder()
+            .user_agent("Softify/5.0.0 (https://github.com/Sarthak-Cyb3r/softify)")
+            .timeout(Duration::from_secs(6))
+            .build()
+            .unwrap_or_default();
+        Self {
+            client,
+            base_url: base_url.into(),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct NetEaseSearchResponse {
+    result: Option<NetEaseSearchResult>,
+}
+
+#[derive(Debug, Deserialize)]
+struct NetEaseSearchResult {
+    #[serde(default)]
+    songs: Vec<NetEaseSong>,
+}
+
+#[derive(Debug, Deserialize)]
+struct NetEaseSong {
+    id: u64,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    artists: Vec<NetEaseArtist>,
+    album: Option<NetEaseAlbum>,
+    duration: Option<u64>,
+}
+
+#[derive(Debug, Deserialize)]
+struct NetEaseArtist {
+    #[serde(default)]
+    name: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct NetEaseAlbum {
+    #[serde(default)]
+    name: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct NetEaseLyricResponse {
+    lrc: Option<NetEaseLyricBlock>,
+}
+
+#[derive(Debug, Deserialize)]
+struct NetEaseLyricBlock {
+    lyric: Option<String>,
+}
+
+#[async_trait]
+impl LyricsSource for NetEaseLyricsSource {
+    fn id(&self) -> &'static str {
+        "netease"
+    }
+
+    async fn fetch(&self, meta: &TrackMeta) -> Result<Option<LyricsCandidate>, LyricsError> {
+        let artist = meta
+            .artists
+            .first()
+            .map(|a| a.name.as_str())
+            .unwrap_or_default();
+        if meta.title.trim().is_empty() || artist.trim().is_empty() {
+            return Ok(None);
+        }
+
+        let base = self.base_url.trim_end_matches('/');
+        let search_url = format!("{base}/api/search/get/web");
+        let query = format!("{} {}", meta.title.trim(), artist.trim());
+        let resp = self
+            .client
+            .get(&search_url)
+            .header("Referer", "https://music.163.com/")
+            .query(&[
+                ("s", query.as_str()),
+                ("type", "1"),
+                ("limit", "3"),
+            ])
+            .send()
+            .await
+            .map_err(|e| LyricsError::Http(e.to_string()))?;
+
+        if !resp.status().is_success() {
+            return Ok(None);
+        }
+
+        let search: NetEaseSearchResponse = resp
+            .json()
+            .await
+            .map_err(|e| LyricsError::Parse(e.to_string()))?;
+        let songs = search.result.map(|r| r.songs).unwrap_or_default();
+        if songs.is_empty() {
+            return Ok(None);
+        }
+
+        let mut scored_songs: Vec<(i32, NetEaseSong)> = songs
+            .into_iter()
+            .map(|song| {
+                let song_artist = song
+                    .artists
+                    .iter()
+                    .map(|a| a.name.as_str())
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let probe = LyricsCandidate {
+                    source: "netease".into(),
+                    track_name: song.name.clone(),
+                    artist_name: song_artist,
+                    album_name: song.album.as_ref().map(|a| a.name.clone()),
+                    duration_secs: song.duration.map(|ms| ms as f64 / 1000.0),
+                    synced_lrc: None,
+                    plain_lyrics: None,
+                    ttml: None,
+                };
+                (score_candidate(meta, &probe), song)
+            })
+            .collect();
+        scored_songs.sort_by(|a, b| b.0.cmp(&a.0));
+
+        for (_base_score, song) in scored_songs {
+            let lyric_url = format!("{base}/api/song/lyric");
+            let id_str = song.id.to_string();
+            let lyric_resp = match self
+                .client
+                .get(&lyric_url)
+                .header("Referer", "https://music.163.com/")
+                .query(&[("id", id_str.as_str()), ("lv", "1"), ("tv", "-1")])
+                .send()
+                .await
+            {
+                Ok(r) if r.status().is_success() => r,
+                _ => continue,
+            };
+
+            let Ok(lyric_body) = lyric_resp.json::<NetEaseLyricResponse>().await else {
+                continue;
+            };
+            let Some(raw_lyric) = lyric_body
+                .lrc
+                .and_then(|b| b.lyric)
+                .filter(|s| !s.trim().is_empty())
+            else {
+                continue;
+            };
+
+            let has_synced = !parse_lrc(&raw_lyric).is_empty();
+            let song_artist = song
+                .artists
+                .iter()
+                .map(|a| a.name.as_str())
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join(", ");
+            let cand = LyricsCandidate {
+                source: "netease".into(),
+                track_name: if song.name.is_empty() {
+                    meta.title.clone()
+                } else {
+                    song.name
+                },
+                artist_name: if song_artist.is_empty() {
+                    artist.to_string()
+                } else {
+                    song_artist
+                },
+                album_name: song.album.map(|a| a.name).filter(|s| !s.is_empty()),
+                duration_secs: song.duration.map(|ms| ms as f64 / 1000.0),
+                synced_lrc: if has_synced {
+                    Some(raw_lyric.clone())
+                } else {
+                    None
+                },
+                plain_lyrics: if has_synced { None } else { Some(raw_lyric) },
+                ttml: None,
+            };
+            if score_candidate(meta, &cand) >= 35 {
+                return Ok(Some(cand));
+            }
+        }
+
+        Ok(None)
+    }
+}
+
+pub struct LyricsOvhSource {
+    client: reqwest::Client,
+    base_url: String,
+}
+
+impl Default for LyricsOvhSource {
+    fn default() -> Self {
+        Self::new("https://api.lyrics.ovh")
+    }
+}
+
+impl LyricsOvhSource {
+    pub fn new(base_url: impl Into<String>) -> Self {
+        let client = reqwest::Client::builder()
+            .user_agent("Softify/5.0.0 (https://github.com/Sarthak-Cyb3r/softify)")
+            .timeout(Duration::from_secs(6))
+            .build()
+            .unwrap_or_default();
+        Self {
+            client,
+            base_url: base_url.into(),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct LyricsOvhResponse {
+    lyrics: Option<String>,
+}
+
+#[async_trait]
+impl LyricsSource for LyricsOvhSource {
+    fn id(&self) -> &'static str {
+        "lyricsovh"
+    }
+
+    async fn fetch(&self, meta: &TrackMeta) -> Result<Option<LyricsCandidate>, LyricsError> {
+        let artist = meta
+            .artists
+            .first()
+            .map(|a| a.name.as_str())
+            .unwrap_or_default()
+            .trim();
+        let title = meta.title.trim();
+        if title.is_empty() || artist.is_empty() {
+            return Ok(None);
+        }
+
+        let base = format!("{}/v1", self.base_url.trim_end_matches('/'));
+        let mut url = reqwest::Url::parse(&base).map_err(|e| LyricsError::Http(e.to_string()))?;
+        {
+            let mut segments = url
+                .path_segments_mut()
+                .map_err(|_| LyricsError::Http("invalid base url".into()))?;
+            segments.push(artist);
+            segments.push(title);
+        }
+
+        let resp = self
+            .client
+            .get(url)
+            .send()
+            .await
+            .map_err(|e| LyricsError::Http(e.to_string()))?;
+        if !resp.status().is_success() {
+            return Ok(None);
+        }
+        let body: LyricsOvhResponse = resp
+            .json()
+            .await
+            .map_err(|e| LyricsError::Parse(e.to_string()))?;
+        let Some(lyrics) = body
+            .lyrics
+            .map(|s| s.replace("\r\n", "\n").trim().to_string())
+            .filter(|s| !s.is_empty())
+        else {
+            return Ok(None);
+        };
+
+        Ok(Some(LyricsCandidate {
+            source: "lyricsovh".into(),
+            track_name: title.to_string(),
+            artist_name: artist.to_string(),
+            album_name: meta.album.clone(),
+            duration_secs: meta.duration_ms.map(|d| d as f64 / 1000.0),
+            synced_lrc: None,
+            plain_lyrics: Some(lyrics),
+            ttml: None,
+        }))
+    }
+}
+
 pub struct LyricsService {
     sources: Vec<Arc<dyn LyricsSource>>,
 }
@@ -594,8 +890,107 @@ impl Default for LyricsService {
         Self::new(vec![
             Arc::new(LrcLibSource::default()),
             Arc::new(BetterLyricsSource::default()),
+            Arc::new(NetEaseLyricsSource::default()),
+            Arc::new(LyricsOvhSource::default()),
         ])
     }
+}
+
+fn is_title_noise_segment(inner: &str) -> bool {
+    let lower = inner.trim().to_lowercase();
+    if lower.is_empty() {
+        return true;
+    }
+    const MARKERS: &[&str] = &[
+        "feat.",
+        "feat ",
+        "ft.",
+        "ft ",
+        "featuring",
+        "with ",
+        "official",
+        "remaster",
+        "lyric",
+        "audio",
+        "video",
+        "explicit",
+        "clean",
+        "radio edit",
+        "deluxe",
+        "bonus",
+        "version",
+        "live",
+        "mono",
+        "stereo",
+        "hd",
+        "4k",
+    ];
+    MARKERS.iter().any(|m| lower.contains(m))
+}
+
+fn strip_noise_brackets(input: &str, open: char, close: char) -> String {
+    let mut current = input.to_string();
+    loop {
+        let mut changed = false;
+        let mut out = String::with_capacity(current.len());
+        let mut idx = 0;
+        while let Some(rel_start) = current[idx..].find(open) {
+            let start = idx + rel_start;
+            let after_open = start + open.len_utf8();
+            if let Some(rel_end) = current[after_open..].find(close) {
+                let end = after_open + rel_end;
+                let inner = &current[after_open..end];
+                if is_title_noise_segment(inner) {
+                    out.push_str(&current[idx..start]);
+                    idx = end + close.len_utf8();
+                    changed = true;
+                    continue;
+                }
+            }
+            out.push_str(&current[idx..after_open]);
+            idx = after_open;
+        }
+        out.push_str(&current[idx..]);
+        current = out;
+        if !changed {
+            break;
+        }
+    }
+    current
+}
+
+fn clean_track_title(title: &str) -> String {
+    let no_parens = strip_noise_brackets(title, '(', ')');
+    let no_brackets = strip_noise_brackets(&no_parens, '[', ']');
+    let mut cleaned = no_brackets.as_str();
+    for sep in [" - ", " – "] {
+        if let Some((head, tail)) = cleaned.rsplit_once(sep) {
+            if is_title_noise_segment(tail) && !head.trim().is_empty() {
+                cleaned = head;
+            }
+        }
+    }
+    cleaned.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn dedup_consecutive_lines(lines: Vec<LyricLine>) -> Vec<LyricLine> {
+    let mut out: Vec<LyricLine> = Vec::with_capacity(lines.len());
+    for line in lines {
+        if let Some(prev) = out.last_mut() {
+            if prev.start_ms == line.start_ms {
+                if prev.text.trim().is_empty() && !line.text.trim().is_empty() {
+                    prev.text = line.text;
+                }
+                continue;
+            }
+        }
+        out.push(line);
+    }
+    for i in 0..out.len().saturating_sub(1) {
+        let next_start = out[i + 1].start_ms;
+        out[i].end_ms = Some(next_start);
+    }
+    out
 }
 
 impl LyricsService {
@@ -603,7 +998,7 @@ impl LyricsService {
         Self { sources }
     }
 
-    pub async fn fetch_for_track(&self, meta: &TrackMeta) -> Option<LyricsDocument> {
+    async fn fetch_from_sources(&self, meta: &TrackMeta) -> Option<LyricsDocument> {
         for src in &self.sources {
             match src.fetch(meta).await {
                 Ok(Some(cand)) => {
@@ -613,24 +1008,34 @@ impl LyricsService {
                         if let Some(ttml) = &cand.ttml {
                             let ttml_lines = parse_ttml(ttml);
                             if !ttml_lines.is_empty() {
-                                synced_lrc = Some(format_lrc(&ttml_lines));
                                 lines = ttml_lines;
                             }
                         }
                     }
-                    let plain_text = cand.plain_lyrics.clone().or_else(|| {
-                        if lines.is_empty() {
-                            None
-                        } else {
-                            Some(
-                                lines
-                                    .iter()
-                                    .map(|l| l.text.as_str())
-                                    .collect::<Vec<_>>()
-                                    .join("\n"),
-                            )
-                        }
-                    });
+                    if !lines.is_empty() {
+                        lines = dedup_consecutive_lines(lines);
+                        synced_lrc = Some(format_lrc(&lines));
+                    } else {
+                        synced_lrc = None;
+                    }
+                    let plain_text = cand
+                        .plain_lyrics
+                        .as_deref()
+                        .map(|s| s.replace("\r\n", "\n").trim().to_string())
+                        .filter(|s| !s.is_empty())
+                        .or_else(|| {
+                            if lines.is_empty() {
+                                None
+                            } else {
+                                Some(
+                                    lines
+                                        .iter()
+                                        .map(|l| l.text.as_str())
+                                        .collect::<Vec<_>>()
+                                        .join("\n"),
+                                )
+                            }
+                        });
                     if lines.is_empty() {
                         if let Some(pt) = &plain_text {
                             lines = plain_lines(pt);
@@ -653,6 +1058,19 @@ impl LyricsService {
                     continue;
                 }
             }
+        }
+        None
+    }
+
+    pub async fn fetch_for_track(&self, meta: &TrackMeta) -> Option<LyricsDocument> {
+        if let Some(doc) = self.fetch_from_sources(meta).await {
+            return Some(doc);
+        }
+        let cleaned = clean_track_title(&meta.title);
+        if !cleaned.is_empty() && cleaned != meta.title.trim() {
+            let mut fallback = meta.clone();
+            fallback.title = cleaned;
+            return self.fetch_from_sources(&fallback).await;
         }
         None
     }
@@ -775,5 +1193,51 @@ mod tests {
         assert!(score_candidate(&meta, &exact) > score_candidate(&meta, &mismatch));
         assert!(score_candidate(&meta, &exact) >= 100);
         assert!(score_candidate(&meta, &mismatch) < 35);
+    }
+
+    #[test]
+    fn clean_track_title_strips_noise_markers_and_keeps_clean_titles() {
+        assert_eq!(clean_track_title("Kesariya (feat. Pritam)"), "Kesariya");
+        assert_eq!(
+            clean_track_title("Blinding Lights [Official Audio]"),
+            "Blinding Lights"
+        );
+        assert_eq!(
+            clean_track_title("Bohemian Rhapsody - Remastered 2011"),
+            "Bohemian Rhapsody"
+        );
+        assert_eq!(
+            clean_track_title("Time (ft. Jon) [Official Video] - 2020 Remaster"),
+            "Time"
+        );
+        assert_eq!(
+            clean_track_title("(I Can't Get No) Satisfaction"),
+            "(I Can't Get No) Satisfaction"
+        );
+    }
+
+    #[test]
+    fn dedup_consecutive_lines_merges_identical_timestamps() {
+        let lines = parse_lrc(
+            "[00:10.00] First\n[00:10.00] \n[00:10.00] Duplicate\n[00:20.00] Second\n",
+        );
+        let deduped = dedup_consecutive_lines(lines);
+        assert_eq!(deduped.len(), 2);
+        assert_eq!(deduped[0].start_ms, 10_000);
+        assert_eq!(deduped[0].end_ms, Some(20_000));
+        assert_eq!(deduped[0].text, "First");
+        assert_eq!(deduped[1].start_ms, 20_000);
+        assert_eq!(deduped[1].text, "Second");
+        assert_eq!(
+            format_lrc(&deduped),
+            "[00:10.00] First\n[00:20.00] Second\n"
+        );
+    }
+
+    #[test]
+    fn default_service_registers_all_four_sources_in_order() {
+        let service = LyricsService::default();
+        let ids: Vec<&str> = service.sources.iter().map(|s| s.id()).collect();
+        assert_eq!(ids, vec!["lrclib", "betterlyrics", "netease", "lyricsovh"]);
     }
 }
