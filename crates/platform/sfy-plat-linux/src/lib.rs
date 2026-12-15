@@ -150,7 +150,10 @@ impl MprisPlayer {
         let _ = self.tx.send(MprisCommand::SeekOffsetMicros(offset)).await;
     }
     async fn set_position(&self, _track_id: ObjectPath<'_>, position: i64) {
-        let _ = self.tx.send(MprisCommand::SetPositionMicros(position)).await;
+        let _ = self
+            .tx
+            .send(MprisCommand::SetPositionMicros(position))
+            .await;
     }
 
     #[zbus(signal)]

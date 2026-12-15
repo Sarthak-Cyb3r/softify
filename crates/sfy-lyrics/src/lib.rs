@@ -677,11 +677,7 @@ impl LyricsSource for NetEaseLyricsSource {
             .client
             .get(&search_url)
             .header("Referer", "https://music.163.com/")
-            .query(&[
-                ("s", query.as_str()),
-                ("type", "1"),
-                ("limit", "3"),
-            ])
+            .query(&[("s", query.as_str()), ("type", "1"), ("limit", "3")])
             .send()
             .await
             .map_err(|e| LyricsError::Http(e.to_string()))?;
@@ -1218,9 +1214,8 @@ mod tests {
 
     #[test]
     fn dedup_consecutive_lines_merges_identical_timestamps() {
-        let lines = parse_lrc(
-            "[00:10.00] First\n[00:10.00] \n[00:10.00] Duplicate\n[00:20.00] Second\n",
-        );
+        let lines =
+            parse_lrc("[00:10.00] First\n[00:10.00] \n[00:10.00] Duplicate\n[00:20.00] Second\n");
         let deduped = dedup_consecutive_lines(lines);
         assert_eq!(deduped.len(), 2);
         assert_eq!(deduped[0].start_ms, 10_000);
