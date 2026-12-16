@@ -251,6 +251,28 @@ function formatSampleRate(hz: number): string {
   return Number.isInteger(khz) ? `${khz} kHz` : `${khz.toFixed(1)} kHz`;
 }
 
+export function syncStoredSoundLabToEngine(): void {
+  const p = loadSoundLabPrefs();
+  api.setQualityMode(p.qualityMode).catch(() => {});
+  api.setMixConfig(p.gapless, p.crossfadeSec * 1000).catch(() => {});
+  api.setEqEnabled(p.eqEnabled).catch(() => {});
+  api.setEqBands(p.eqBands, p.preampDb).catch(() => {});
+  api
+    .setSpatialConfig({
+      wideningEnabled: p.wideningEnabled,
+      widening3dPct: p.widening3dPct,
+      eightDEnabled: p.eightDEnabled,
+      eightDSpeedHz: p.eightDSpeedHz,
+      eightDDepthPct: p.eightDDepthPct,
+      reverbEnabled: p.reverbEnabled,
+      reverbMixPct: p.reverbMixPct,
+      reverbRoomPct: p.reverbRoomPct,
+      reverbDampPct: p.reverbDampPct,
+      monoEnabled: p.monoEnabled,
+    })
+    .catch(() => {});
+}
+
 export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
   const [prefs, setPrefs] = useState<SoundLabPrefs>(() => loadSoundLabPrefs());
 

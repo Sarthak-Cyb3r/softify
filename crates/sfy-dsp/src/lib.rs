@@ -437,7 +437,7 @@ impl SpatialEngine {
         }
 
         let phase_step = (2.0 * PI * self.eight_d_speed_hz) / (self.sample_rate as f32);
-        let feedback = 0.60 + self.reverb_room * 0.24;
+        let feedback = 0.72 + self.reverb_room * 0.22;
         let damp = 0.1 + self.reverb_damp * 0.55;
 
         for frame in samples.chunks_exact_mut(self.channels) {
@@ -467,20 +467,21 @@ impl SpatialEngine {
                     self.phase_8d -= 2.0 * PI;
                 }
 
-                let gain_l = ((1.0 - pan) * 0.5).clamp(0.005, 1.0).sqrt() * 1.32;
-                let gain_r = ((1.0 + pan) * 0.5).clamp(0.005, 1.0).sqrt() * 1.32;
+                // Deeper power-law pan curve for unmistakable 360° head-circling sweep
+                let gain_l = ((1.0 - pan) * 0.5).clamp(0.02, 1.0).powf(1.35) * 1.38;
+                let gain_r = ((1.0 + pan) * 0.5).clamp(0.02, 1.0).powf(1.35) * 1.38;
                 let raw_l = l * gain_l;
                 let raw_r = r * gain_r;
-                self.lp_back_l = self.lp_back_l * 0.72 + raw_l * 0.28;
-                self.lp_back_r = self.lp_back_r * 0.72 + raw_r * 0.28;
-                let air = back * 0.55;
+                self.lp_back_l = self.lp_back_l * 0.78 + raw_l * 0.22;
+                self.lp_back_r = self.lp_back_r * 0.78 + raw_r * 0.22;
+                let air = back * 0.65;
                 l = raw_l * (1.0 - air) + self.lp_back_l * air;
                 r = raw_r * (1.0 - air) + self.lp_back_r * air;
             }
 
             // 3. Studio Reverb (Freeverb parallel combs + series allpass)
             if self.reverb_enabled && self.reverb_mix > 0.001 {
-                let mono_in = (l + r) * 0.055;
+                let mono_in = (l + r) * 0.22;
                 let mut wet_l = 0.0;
                 let mut wet_r = 0.0;
                 for c in &mut self.combs_l {
@@ -495,10 +496,10 @@ impl SpatialEngine {
                 for a in &mut self.allpass_r {
                     wet_r = a.process(wet_r);
                 }
-                wet_l = wet_l.tanh() * 0.9;
-                wet_r = wet_r.tanh() * 0.9;
-                let dry = (1.0 - self.reverb_mix * 0.40).max(0.40);
-                let wet = self.reverb_mix * 0.85;
+                wet_l = wet_l.tanh();
+                wet_r = wet_r.tanh();
+                let dry = (1.0 - self.reverb_mix * 0.32).max(0.45);
+                let wet = self.reverb_mix * 1.15;
                 l = l * dry + wet_l * wet;
                 r = r * dry + wet_r * wet;
             }

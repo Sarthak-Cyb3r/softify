@@ -188,10 +188,62 @@ export function NowPlayingStage({
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [scrubMs, setScrubMs] = useState(0);
   const [offsetOpen, setOffsetOpen] = useState(false);
+  const [tintHex, setTintHex] = useState("#4E2A1B");
 
   const activeLineRef = useRef<HTMLButtonElement | null>(null);
   const offsetPopoverRef = useRef<HTMLDivElement | null>(null);
   const seekAreaRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const artUrl = track?.artwork_url?.trim();
+    if (!artUrl) {
+      setTintHex("#4E2A1B");
+      return;
+    }
+    let cancelled = false;
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.referrerPolicy = "no-referrer";
+    img.onload = () => {
+      if (cancelled) return;
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = 12;
+        canvas.height = 12;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, 12, 12);
+        const data = ctx.getImageData(0, 0, 12, 12).data;
+        let r = 0;
+        let g = 0;
+        let b = 0;
+        let count = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          r += data[i];
+          g += data[i + 1];
+          b += data[i + 2];
+          count += 1;
+        }
+        if (count > 0) {
+          const dr = Math.max(24, Math.min(115, Math.round((r / count) * 0.48)));
+          const dg = Math.max(16, Math.min(82, Math.round((g / count) * 0.42)));
+          const db = Math.max(14, Math.min(78, Math.round((b / count) * 0.42)));
+          setTintHex(
+            `#${dr.toString(16).padStart(2, "0")}${dg.toString(16).padStart(2, "0")}${db.toString(16).padStart(2, "0")}`
+          );
+        }
+      } catch {
+        setTintHex("#4E2A1B");
+      }
+    };
+    img.onerror = () => {
+      if (!cancelled) setTintHex("#4E2A1B");
+    };
+    img.src = artUrl;
+    return () => {
+      cancelled = true;
+    };
+  }, [track?.artwork_url]);
 
   const hasSyncedLines = Boolean(lyrics?.synced_lrc && lyrics.lines.length > 0);
   const hasPlainText = Boolean(lyrics?.plain_text?.trim());
@@ -409,8 +461,8 @@ export function NowPlayingStage({
               className="pointer-events-none block h-full w-full"
               aria-hidden="true"
             >
-              {/* Sweeping diagonal wave cutout transitioning into #4E2A1B */}
-              <path d={CUTOUT_PATH} fill="#4E2A1B" />
+              {/* Sweeping diagonal wave cutout transitioning into dynamic tint */}
+              <path d={CUTOUT_PATH} fill={tintHex} />
 
               {/* Inactive seek arc track */}
               <path
@@ -462,10 +514,9 @@ export function NowPlayingStage({
 
         {/* 3. Lower Immersive Canvas */}
         <div
-          className="relative flex min-h-0 flex-1 px-4 pb-5 pt-1 sm:px-6"
+          className="relative flex min-h-0 flex-1 px-4 pb-5 pt-1 transition-colors duration-500 sm:px-6"
           style={{
-            background:
-              "linear-gradient(180deg, #4E2A1B 0%, #24140E 55%, #120D0B 100%)",
+            background: `linear-gradient(180deg, ${tintHex} 0%, #1E130E 58%, #100B09 100%)`,
           }}
         >
           {/* Left / Center Main Stage */}
@@ -603,7 +654,19 @@ export function NowPlayingStage({
             </div>
 
             {/* Expressive Synced Lyrics / Queue / Minimal View */}
-            <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto pr-1">
+            <div
+              className="no-scrollbar min-h-0 flex-1 overflow-y-auto pr-1"
+              style={
+                panelMode === "lyrics" && showLyrics
+                  ? {
+                      maskImage:
+                        "linear-gradient(180deg, transparent 0%, black 12%, black 88%, transparent 100%)",
+                      WebkitMaskImage:
+                        "linear-gradient(180deg, transparent 0%, black 12%, black 88%, transparent 100%)",
+                    }
+                  : undefined
+              }
+            >
               {panelMode === "queue" ? (
                 <div className="space-y-3 py-1">
                   <div>

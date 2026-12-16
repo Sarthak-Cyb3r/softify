@@ -36,6 +36,7 @@ import { HomeView } from "./views/HomeView";
 import { SearchView } from "./views/SearchView";
 import { LibraryView } from "./views/LibraryView";
 import { SettingsView, type SettingsSection } from "./views/SettingsView";
+import { syncStoredSoundLabToEngine } from "./views/SoundLabView";
 import { AlbumView, ArtistView } from "./views/ArtistAlbumViews";
 
 type NavTab = "home" | "search" | "library" | "settings";
@@ -125,6 +126,7 @@ export default function App() {
 
   useEffect(() => {
     applySoftifyTheme(SOFTIFY_WARM_DARK);
+    syncStoredSoundLabToEngine();
   }, []);
 
   useEffect(() => {
