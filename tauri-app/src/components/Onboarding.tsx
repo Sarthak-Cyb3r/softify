@@ -3,7 +3,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
-  Disc3,
   Heart,
   Languages,
   Search,
@@ -16,6 +15,7 @@ import {
 
 export const TERMS_VERSION = "2026-12-v1";
 
+import { SoftifyLogo } from "./SoftifyLogo";
 export interface OnboardingProps {
   open: boolean;
   initialName: string;
@@ -108,9 +108,7 @@ export function Onboarding({
           {/* STEP 1: WELCOME */}
           {step === 0 && (
             <div className="space-y-4">
-              <div className="w-14 h-14 rounded-2xl bg-[#18181C] border border-white/[0.12] flex items-center justify-center">
-                <Disc3 className="w-7 h-7 text-[#FAFAFA]" />
-              </div>
+              <SoftifyLogo size={56} />
               <p className="type-meta text-[11px] uppercase tracking-[0.16em] text-[#71717A]">
                 Welcome to Softify
               </p>

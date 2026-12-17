@@ -342,6 +342,7 @@ export function SpotifyImportDialog({
   const [url, setUrl] = useState("");
   const [name, setName] = useState("");
   const [loading, setLoading] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [summary, setSummary] = useState<ImportSummaryDto | null>(null);
 
@@ -352,10 +353,27 @@ export function SpotifyImportDialog({
       setUrl("");
       setName("");
       setLoading(false);
+      setProgress(null);
       setError(null);
       setSummary(null);
     }
   }, [open]);
+
+  useEffect(() => {
+    if (!loading) return;
+    let active = true;
+    let unlisten: (() => void) | null = null;
+    api.onImportProgress((p) => {
+      if (active) setProgress(p);
+    }).then((fn) => {
+      if (active) unlisten = fn;
+      else fn();
+    }).catch(() => {});
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [loading]);
 
   if (!open) return null;
 
@@ -498,9 +516,33 @@ export function SpotifyImportDialog({
             )}
 
             {loading && (
-              <div className="flex items-center gap-2 text-xs text-[#A1A1AA]">
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#FAFAFA]" />
-                <span>Fetching and matching tracks...</span>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2 text-xs text-[#A1A1AA]">
+                  <span className="flex items-center gap-2">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#FAFAFA]" />
+                    <span>
+                      {progress && progress.total > 0
+                        ? `Matching tracks (${progress.done}/${progress.total})...`
+                        : "Fetching playlist from Spotify..."}
+                    </span>
+                  </span>
+                  {progress && progress.total > 0 && (
+                    <span className="font-mono-tech text-[11px] text-[#FAFAFA]">
+                      {Math.round((progress.done / progress.total) * 100)}%
+                    </span>
+                  )}
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
+                  <div
+                    className="h-full rounded-full bg-[#FAFAFA] transition-all duration-150"
+                    style={{
+                      width:
+                        progress && progress.total > 0
+                          ? `${Math.min(100, Math.round((progress.done / progress.total) * 100))}%`
+                          : "15%",
+                    }}
+                  />
+                </div>
               </div>
             )}
 

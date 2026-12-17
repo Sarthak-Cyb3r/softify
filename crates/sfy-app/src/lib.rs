@@ -578,10 +578,24 @@ impl SoftifyApp {
         input: &str,
         name_override: Option<String>,
     ) -> Result<ImportSummaryDto, String> {
+        self.import_spotify_playlist_with_progress(input, name_override, |_, _| {})
+            .await
+    }
+
+    pub async fn import_spotify_playlist_with_progress<F>(
+        &self,
+        input: &str,
+        name_override: Option<String>,
+        on_progress: F,
+    ) -> Result<ImportSummaryDto, String>
+    where
+        F: Fn(usize, usize) + Send + Sync + 'static,
+    {
         let trimmed = input.trim();
         if trimmed.is_empty() {
             return Err("Provide a Spotify playlist URL, ID, or CSV export".into());
         }
+        on_progress(0, 0);
         let (fetched_name, tracks) = if sfy_import::parse_spotify_playlist_id(trimmed).is_some() {
             sfy_import::SpotifyPublicImporter::new()
                 .fetch_playlist(trimmed)
@@ -605,22 +619,48 @@ impl SoftifyApp {
             .map_err(|e| e.to_string())?;
 
         let total = tracks.len();
+        on_progress(0, total);
+
+        let sem = Arc::new(tokio::sync::Semaphore::new(10));
+        let mut join_set = tokio::task::JoinSet::new();
+        for (idx, item) in tracks.into_iter().enumerate() {
+            let permit_sem = sem.clone();
+            let router = self.router.clone();
+            join_set.spawn(async move {
+                let _permit = permit_sem.acquire().await.ok();
+                let artist_q = item.artists.first().map(|s| s.as_str()).unwrap_or("");
+                let query = format!("{} {}", item.title, artist_q).trim().to_string();
+                let (candidates, _) = router.search(&query, 6).await;
+                let (best, conf, _) = sfy_import::pick_best_match(&item, &candidates);
+                (idx, best, conf)
+            });
+        }
+
+        let mut resolved: Vec<Option<(TrackMeta, sfy_import::MatchConfidence)>> = vec![None; total];
+        let mut done = 0usize;
+        while let Some(res) = join_set.join_next().await {
+            if let Ok((idx, best, conf)) = res {
+                if let Some(track) = best {
+                    resolved[idx] = Some((track, conf));
+                }
+            }
+            done += 1;
+            if done == total || done % 4 == 0 {
+                on_progress(done, total);
+            }
+        }
+
         let mut matched = 0usize;
         let mut needs_review = 0usize;
         let mut failed = 0usize;
-
-        for item in tracks {
-            let artist_q = item.artists.first().map(|s| s.as_str()).unwrap_or("");
-            let query = format!("{} {}", item.title, artist_q).trim().to_string();
-            let (candidates, _) = self.router.search(&query, 8).await;
-            let (best, conf, _) = sfy_import::pick_best_match(&item, &candidates);
-            match (best, conf) {
-                (Some(track), sfy_import::MatchConfidence::AutoAccepted)
+        for entry in resolved {
+            match entry {
+                Some((track, sfy_import::MatchConfidence::AutoAccepted))
                     if self.library.add_to_playlist(&playlist_id, &track).is_ok() =>
                 {
                     matched += 1;
                 }
-                (Some(track), sfy_import::MatchConfidence::NeedsReview)
+                Some((track, sfy_import::MatchConfidence::NeedsReview))
                     if self.library.add_to_playlist(&playlist_id, &track).is_ok() =>
                 {
                     needs_review += 1;
@@ -817,6 +857,45 @@ impl SoftifyApp {
         } else {
             self.prefetch_next();
         }
+        res
+    }
+
+    pub async fn play_tracks_batch(
+        self: &Arc<Self>,
+        mut tracks: Vec<TrackMeta>,
+        shuffle: bool,
+    ) -> Result<(), String> {
+        if tracks.is_empty() {
+            return Ok(());
+        }
+        if shuffle && tracks.len() > 1 {
+            let seed = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos() as u64)
+                .unwrap_or(1);
+            let mut x = seed | 1;
+            for i in (1..tracks.len()).rev() {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                let j = (x as usize) % (i + 1);
+                tracks.swap(i, j);
+            }
+        }
+        let first = tracks[0].clone();
+        {
+            let mut st = self.state.lock().unwrap();
+            st.queue = tracks;
+            st.queue_index = Some(0);
+            st.shuffle = shuffle;
+            st.current_track = Some(first.clone());
+            st.playback_status = PlaybackStatus::Buffering;
+            st.position_ms = 0;
+            st.duration_ms = first.duration_ms;
+            let _ = self.events_tx.send(st.clone());
+        }
+        let res = self.play_resolved(&first).await;
+        self.persist_playback_snapshot();
         res
     }
 

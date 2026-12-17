@@ -286,8 +286,8 @@ fn normalize_text(s: &str) -> String {
 /// Score a lyrics candidate against `TrackMeta` (title + artist + album + duration).
 pub fn score_candidate(meta: &TrackMeta, cand: &LyricsCandidate) -> i32 {
     let mut score = 0i32;
-    let target_title = normalize_text(&meta.title);
-    let cand_title = normalize_text(&cand.track_name);
+    let target_title = normalize_text(&clean_track_title(&meta.title));
+    let cand_title = normalize_text(&clean_track_title(&cand.track_name));
     if !target_title.is_empty() && target_title == cand_title {
         score += 50;
     } else if !target_title.is_empty()
@@ -1388,6 +1388,9 @@ fn is_title_noise_segment(inner: &str) -> bool {
     if lower.is_empty() {
         return true;
     }
+    if lower.starts_with("from ") || lower.starts_with("from\"") || lower.starts_with("from'") {
+        return true;
+    }
     const MARKERS: &[&str] = &[
         "feat.",
         "feat ",
@@ -1411,6 +1414,11 @@ fn is_title_noise_segment(inner: &str) -> bool {
         "stereo",
         "hd",
         "4k",
+        "soundtrack",
+        "motion picture",
+        "ost",
+        "unplugged",
+        "reprise",
     ];
     MARKERS.iter().any(|m| lower.contains(m))
 }
@@ -1557,16 +1565,23 @@ impl LyricsService {
     }
 
     pub async fn fetch_for_track(&self, meta: &TrackMeta) -> Option<LyricsDocument> {
-        if let Some(doc) = self.fetch_from_sources(meta).await {
-            return Some(doc);
+        let primary = self.fetch_from_sources(meta).await;
+        if let Some(ref doc) = primary {
+            if doc.is_synced() {
+                return primary;
+            }
         }
         let cleaned = clean_track_title(&meta.title);
         if !cleaned.is_empty() && cleaned != meta.title.trim() {
             let mut fallback = meta.clone();
             fallback.title = cleaned;
-            return self.fetch_from_sources(&fallback).await;
+            if let Some(cleaned_doc) = self.fetch_from_sources(&fallback).await {
+                if cleaned_doc.is_synced() || primary.is_none() {
+                    return Some(cleaned_doc);
+                }
+            }
         }
-        None
+        primary
     }
 
     pub async fn get_or_fetch(

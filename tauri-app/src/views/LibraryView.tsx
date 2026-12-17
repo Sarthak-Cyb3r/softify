@@ -98,6 +98,7 @@ export function LibraryView({
 
   // Playlist detail state
   const [playlistTracks, setPlaylistTracks] = useState<TrackMeta[]>([]);
+  const [visiblePlaylistCount, setVisiblePlaylistCount] = useState(50);
   const [loadingPlaylist, setLoadingPlaylist] = useState(false);
   const [isRenaming, setIsRenaming] = useState(false);
   const [renameDraft, setRenameDraft] = useState("");
@@ -118,10 +119,12 @@ export function LibraryView({
   useEffect(() => {
     if (!selectedPlaylistId) {
       setPlaylistTracks([]);
+      setVisiblePlaylistCount(50);
       setIsRenaming(false);
       setConfirmDelete(false);
       return;
     }
+    setVisiblePlaylistCount(50);
 
     let cancelled = false;
     setLoadingPlaylist(true);
@@ -214,18 +217,7 @@ export function LibraryView({
 
   const playTrackList = (tracks: TrackMeta[], shuffle = false) => {
     if (tracks.length === 0) return;
-    const list = shuffle ? [...tracks].sort(() => Math.random() - 0.5) : tracks;
-    onPlayTrack(list[0]);
-    for (let i = 1; i < list.length; i++) {
-      onEnqueue(list[i]);
-    }
-    window.dispatchEvent(
-      new CustomEvent("softify:toast", {
-        detail: shuffle
-          ? `Shuffling ${list.length} tracks`
-          : `Playing ${list.length} tracks`,
-      }),
-    );
+    api.playTracksBatch(tracks, shuffle).catch(() => {});
   };
 
   const handleRenameSubmit = async (e: React.FormEvent) => {
@@ -908,7 +900,7 @@ export function LibraryView({
                 </div>
               ) : (
                 <div className="rounded-2xl bg-[#111114] border border-white/[0.08] p-2 space-y-0.5">
-                  {playlistTracks.map((track, idx) => {
+                  {playlistTracks.slice(0, visiblePlaylistCount).map((track, idx) => {
                     const key = trackKey(track);
                     const isCurrent = Boolean(currentTrack && trackKey(currentTrack) === key);
                     return (
@@ -938,6 +930,24 @@ export function LibraryView({
                       />
                     );
                   })}
+                  {playlistTracks.length > visiblePlaylistCount && (
+                    <div className="pt-2 pb-1 flex justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setVisiblePlaylistCount((c) => c + 80)}
+                        className="rounded-full border border-white/[0.1] bg-white/[0.04] px-4 py-1.5 text-xs font-medium text-[#E4E4E7] hover:bg-white/[0.08]"
+                      >
+                        Show more ({playlistTracks.length - visiblePlaylistCount} remaining)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setVisiblePlaylistCount(playlistTracks.length)}
+                        className="rounded-full border border-white/[0.08] px-4 py-1.5 text-xs text-[#A1A1AA] hover:text-[#FAFAFA]"
+                      >
+                        Show all
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

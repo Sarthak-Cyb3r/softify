@@ -7,6 +7,7 @@ import {
   Shuffle,
 } from "lucide-react";
 import {
+  api,
   formatMs,
   trackKey,
   type ArtistAlbumDto,
@@ -51,23 +52,12 @@ export const ArtistView: React.FC<ArtistViewProps> = ({
 
   const handlePlayTopTracks = () => {
     if (topTracks.length === 0) return;
-    onPlayTrack(topTracks[0]);
-    for (let i = 1; i < topTracks.length; i += 1) {
-      onEnqueue(topTracks[i]);
-    }
+    api.playTracksBatch(topTracks, false).catch(() => {});
   };
 
   const handleShuffleTopTracks = () => {
     if (topTracks.length === 0) return;
-    const shuffled = [...topTracks];
-    for (let i = shuffled.length - 1; i > 0; i -= 1) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-    }
-    onPlayTrack(shuffled[0]);
-    for (let i = 1; i < shuffled.length; i += 1) {
-      onEnqueue(shuffled[i]);
-    }
+    api.playTracksBatch(topTracks, true).catch(() => {});
   };
 
   return (
@@ -269,23 +259,12 @@ export const AlbumView: React.FC<AlbumViewProps> = ({
 
   const handlePlayAlbum = () => {
     if (tracks.length === 0) return;
-    onPlayTrack(tracks[0]);
-    for (let i = 1; i < tracks.length; i += 1) {
-      onEnqueue(tracks[i]);
-    }
+    api.playTracksBatch(tracks, false).catch(() => {});
   };
 
   const handleShuffleAlbum = () => {
     if (tracks.length === 0) return;
-    const shuffled = [...tracks];
-    for (let i = shuffled.length - 1; i > 0; i -= 1) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-    }
-    onPlayTrack(shuffled[0]);
-    for (let i = 1; i < shuffled.length; i += 1) {
-      onEnqueue(shuffled[i]);
-    }
+    api.playTracksBatch(tracks, true).catch(() => {});
   };
 
   return (

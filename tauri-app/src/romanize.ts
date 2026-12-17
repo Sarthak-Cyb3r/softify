@@ -57,6 +57,13 @@ const ARABIC: Record<string, string> = {
   ہ: "h", ه: "h", ء: "'", ی: "y", ي: "y", ے: "e",
 };
 
+const NUKTA_CONS: Record<string, string> = {
+  क: "q", ख: "kh", ग: "gh", ज: "z", ड: "r", ढ: "rh", फ: "f", य: "y",
+  ਸ: "sh", ਖ: "kh", ਗ: "gh", ਜ: "z", ਫ: "f", ਲ: "l",
+};
+
+const WORD_END_RE = /[\s.,!?;:)"'\-—]/;
+
 function romanizeIndic(
   input: string,
   cons: Record<string, string>,
@@ -70,18 +77,33 @@ function romanizeIndic(
   for (let i = 0; i < chars.length; i++) {
     const ch = chars[i];
     if (cons[ch]) {
+      let base = cons[ch];
+      if (chars[i + 1] === "़" || chars[i + 1] === "਼") {
+        base = NUKTA_CONS[ch] ?? base;
+        i++;
+      }
       const next = chars[i + 1];
       if (next === virama) {
-        out += cons[ch];
+        out += base;
         i++;
       } else if (next && matras[next]) {
-        out += cons[ch] + matras[next];
+        out += base + matras[next];
         i++;
       } else {
-        // Schwa deletion at word end when preceded by a vowel/consonant
-        const after = next;
-        const atWordEnd = !after || /[\s.,!?;:)"'\-]/.test(after);
-        out += cons[ch] + (atWordEnd && out.length > 0 ? "" : "a");
+        const atWordEnd = !next || WORD_END_RE.test(next);
+        const prevChar = out.length > 0 ? out[out.length - 1] : "";
+        const prevIsVowel = /[aeiou]/.test(prevChar);
+        let dropMedialSchwa = false;
+        if (!atWordEnd && prevIsVowel && next && cons[next]) {
+          // Skip over optional nukta on the next consonant when checking its vowel
+          const afterNextIdx = (chars[i + 2] === "़" || chars[i + 2] === "਼") ? i + 3 : i + 2;
+          const afterNext = chars[afterNextIdx];
+          const nextHasVowel =
+            Boolean(afterNext && matras[afterNext]) ||
+            Boolean(afterNext && afterNext !== virama && !WORD_END_RE.test(afterNext));
+          dropMedialSchwa = nextHasVowel;
+        }
+        out += base + (atWordEnd && out.length > 0 ? "" : dropMedialSchwa ? "" : "a");
       }
     } else if (indep[ch]) {
       out += indep[ch];
@@ -91,7 +113,13 @@ function romanizeIndic(
         out += cons[next].charAt(0);
       }
     } else if (nasals.includes(ch)) {
-      out += "n";
+      const next = chars[i + 1];
+      const nextCons = next ? cons[next] : "";
+      if (nextCons && /^[pbmf]/.test(nextCons)) {
+        out += "m";
+      } else {
+        out += "n";
+      }
     } else if (matras[ch]) {
       out += matras[ch];
     } else if (ch !== virama && ch !== "़" && ch !== "਼") {

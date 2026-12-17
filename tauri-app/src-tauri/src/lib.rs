@@ -48,6 +48,15 @@ async fn play_track(state: State<'_, AppState>, track: TrackMeta) -> Result<(), 
 }
 
 #[tauri::command]
+async fn play_tracks_batch(
+    state: State<'_, AppState>,
+    tracks: Vec<TrackMeta>,
+    shuffle: bool,
+) -> Result<(), String> {
+    state.app.play_tracks_batch(tracks, shuffle).await
+}
+
+#[tauri::command]
 async fn enqueue(state: State<'_, AppState>, track: TrackMeta) -> Result<(), String> {
     state.app.enqueue(track).await;
     Ok(())
@@ -149,16 +158,31 @@ fn set_spatial_config(
 
 #[tauri::command]
 async fn import_spotify_playlist(
+    app: AppHandle,
     state: State<'_, AppState>,
     input: String,
     name: Option<String>,
 ) -> Result<ImportSummaryDto, String> {
-    state.app.import_spotify_playlist(&input, name).await
+    #[derive(serde::Serialize, Clone)]
+    struct ImportProgress {
+        done: usize,
+        total: usize,
+    }
+    let handle = app.clone();
+    state
+        .app
+        .import_spotify_playlist_with_progress(&input, name, move |done, total| {
+            let _ = handle.emit("softify://import-progress", ImportProgress { done, total });
+        })
+        .await
 }
 
 #[tauri::command]
-fn toggle_favorite(state: State<'_, AppState>, track: TrackMeta) -> bool {
-    state.app.toggle_favorite(track)
+async fn toggle_favorite(state: State<'_, AppState>, track: TrackMeta) -> bool {
+    let app = state.app.clone();
+    tokio::task::spawn_blocking(move || app.toggle_favorite(track))
+        .await
+        .unwrap_or(false)
 }
 
 #[tauri::command]
@@ -208,32 +232,39 @@ async fn get_artist_profile(
 }
 
 #[tauri::command]
-fn toggle_shuffle(state: State<'_, AppState>) {
-    state.app.toggle_shuffle();
+async fn toggle_shuffle(state: State<'_, AppState>) {
+    let app = state.app.clone();
+    let _ = tokio::task::spawn_blocking(move || app.toggle_shuffle()).await;
 }
 
 #[tauri::command]
-fn cycle_repeat(state: State<'_, AppState>) {
-    state.app.cycle_repeat();
+async fn cycle_repeat(state: State<'_, AppState>) {
+    let app = state.app.clone();
+    let _ = tokio::task::spawn_blocking(move || app.cycle_repeat()).await;
 }
 
 #[tauri::command]
-fn set_reduce_effects(state: State<'_, AppState>, enabled: bool) {
-    state.app.set_reduce_effects(enabled);
+async fn set_reduce_effects(state: State<'_, AppState>, enabled: bool) {
+    let app = state.app.clone();
+    let _ = tokio::task::spawn_blocking(move || app.set_reduce_effects(enabled)).await;
 }
 
 #[tauri::command]
-fn adjust_lyrics_offset(state: State<'_, AppState>, delta_ms: i64) {
-    state.app.adjust_lyrics_offset(delta_ms);
+async fn adjust_lyrics_offset(state: State<'_, AppState>, delta_ms: i64) {
+    let app = state.app.clone();
+    let _ = tokio::task::spawn_blocking(move || app.adjust_lyrics_offset(delta_ms)).await;
 }
 
 #[tauri::command]
-fn save_user_lyrics(
+async fn save_user_lyrics(
     state: State<'_, AppState>,
     synced_lrc: Option<String>,
     plain_text: Option<String>,
 ) -> Result<(), String> {
-    state.app.save_user_lyrics(synced_lrc, plain_text)
+    let app = state.app.clone();
+    tokio::task::spawn_blocking(move || app.save_user_lyrics(synced_lrc, plain_text))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -487,6 +518,7 @@ pub fn run() {
             get_state,
             search,
             play_track,
+            play_tracks_batch,
             enqueue,
             play_next,
             clear_queue,

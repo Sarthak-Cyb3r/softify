@@ -125,6 +125,8 @@ export const api = {
   search: (query: string, limit = 25) =>
     invoke<TrackMeta[]>("search", { query, limit }),
   playTrack: (track: TrackMeta) => invoke<void>("play_track", { track }),
+  playTracksBatch: (tracks: TrackMeta[], shuffle = false) =>
+    invoke<void>("play_tracks_batch", { tracks, shuffle }),
   enqueue: (track: TrackMeta) => invoke<void>("enqueue", { track }),
   playNext: (track: TrackMeta) => invoke<void>("play_next", { track }),
   clearQueue: () => invoke<void>("clear_queue"),
@@ -153,6 +155,12 @@ export const api = {
   }) => invoke<void>("set_spatial_config", params),
   importSpotifyPlaylist: (input: string, name?: string) =>
     invoke<ImportSummaryDto>("import_spotify_playlist", { input, name: name ?? null }),
+  onImportProgress: (
+    cb: (progress: { done: number; total: number }) => void
+  ): Promise<UnlistenFn> =>
+    listen<{ done: number; total: number }>("softify://import-progress", (e) =>
+      cb(e.payload)
+    ),
   toggleFavorite: (track: TrackMeta) => invoke<boolean>("toggle_favorite", { track }),
   createPlaylist: (name: string) => invoke<string>("create_playlist", { name }),
   addToPlaylist: (playlistId: string, track: TrackMeta) =>

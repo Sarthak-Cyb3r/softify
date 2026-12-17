@@ -2,12 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bell,
   Compass,
-  Disc3,
   FolderHeart,
   Home,
   Search,
   Settings,
 } from "lucide-react";
+import { SoftifyLogo } from "./components/SoftifyLogo";
 import {
   api,
   trackKey,
@@ -400,9 +400,7 @@ export default function App() {
               }}
               className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left"
             >
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)]">
-                <Disc3 className="h-4 w-4" />
-              </div>
+              <SoftifyLogo size={28} />
               <span className="type-heading text-sm font-semibold tracking-tight text-[var(--sf-text-primary)]">
                 Softify
               </span>
