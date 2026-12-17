@@ -719,7 +719,7 @@ impl LyricsSource for NetEaseLyricsSource {
                 (score_candidate(meta, &probe), song)
             })
             .collect();
-        scored_songs.sort_by(|a, b| b.0.cmp(&a.0));
+        scored_songs.sort_by_key(|a| std::cmp::Reverse(a.0));
 
         for (_base_score, song) in scored_songs {
             let lyric_url = format!("{base}/api/song/lyric");

@@ -178,11 +178,11 @@ async fn import_spotify_playlist(
 }
 
 #[tauri::command]
-async fn toggle_favorite(state: State<'_, AppState>, track: TrackMeta) -> bool {
+async fn toggle_favorite(state: State<'_, AppState>, track: TrackMeta) -> Result<bool, String> {
     let app = state.app.clone();
     tokio::task::spawn_blocking(move || app.toggle_favorite(track))
         .await
-        .unwrap_or(false)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -232,27 +232,35 @@ async fn get_artist_profile(
 }
 
 #[tauri::command]
-async fn toggle_shuffle(state: State<'_, AppState>) {
+async fn toggle_shuffle(state: State<'_, AppState>) -> Result<(), String> {
     let app = state.app.clone();
-    let _ = tokio::task::spawn_blocking(move || app.toggle_shuffle()).await;
+    tokio::task::spawn_blocking(move || app.toggle_shuffle())
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-async fn cycle_repeat(state: State<'_, AppState>) {
+async fn cycle_repeat(state: State<'_, AppState>) -> Result<(), String> {
     let app = state.app.clone();
-    let _ = tokio::task::spawn_blocking(move || app.cycle_repeat()).await;
+    tokio::task::spawn_blocking(move || app.cycle_repeat())
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-async fn set_reduce_effects(state: State<'_, AppState>, enabled: bool) {
+async fn set_reduce_effects(state: State<'_, AppState>, enabled: bool) -> Result<(), String> {
     let app = state.app.clone();
-    let _ = tokio::task::spawn_blocking(move || app.set_reduce_effects(enabled)).await;
+    tokio::task::spawn_blocking(move || app.set_reduce_effects(enabled))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-async fn adjust_lyrics_offset(state: State<'_, AppState>, delta_ms: i64) {
+async fn adjust_lyrics_offset(state: State<'_, AppState>, delta_ms: i64) -> Result<(), String> {
     let app = state.app.clone();
-    let _ = tokio::task::spawn_blocking(move || app.adjust_lyrics_offset(delta_ms)).await;
+    tokio::task::spawn_blocking(move || app.adjust_lyrics_offset(delta_ms))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
