@@ -200,9 +200,23 @@ impl Equalizer14 {
                     st.y1 = y;
                     x = y;
                 }
-                *sample = if x.abs() > 0.85 { x.tanh() } else { x };
+                *sample = soft_limit(x);
             }
         }
+    }
+}
+
+#[inline]
+fn soft_limit(x: f32) -> f32 {
+    if !x.is_finite() {
+        return 0.0;
+    }
+    let ax = x.abs();
+    if ax <= 0.82 {
+        x
+    } else {
+        let d = ax - 0.82;
+        x.signum() * (0.82 + (0.17 * d) / (0.17 + d))
     }
 }
 
@@ -349,6 +363,11 @@ pub struct SpatialEngine {
     phase_8d: f32,
     lp_back_l: f32,
     lp_back_r: f32,
+    itd_buf_l: Vec<f32>,
+    itd_buf_r: Vec<f32>,
+    itd_idx: usize,
+    rev_hp_x1: f32,
+    rev_hp_y1: f32,
     haas_buf: Vec<f32>,
     haas_idx: usize,
     combs_l: Vec<CombFilter>,
@@ -365,6 +384,7 @@ impl SpatialEngine {
         let allpass_tunings = [556usize, 441];
         let spread = 23usize;
         let haas_len = ((0.012 * sr) as usize).max(16);
+        let itd_len = ((0.002 * sr) as usize).max(32);
 
         Self {
             sample_rate: sample_rate.max(8_000),
@@ -373,7 +393,7 @@ impl SpatialEngine {
             widening_enabled: false,
             widening_3d: 0.5,
             eight_d_enabled: false,
-            eight_d_speed_hz: 0.16,
+            eight_d_speed_hz: 0.22,
             eight_d_depth: 0.85,
             reverb_enabled: false,
             reverb_mix: 0.35,
@@ -383,6 +403,11 @@ impl SpatialEngine {
             phase_8d: std::f32::consts::FRAC_PI_2,
             lp_back_l: 0.0,
             lp_back_r: 0.0,
+            itd_buf_l: vec![0.0; itd_len],
+            itd_buf_r: vec![0.0; itd_len],
+            itd_idx: 0,
+            rev_hp_x1: 0.0,
+            rev_hp_y1: 0.0,
             haas_buf: vec![0.0; haas_len],
             haas_idx: 0,
             combs_l: comb_tunings
@@ -437,28 +462,34 @@ impl SpatialEngine {
         }
 
         let phase_step = (2.0 * PI * self.eight_d_speed_hz) / (self.sample_rate as f32);
-        let feedback = 0.72 + self.reverb_room * 0.22;
-        let damp = 0.1 + self.reverb_damp * 0.55;
+        let feedback = 0.68 + self.reverb_room * 0.20;
+        let damp = 0.12 + self.reverb_damp * 0.52;
+        let max_itd_samples = 0.00068 * (self.sample_rate as f32);
+        let itd_len = self.itd_buf_l.len();
+        // ~130 Hz 1-pole high-pass coeff for keeping sub-bass drops out of reverb tank
+        let hp_rc = 1.0 / (2.0 * PI * 130.0);
+        let dt = 1.0 / (self.sample_rate as f32);
+        let hp_alpha = hp_rc / (hp_rc + dt);
 
         for frame in samples.chunks_exact_mut(self.channels) {
-            let mut l = frame[0];
-            let mut r = frame[1];
+            let mut l = frame[0] * 0.84;
+            let mut r = frame[1] * 0.84;
 
             // 1. 3D Sims (Mid/Side expansion + 12ms Haas side decorrelation)
             if self.widening_enabled && self.widening_3d > 0.001 {
                 let mid = 0.5 * (l + r);
                 let side = 0.5 * (l - r);
                 let haas_side = self.haas_buf[self.haas_idx];
-                self.haas_buf[self.haas_idx] = side + mid * 0.12;
+                self.haas_buf[self.haas_idx] = side + mid * 0.10;
                 self.haas_idx = (self.haas_idx + 1) % self.haas_buf.len();
 
                 let wide_side =
-                    side * (1.0 + 1.4 * self.widening_3d) + haas_side * (0.45 * self.widening_3d);
+                    side * (1.0 + 1.2 * self.widening_3d) + haas_side * (0.40 * self.widening_3d);
                 l = mid + wide_side;
                 r = mid - wide_side;
             }
 
-            // 2. 8D Orbital Auto-Panner + rear low-pass air absorption
+            // 2. True Binaural 8D Orbital Auto-Panner (ITD + ILD + Rear Air Absorption)
             if self.eight_d_enabled {
                 let pan = self.phase_8d.sin() * self.eight_d_depth;
                 let back = ((-self.phase_8d.cos()) * 0.5 + 0.5) * self.eight_d_depth;
@@ -467,28 +498,63 @@ impl SpatialEngine {
                     self.phase_8d -= 2.0 * PI;
                 }
 
-                // Deeper power-law pan curve for unmistakable 360° head-circling sweep
-                let gain_l = ((1.0 - pan) * 0.5).clamp(0.02, 1.0).powf(1.35) * 1.38;
-                let gain_r = ((1.0 + pan) * 0.5).clamp(0.02, 1.0).powf(1.35) * 1.38;
-                let raw_l = l * gain_l;
-                let raw_r = r * gain_r;
+                // Write current L/R into ITD delay rings
+                self.itd_buf_l[self.itd_idx] = l;
+                self.itd_buf_r[self.itd_idx] = r;
+
+                let read_delayed = |buf: &[f32], cur: usize, delay_samples: f32| -> f32 {
+                    let d = delay_samples.clamp(0.0, (itd_len - 2) as f32);
+                    let i0 = d.floor() as usize;
+                    let frac = d - (i0 as f32);
+                    let idx0 = (cur + itd_len - i0) % itd_len;
+                    let idx1 = (cur + itd_len - i0 - 1) % itd_len;
+                    buf[idx0] * (1.0 - frac) + buf[idx1] * frac
+                };
+
+                // Farther ear arrives up to 0.68ms later (true binaural localization)
+                let delay_l = if pan > 0.0 {
+                    pan * max_itd_samples
+                } else {
+                    0.0
+                };
+                let delay_r = if pan < 0.0 {
+                    (-pan) * max_itd_samples
+                } else {
+                    0.0
+                };
+                let del_l = read_delayed(&self.itd_buf_l, self.itd_idx, delay_l);
+                let del_r = read_delayed(&self.itd_buf_r, self.itd_idx, delay_r);
+                self.itd_idx = (self.itd_idx + 1) % itd_len;
+
+                // Subtle cross-feed + ILD curve (keeps peaks clean without +3dB clipping)
+                let gain_l = ((1.0 - pan) * 0.5).clamp(0.04, 1.0).powf(1.20) * 1.12;
+                let gain_r = ((1.0 + pan) * 0.5).clamp(0.04, 1.0).powf(1.20) * 1.12;
+                let raw_l = del_l * gain_l + del_r * (0.10 * (1.0 - pan.abs()));
+                let raw_r = del_r * gain_r + del_l * (0.10 * (1.0 - pan.abs()));
+
                 self.lp_back_l = self.lp_back_l * 0.78 + raw_l * 0.22;
                 self.lp_back_r = self.lp_back_r * 0.78 + raw_r * 0.22;
-                let air = back * 0.65;
-                l = raw_l * (1.0 - air) + self.lp_back_l * air;
-                r = raw_r * (1.0 - air) + self.lp_back_r * air;
+                let air = back * 0.62;
+                let dist = 1.0 - back * 0.14;
+                l = (raw_l * (1.0 - air) + self.lp_back_l * air) * dist;
+                r = (raw_r * (1.0 - air) + self.lp_back_r * air) * dist;
             }
 
-            // 3. Studio Reverb (Freeverb parallel combs + series allpass)
+            // 3. Studio Reverb (Bass-clean 130Hz HPF + Freeverb parallel combs + series allpass)
             if self.reverb_enabled && self.reverb_mix > 0.001 {
-                let mono_in = (l + r) * 0.22;
+                let raw_mono = 0.5 * (l + r);
+                let hp_out = hp_alpha * (self.rev_hp_y1 + raw_mono - self.rev_hp_x1);
+                self.rev_hp_x1 = raw_mono;
+                self.rev_hp_y1 = hp_out;
+
+                let tank_in = hp_out * 0.16;
                 let mut wet_l = 0.0;
                 let mut wet_r = 0.0;
                 for c in &mut self.combs_l {
-                    wet_l += c.process(mono_in, feedback, damp);
+                    wet_l += c.process(tank_in, feedback, damp);
                 }
                 for c in &mut self.combs_r {
-                    wet_r += c.process(mono_in, feedback, damp);
+                    wet_r += c.process(tank_in, feedback, damp);
                 }
                 for a in &mut self.allpass_l {
                     wet_l = a.process(wet_l);
@@ -496,10 +562,10 @@ impl SpatialEngine {
                 for a in &mut self.allpass_r {
                     wet_r = a.process(wet_r);
                 }
-                wet_l = wet_l.tanh();
-                wet_r = wet_r.tanh();
-                let dry = (1.0 - self.reverb_mix * 0.32).max(0.45);
-                let wet = self.reverb_mix * 1.15;
+                wet_l = soft_limit(wet_l);
+                wet_r = soft_limit(wet_r);
+                let dry = (1.0 - self.reverb_mix * 0.44).max(0.42);
+                let wet = self.reverb_mix * 0.76;
                 l = l * dry + wet_l * wet;
                 r = r * dry + wet_r * wet;
             }
@@ -511,9 +577,9 @@ impl SpatialEngine {
                 r = m;
             }
 
-            // 5. Soft Limiter
-            frame[0] = (l * 0.98).tanh();
-            frame[1] = (r * 0.98).tanh();
+            // 5. Continuous C^1 Soft-Knee Limiter (zero step-discontinuity tearing)
+            frame[0] = soft_limit(l);
+            frame[1] = soft_limit(r);
         }
     }
 }
