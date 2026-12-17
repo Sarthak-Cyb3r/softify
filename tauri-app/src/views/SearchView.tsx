@@ -228,20 +228,20 @@ export const SearchView: React.FC<SearchViewProps> = ({
       {/* Centered Spotlight Search Header */}
       <section className="mx-auto max-w-2xl space-y-5 pt-1">
         <div className="space-y-1 text-center">
-          <p className="type-meta text-[11px] uppercase tracking-[0.16em] text-[var(--sf-text-muted)]">
+          <p className="type-meta text-[11px] uppercase tracking-[0.16em] text-[#71717A]">
             Discover
           </p>
-          <h1 className="type-heading text-2xl font-bold tracking-tight text-[var(--sf-text-primary)] sm:text-3xl">
+          <h1 className="type-heading text-2xl font-bold tracking-tight text-[#FAFAFA] sm:text-3xl">
             Search the catalog
           </h1>
         </div>
 
         <form onSubmit={handleSubmit} className="relative">
-          <div className="flex items-center gap-3 rounded-full border border-[var(--sf-border-strong)] bg-[var(--sf-surface-input)] px-4 sm:px-5 py-3 transition-colors focus-within:border-[var(--sf-accent)]">
+          <div className="flex items-center gap-3 rounded-full border border-white/[0.1] bg-[#161618] px-4 sm:px-5 py-3 transition-all duration-200 focus-within:border-white/[0.26] focus-within:bg-[#1C1C1F]">
             {loading ? (
-              <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[var(--sf-text-primary)]" />
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#FAFAFA]" />
             ) : (
-              <Search className="h-4 w-4 shrink-0 text-[var(--sf-text-muted)]" />
+              <Search className="h-4 w-4 shrink-0 text-[#71717A]" />
             )}
 
             <input
@@ -251,7 +251,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search songs, artists, albums, or moods…"
               aria-label="Search music"
-              className="w-full min-w-0 bg-transparent text-sm text-[var(--sf-text-primary)] placeholder:text-[var(--sf-text-muted)] focus:outline-none"
+              className="w-full min-w-0 bg-transparent text-sm text-[#FAFAFA] placeholder:text-[#71717A] focus:outline-none"
             />
 
             {query.length > 0 && (
@@ -259,7 +259,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
                 type="button"
                 onClick={handleClear}
                 aria-label="Clear search"
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--sf-surface-pill)] text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)]"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-[#A1A1AA] transition-colors hover:bg-white/[0.12] hover:text-[#FAFAFA]"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -274,9 +274,9 @@ export const SearchView: React.FC<SearchViewProps> = ({
               key={chip}
               type="button"
               onClick={() => handleChipClick(chip)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-pill)] px-3.5 py-1.5 text-xs font-medium text-[var(--sf-text-secondary)] hover:border-[var(--sf-border-strong)] hover:text-[var(--sf-text-primary)]"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#161618] px-3.5 py-1.5 text-xs font-medium text-[#A1A1AA] transition-all duration-200 hover:border-white/[0.16] hover:bg-[#1C1C1F] hover:text-[#FAFAFA]"
             >
-              <Sparkles className="h-3 w-3 text-[var(--sf-text-muted)]" />
+              <Sparkles className="h-3 w-3 text-[#71717A]" />
               <span>{chip}</span>
             </button>
           ))}
@@ -285,12 +285,12 @@ export const SearchView: React.FC<SearchViewProps> = ({
 
       {/* Initial Loading State (before first results arrive) */}
       {loading && results.length === 0 && (
-        <section className="mx-auto max-w-2xl rounded-2xl border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] px-6 py-12 text-center">
-          <Loader2 className="mx-auto h-5 w-5 animate-spin text-[var(--sf-text-primary)]" />
-          <p className="type-heading mt-3 text-base font-medium text-[var(--sf-text-primary)]">
+        <section className="mx-auto max-w-2xl rounded-2xl border border-white/[0.08] bg-[#161618] px-6 py-12 text-center">
+          <Loader2 className="mx-auto h-5 w-5 animate-spin text-[#FAFAFA]" />
+          <p className="type-heading mt-3 text-base font-medium text-[#FAFAFA]">
             Searching…
           </p>
-          <p className="type-body mt-1 text-xs text-[var(--sf-text-muted)]">
+          <p className="type-body mt-1 text-xs text-[#71717A]">
             Looking for “{query.trim()}”
           </p>
         </section>
@@ -300,11 +300,11 @@ export const SearchView: React.FC<SearchViewProps> = ({
       {!hasSearched && !loading && (
         <section className="mx-auto max-w-2xl space-y-3 pt-1">
           {recentSearches.length > 0 ? (
-            <div className="rounded-2xl border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] p-5">
+            <div className="rounded-2xl border border-white/[0.08] bg-[#161618] p-5">
               <div className="mb-3 flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <Clock className="h-4 w-4 text-[var(--sf-text-muted)]" />
-                  <h2 className="type-heading text-xs font-semibold uppercase tracking-wider text-[var(--sf-text-secondary)]">
+                  <Clock className="h-4 w-4 text-[#71717A]" />
+                  <h2 className="type-heading text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
                     Recent Searches
                   </h2>
                 </div>
@@ -314,7 +314,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
                     setRecentSearches([]);
                     saveRecentSearches([]);
                   }}
-                  className="text-xs text-[var(--sf-text-muted)] hover:text-[var(--sf-text-primary)]"
+                  className="text-xs text-[#71717A] transition-colors hover:text-[#FAFAFA]"
                 >
                   Clear all
                 </button>
@@ -323,12 +323,12 @@ export const SearchView: React.FC<SearchViewProps> = ({
                 {recentSearches.map((term) => (
                   <div
                     key={term}
-                    className="inline-flex items-center gap-1 rounded-full border border-[var(--sf-border-subtle)] bg-[var(--sf-bg-surface)] pl-3.5 pr-1.5 py-1 text-xs text-[var(--sf-text-secondary)]"
+                    className="inline-flex items-center gap-1 rounded-full border border-white/[0.08] bg-[#09090B] pl-3.5 pr-1.5 py-1 text-xs text-[#A1A1AA] transition-colors hover:border-white/[0.16]"
                   >
                     <button
                       type="button"
                       onClick={() => handleChipClick(term)}
-                      className="hover:text-[var(--sf-text-primary)]"
+                      className="hover:text-[#FAFAFA]"
                     >
                       {term}
                     </button>
@@ -336,7 +336,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
                       type="button"
                       aria-label={`Remove ${term}`}
                       onClick={() => removeRecent(term)}
-                      className="flex h-5 w-5 items-center justify-center rounded-full text-[var(--sf-text-muted)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-text-primary)]"
+                      className="flex h-5 w-5 items-center justify-center rounded-full text-[#71717A] transition-colors hover:bg-white/[0.08] hover:text-[#FAFAFA]"
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -345,11 +345,11 @@ export const SearchView: React.FC<SearchViewProps> = ({
               </div>
             </div>
           ) : (
-            <div className="rounded-2xl border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] px-6 py-10 text-center">
-              <p className="type-heading text-lg font-medium text-[var(--sf-text-primary)]">
+            <div className="rounded-2xl border border-white/[0.08] bg-[#161618] px-6 py-10 text-center">
+              <p className="type-heading text-lg font-medium text-[#FAFAFA]">
                 Ready for a query.
               </p>
-              <p className="type-body mt-1 text-sm text-[var(--sf-text-muted)]">
+              <p className="type-body mt-1 text-sm text-[#71717A]">
                 Type an artist, track, or pick a mood above.
               </p>
             </div>
@@ -359,11 +359,11 @@ export const SearchView: React.FC<SearchViewProps> = ({
 
       {/* Error or Zero Results State */}
       {hasSearched && !loading && results.length === 0 && (
-        <section className="mx-auto max-w-xl rounded-2xl border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] px-6 py-12 text-center">
-          <p className="type-heading text-lg font-semibold text-[var(--sf-text-primary)]">
+        <section className="mx-auto max-w-xl rounded-2xl border border-white/[0.08] bg-[#161618] px-6 py-12 text-center">
+          <p className="type-heading text-lg font-semibold text-[#FAFAFA]">
             {errorMsg ? "Search unavailable" : "No results found"}
           </p>
-          <p className="type-body mt-2 text-sm text-[var(--sf-text-secondary)]">
+          <p className="type-body mt-2 text-sm text-[#A1A1AA]">
             {errorMsg
               ? errorMsg
               : `No tracks matched “${query.trim()}”. Try a broader title or artist name.`}
@@ -371,7 +371,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
           <button
             type="button"
             onClick={handleClear}
-            className="mt-5 inline-flex items-center gap-2 rounded-full border border-[var(--sf-border-strong)] bg-[var(--sf-surface-pill)] px-4 py-2 text-xs font-medium text-[var(--sf-text-primary)] hover:bg-[var(--sf-bg-surface-hover)]"
+            className="mt-5 inline-flex items-center gap-2 rounded-full border border-white/[0.12] bg-[#09090B] px-4 py-2 text-xs font-medium text-[#FAFAFA] transition-all duration-200 hover:border-white/[0.2] hover:bg-[#1C1C1F]"
           >
             Reset search
           </button>
@@ -384,7 +384,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
           <button
             type="button"
             onClick={() => onOpenArtist(matchedArtistProfile?.name ?? detectedArtistName)}
-            className="flex w-full items-center justify-between gap-4 rounded-2xl border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] p-4 text-left hover:border-[var(--sf-border-strong)] hover:bg-[var(--sf-surface-card-hover)]"
+            className="flex w-full items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#161618] p-4 text-left transition-all duration-200 hover:border-white/[0.16] hover:bg-[#1C1C1F]"
           >
             <div className="flex min-w-0 items-center gap-3.5 sm:gap-4">
               <Artwork
@@ -399,15 +399,15 @@ export const SearchView: React.FC<SearchViewProps> = ({
                 roundedClass="rounded-full"
               />
               <div className="min-w-0">
-                <span className="type-meta inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--sf-text-muted)]">
+                <span className="type-meta inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#71717A]">
                   <User className="h-3 w-3" />
                   Artist Profile
                 </span>
-                <p className="type-heading truncate text-lg font-bold text-[var(--sf-text-primary)] sm:text-xl">
+                <p className="type-heading truncate text-lg font-bold text-[#FAFAFA] sm:text-xl">
                   {matchedArtistProfile?.name ?? detectedArtistName}
                 </p>
-                <p className="type-meta mt-0.5 flex items-center gap-2 text-xs text-[var(--sf-text-secondary)]">
-                  <Disc3 className="h-3.5 w-3.5 shrink-0 text-[var(--sf-text-muted)]" />
+                <p className="type-meta mt-0.5 flex items-center gap-2 text-xs text-[#A1A1AA]">
+                  <Disc3 className="h-3.5 w-3.5 shrink-0 text-[#71717A]" />
                   <span className="truncate">
                     {matchedArtistProfile
                       ? `${matchedArtistProfile.albums.length} ${
@@ -418,7 +418,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
                 </p>
               </div>
             </div>
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--sf-surface-pill)] px-3 sm:px-3.5 py-1.5 text-xs font-medium text-[var(--sf-text-primary)] border border-[var(--sf-border-subtle)]">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/[0.08] bg-[#09090B] px-3 sm:px-3.5 py-1.5 text-xs font-medium text-[#FAFAFA]">
               <span className="hidden sm:inline">Open Profile</span>
               <ChevronRight className="h-4 w-4" />
             </span>
@@ -431,14 +431,11 @@ export const SearchView: React.FC<SearchViewProps> = ({
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* Left Column: Top Match Hero Card */}
           <div className="space-y-3 lg:col-span-5">
-            <h2 className="type-heading px-1 text-xs font-semibold uppercase tracking-[0.14em] text-[var(--sf-text-muted)]">
+            <h2 className="type-heading px-1 text-xs font-semibold uppercase tracking-[0.14em] text-[#71717A]">
               Top Match
             </h2>
 
-            <div
-              className="flex flex-col justify-between rounded-2xl border border-[var(--sf-border-subtle)] p-5 sm:p-6"
-              style={{ background: "var(--sf-grad-hero)" }}
-            >
+            <div className="flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#161618] p-5 sm:p-6 transition-all duration-200 hover:border-white/[0.14]">
               <div className="space-y-5">
                 <Artwork
                   url={topMatch.artwork_url}
@@ -449,15 +446,15 @@ export const SearchView: React.FC<SearchViewProps> = ({
                 />
 
                 <div className="space-y-1.5 min-w-0">
-                  <h3 className="type-heading text-xl font-bold text-[var(--sf-text-primary)] break-words sm:text-2xl">
+                  <h3 className="type-heading text-xl font-bold text-[#FAFAFA] break-words sm:text-2xl">
                     {topMatch.title}
                   </h3>
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-[var(--sf-text-secondary)] min-w-0">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-[#A1A1AA] min-w-0">
                     {topMatch.artists[0]?.name ? (
                       <button
                         type="button"
                         onClick={() => onOpenArtist(topMatch.artists[0].name)}
-                        className="truncate font-medium hover:text-[var(--sf-text-primary)] hover:underline max-w-full"
+                        className="truncate font-medium hover:text-[#FAFAFA] hover:underline max-w-full"
                       >
                         {trackArtist(topMatch)}
                       </button>
@@ -466,8 +463,8 @@ export const SearchView: React.FC<SearchViewProps> = ({
                     )}
                     {topMatch.album && (
                       <>
-                        <span className="text-[var(--sf-text-muted)]">·</span>
-                        <span className="truncate text-[var(--sf-text-muted)] max-w-full">
+                        <span className="text-[#71717A]">·</span>
+                        <span className="truncate text-[#71717A] max-w-full">
                           {topMatch.album}
                         </span>
                       </>
@@ -480,7 +477,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onPlayTrack(topMatch)}
-                  className="inline-flex items-center gap-2 rounded-full bg-[var(--sf-accent)] px-5 py-2.5 text-sm font-semibold text-[var(--sf-accent-contrast)] hover:bg-[var(--sf-accent-hover)]"
+                  className="inline-flex items-center gap-2 rounded-full bg-[#FAFAFA] px-5 py-2.5 text-sm font-semibold text-[#09090B] transition-colors hover:bg-white"
                 >
                   <Play className="h-4 w-4 fill-current" />
                   <span>Play</span>
@@ -489,9 +486,9 @@ export const SearchView: React.FC<SearchViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onEnqueue(topMatch)}
-                  className="inline-flex items-center gap-2 rounded-full border border-[var(--sf-border-strong)] bg-[var(--sf-surface-pill)] px-4 py-2.5 text-sm font-medium text-[var(--sf-text-primary)] hover:bg-[var(--sf-bg-surface-hover)]"
+                  className="inline-flex items-center gap-2 rounded-full border border-white/[0.12] bg-[#09090B] px-4 py-2.5 text-sm font-medium text-[#FAFAFA] transition-all duration-200 hover:border-white/[0.2] hover:bg-[#1C1C1F]"
                 >
-                  <ListPlus className="h-4 w-4 text-[var(--sf-text-secondary)]" />
+                  <ListPlus className="h-4 w-4 text-[#A1A1AA]" />
                   <span>Queue</span>
                 </button>
 
@@ -499,10 +496,10 @@ export const SearchView: React.FC<SearchViewProps> = ({
                   type="button"
                   aria-label={isTopMatchFavorite ? "Remove from favorites" : "Save to favorites"}
                   onClick={() => onToggleFavorite(topMatch)}
-                  className={`flex h-10 w-10 items-center justify-center rounded-full border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-pill)] ${
+                  className={`flex h-10 w-10 items-center justify-center rounded-full border border-white/[0.08] bg-[#09090B] transition-colors hover:border-white/[0.18] ${
                     isTopMatchFavorite
-                      ? "text-[var(--sf-text-primary)]"
-                      : "text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)]"
+                      ? "text-[#FAFAFA]"
+                      : "text-[#A1A1AA] hover:text-[#FAFAFA]"
                   }`}
                 >
                   <Heart className={`h-4 w-4 ${isTopMatchFavorite ? "fill-current" : ""}`} />
@@ -514,15 +511,15 @@ export const SearchView: React.FC<SearchViewProps> = ({
           {/* Right Column: Ranked Track List */}
           <div className="space-y-3 lg:col-span-7">
             <div className="flex items-center justify-between px-1">
-              <h2 className="type-heading text-xs font-semibold uppercase tracking-[0.14em] text-[var(--sf-text-muted)]">
+              <h2 className="type-heading text-xs font-semibold uppercase tracking-[0.14em] text-[#71717A]">
                 All Matches
               </h2>
-              <span className="type-meta text-xs text-[var(--sf-text-muted)]">
+              <span className="type-meta text-xs text-[#71717A]">
                 {results.length} {results.length === 1 ? "track" : "tracks"}
               </span>
             </div>
 
-            <div className="rounded-2xl border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-card)] p-1.5">
+            <div className="rounded-2xl border border-white/[0.08] bg-[#161618] p-1.5">
               {remainingMatches.length === 0 ? (
                 <TrackRow
                   track={topMatch}

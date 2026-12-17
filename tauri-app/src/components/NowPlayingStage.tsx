@@ -1,9 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
-  Clock,
   Heart,
-  Languages,
   ListMusic,
   ListPlus,
   Loader2,
@@ -12,7 +10,6 @@ import {
   Play,
   Repeat,
   Repeat1,
-  RotateCcw,
   Shuffle,
   SkipBack,
   SkipForward,
@@ -116,7 +113,7 @@ export function NowPlayingStage({
   queueIndex,
   lyrics,
   autoRomanize,
-  onToggleAutoRomanize,
+  onToggleAutoRomanize: _onToggleAutoRomanize,
   onClose,
   onTogglePlayPause,
   onNext,
@@ -129,16 +126,14 @@ export function NowPlayingStage({
   onOpenArtist,
   onPlayQueueTrack,
   onClearQueue,
-  onAdjustLyricsOffset,
+  onAdjustLyricsOffset: _onAdjustLyricsOffset,
 }: NowPlayingStageProps) {
   const [activeTab, setActiveTab] = useState<StageTab>(initialTab);
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [scrubMs, setScrubMs] = useState(0);
-  const [offsetOpen, setOffsetOpen] = useState(false);
   const [ambientRgb, setAmbientRgb] = useState<string>("255, 255, 255");
 
   const activeLineRef = useRef<HTMLButtonElement | null>(null);
-  const offsetPopoverRef = useRef<HTMLDivElement | null>(null);
   const seekBarRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -194,7 +189,6 @@ export function NowPlayingStage({
 
   useEffect(() => {
     if (!open) return;
-    setOffsetOpen(false);
     setActiveTab(initialTab);
   }, [open, initialTab]);
 
@@ -202,27 +196,12 @@ export function NowPlayingStage({
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        if (offsetOpen) setOffsetOpen(false);
-        else onClose();
+        onClose();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, offsetOpen, onClose]);
-
-  useEffect(() => {
-    if (!offsetOpen) return;
-    const handleOutside = (e: MouseEvent) => {
-      if (
-        offsetPopoverRef.current &&
-        !offsetPopoverRef.current.contains(e.target as Node)
-      ) {
-        setOffsetOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
-  }, [offsetOpen]);
+  }, [open, onClose]);
 
   const smoothPos = useSmoothPositionMs(playbackStatus, positionMs);
   const totalMs = durationMs ?? track?.duration_ms ?? 0;
@@ -298,25 +277,22 @@ export function NowPlayingStage({
     }
   };
 
-  const offsetSeconds = lyrics ? (lyrics.offset_ms / 1000).toFixed(1) : "0.0";
-  const offsetDisplay =
-    lyrics && lyrics.offset_ms !== 0
-      ? `${lyrics.offset_ms > 0 ? "+" : ""}${offsetSeconds}s`
-      : "Sync";
-
   return (
     <div
-      className="sf-sheet-up fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#09090B] text-[#FAFAFA]"
+      className="sf-sheet-up fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#000000] text-[#FAFAFA]"
       role="dialog"
       aria-modal="true"
       aria-label="Now Playing"
     >
-      {/* Subtle radial ambient tint behind the stage */}
+      {/* Lightweight ambient artwork gradient */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 transition-opacity duration-500"
         style={{
-          background: `radial-gradient(circle at 50% 34%, rgba(${ambientRgb}, 0.14) 0%, rgba(9, 9, 11, 0) 64%)`,
+          background:
+            activeTab === "lyrics"
+              ? `radial-gradient(circle at 50% 42%, rgba(${ambientRgb}, 0.26) 0%, rgba(${ambientRgb}, 0.09) 48%, rgba(0, 0, 0, 0.92) 100%)`
+              : `radial-gradient(circle at 50% 34%, rgba(${ambientRgb}, 0.14) 0%, rgba(0, 0, 0, 0) 64%)`,
         }}
       />
 
@@ -327,7 +303,7 @@ export function NowPlayingStage({
           onClick={onClose}
           title="Minimize Now Playing"
           aria-label="Minimize Now Playing"
-          className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--sf-border-subtle)] bg-[#111114] text-[#A1A1AA] hover:border-[var(--sf-border-strong)] hover:text-[#FAFAFA]"
+          className="flex h-9 w-9 items-center justify-center rounded-full border border-white/[0.08] bg-[#161618] text-zinc-400 hover:border-white/[0.16] hover:text-white"
         >
           <ChevronDown className="h-5 w-5" />
         </button>
@@ -335,7 +311,7 @@ export function NowPlayingStage({
         {/* Segmented Control: Player | Lyrics | Up Next */}
         <nav
           aria-label="Now Playing Views"
-          className="inline-flex items-center rounded-full border border-[var(--sf-border-subtle)] bg-[#111114] p-1"
+          className="inline-flex items-center rounded-full border border-white/[0.08] bg-[#161618] p-1"
         >
           {(
             [
@@ -352,8 +328,8 @@ export function NowPlayingStage({
                 onClick={() => setActiveTab(tab.id)}
                 className={`rounded-full px-3.5 py-1 text-xs font-medium transition-colors ${
                   active
-                    ? "bg-[#FAFAFA] text-[#09090B]"
-                    : "text-[#A1A1AA] hover:text-[#FAFAFA]"
+                    ? "bg-white text-[#09090B]"
+                    : "text-zinc-400 hover:text-white"
                 }`}
               >
                 {tab.label}
@@ -362,7 +338,7 @@ export function NowPlayingStage({
           })}
         </nav>
 
-        <span className="type-meta hidden sm:inline-flex items-center rounded-full border border-[var(--sf-border-subtle)] bg-[#111114] px-3 py-1 text-[11px] text-[#A1A1AA]">
+        <span className="type-meta hidden sm:inline-flex items-center rounded-full border border-white/[0.08] bg-[#161618] px-3 py-1 text-[11px] text-zinc-400">
           {qualityLabel}
         </span>
       </header>
@@ -378,7 +354,7 @@ export function NowPlayingStage({
                 title={track.title}
                 sizeClass="w-full aspect-square"
                 roundedClass="rounded-2xl"
-                className="shadow-2xl border border-[var(--sf-border-subtle)]"
+                className="border border-white/[0.08] bg-[#161618] shadow-xl"
               />
             </div>
 
@@ -522,8 +498,8 @@ export function NowPlayingStage({
                 onClick={onToggleFavorite}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
                   isFavorite
-                    ? "border-white/20 bg-white/10 text-[#FAFAFA]"
-                    : "border-[var(--sf-border-subtle)] bg-[#111114] text-[#A1A1AA] hover:border-[var(--sf-border-strong)] hover:text-[#FAFAFA]"
+                    ? "border-white/20 bg-white/10 text-white"
+                    : "border-white/[0.08] bg-[#161618] text-zinc-400 hover:border-white/[0.16] hover:text-white"
                 }`}
               >
                 <Heart className={`h-3.5 w-3.5 ${isFavorite ? "fill-current" : ""}`} />
@@ -533,7 +509,7 @@ export function NowPlayingStage({
               <button
                 type="button"
                 onClick={() => onAddToPlaylist(track)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--sf-border-subtle)] bg-[#111114] px-3.5 py-1.5 text-xs font-medium text-[#A1A1AA] hover:border-[var(--sf-border-strong)] hover:text-[#FAFAFA]"
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#161618] px-3.5 py-1.5 text-xs font-medium text-zinc-400 hover:border-white/[0.16] hover:text-white"
               >
                 <ListPlus className="h-3.5 w-3.5" />
                 <span>Add to Playlist</span>
@@ -542,7 +518,7 @@ export function NowPlayingStage({
               <button
                 type="button"
                 onClick={() => setActiveTab("lyrics")}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--sf-border-subtle)] bg-[#111114] px-3.5 py-1.5 text-xs font-medium text-[#A1A1AA] hover:border-[var(--sf-border-strong)] hover:text-[#FAFAFA]"
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#161618] px-3.5 py-1.5 text-xs font-medium text-zinc-400 hover:border-white/[0.16] hover:text-white"
               >
                 <Mic2 className="h-3.5 w-3.5" />
                 <span>Lyrics</span>
@@ -553,120 +529,17 @@ export function NowPlayingStage({
 
         {activeTab === "lyrics" && (
           <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col">
-            {/* Compact Track Context + Lyrics Toolbar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--sf-border-subtle)] pb-3">
-              <div className="flex min-w-0 items-center gap-3">
-                <Artwork
-                  url={track.artwork_url}
-                  title={track.title}
-                  sizeClass="w-10 h-10"
-                  roundedClass="rounded-lg"
-                />
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-[#FAFAFA]">
-                    {track.title}
-                  </p>
-                  <p className="truncate text-xs text-[#A1A1AA]">
-                    {trackArtist(track)}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                {/* Exclusive Original | Romanized Toggle */}
-                <div className="inline-flex items-center rounded-full border border-[var(--sf-border-subtle)] bg-[#111114] p-0.5">
-                  <button
-                    type="button"
-                    onClick={() => onToggleAutoRomanize(false)}
-                    className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                      !autoRomanize
-                        ? "bg-[#FAFAFA] text-[#09090B]"
-                        : "text-[#A1A1AA] hover:text-[#FAFAFA]"
-                    }`}
-                  >
-                    Original
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onToggleAutoRomanize(true)}
-                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                      autoRomanize
-                        ? "bg-[#FAFAFA] text-[#09090B]"
-                        : "text-[#A1A1AA] hover:text-[#FAFAFA]"
-                    }`}
-                  >
-                    <Languages className="h-3 w-3" />
-                    <span>Romanized</span>
-                  </button>
-                </div>
-
-                {/* Sync Offset Popover */}
-                {hasSyncedLines && (
-                  <div ref={offsetPopoverRef} className="relative">
-                    <button
-                      type="button"
-                      onClick={() => setOffsetOpen((v) => !v)}
-                      title="Adjust lyrics timing"
-                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                        lyrics && lyrics.offset_ms !== 0
-                          ? "border-white/25 bg-white/10 text-[#FAFAFA]"
-                          : "border-[var(--sf-border-subtle)] bg-[#111114] text-[#A1A1AA] hover:text-[#FAFAFA]"
-                      }`}
-                    >
-                      <Clock className="h-3 w-3" />
-                      <span className="font-mono-tech tabular-nums">
-                        {offsetDisplay}
-                      </span>
-                    </button>
-
-                    {offsetOpen && (
-                      <div className="sf-fade-in absolute right-0 top-full z-30 mt-1.5 flex items-center gap-1 rounded-xl border border-[var(--sf-border-strong)] bg-[#18181C] p-1.5 shadow-2xl">
-                        <button
-                          type="button"
-                          onClick={() => onAdjustLyricsOffset(-500)}
-                          className="rounded-lg bg-white/10 px-2.5 py-1 font-mono-tech text-xs text-[#FAFAFA] hover:bg-white/20"
-                        >
-                          -0.5s
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onAdjustLyricsOffset(500)}
-                          className="rounded-lg bg-white/10 px-2.5 py-1 font-mono-tech text-xs text-[#FAFAFA] hover:bg-white/20"
-                        >
-                          +0.5s
-                        </button>
-                        {lyrics && lyrics.offset_ms !== 0 && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onAdjustLyricsOffset(-lyrics.offset_ms)
-                            }
-                            title="Reset timing offset"
-                            aria-label="Reset timing offset"
-                            className="rounded-lg p-1 text-[#A1A1AA] hover:bg-white/15 hover:text-[#FAFAFA]"
-                          >
-                            <RotateCcw className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Full-Height Synced Lyrics */}
             <div
-              className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-1 py-6"
+              className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-2 py-8"
               style={{
                 maskImage:
-                  "linear-gradient(180deg, transparent 0%, black 10%, black 90%, transparent 100%)",
+                  "linear-gradient(180deg, transparent 0%, black 12%, black 88%, transparent 100%)",
                 WebkitMaskImage:
-                  "linear-gradient(180deg, transparent 0%, black 10%, black 90%, transparent 100%)",
+                  "linear-gradient(180deg, transparent 0%, black 12%, black 88%, transparent 100%)",
               }}
             >
               {hasSyncedLines && lyrics ? (
-                <div className="flex flex-col gap-4 py-12">
+                <div className="flex flex-col gap-5 py-24">
                   {lyrics.lines.map((line, i) => {
                     const isActive = i === activeLineIdx;
                     const showRomanized =
@@ -681,10 +554,10 @@ export function NowPlayingStage({
                         ref={isActive ? activeLineRef : undefined}
                         type="button"
                         onClick={() => onSeek(line.start_ms)}
-                        className={`text-left transition-all duration-200 ${
+                        className={`text-left transition-[color,filter,opacity] duration-200 ${
                           isActive
-                            ? "text-2xl font-bold leading-snug text-[#FAFAFA] sm:text-3xl"
-                            : "text-base font-medium leading-snug text-[#71717A] hover:text-[#A1A1AA] sm:text-lg"
+                            ? "text-2xl sm:text-3xl font-bold text-white leading-snug tracking-tight"
+                            : "text-xl sm:text-2xl font-semibold text-white/45 blur-[1.1px] leading-snug tracking-tight hover:text-white/75 hover:blur-0"
                         }`}
                       >
                         {displayLine || "♪"}
@@ -693,7 +566,7 @@ export function NowPlayingStage({
                   })}
                 </div>
               ) : hasPlainText && lyrics?.plain_text ? (
-                <div className="space-y-3 py-6">
+                <div className="space-y-4 py-12">
                   {lyrics.plain_text.split("\n").map((line, i) => {
                     const trimmed = line.trim();
                     const showRomanized =
@@ -704,7 +577,7 @@ export function NowPlayingStage({
                     return (
                       <p
                         key={i}
-                        className="text-base font-medium leading-relaxed text-[#A1A1AA] sm:text-lg"
+                        className="text-xl sm:text-2xl font-semibold leading-snug tracking-tight text-white/75"
                       >
                         {displayLine || "\u00A0"}
                       </p>
@@ -713,8 +586,7 @@ export function NowPlayingStage({
                 </div>
               ) : (
                 <div className="flex h-full flex-col items-center justify-center py-12 text-center">
-                  <Mic2 className="mb-3 h-7 w-7 text-[#71717A]" />
-                  <p className="text-sm font-medium text-[#A1A1AA]">
+                  <p className="text-sm font-medium text-white/45">
                     No lyrics available for this track
                   </p>
                 </div>
@@ -727,10 +599,10 @@ export function NowPlayingStage({
           <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col space-y-5 pt-2">
             {/* Playing Now */}
             <div>
-              <p className="type-meta mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#71717A]">
+              <p className="type-meta mb-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
                 Playing Now
               </p>
-              <div className="flex items-center gap-3 rounded-2xl border border-[var(--sf-border-subtle)] bg-[#111114] px-3 py-2.5">
+              <div className="flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-[#161618] px-3 py-2.5">
                 <Artwork
                   url={track.artwork_url}
                   title={track.title}
@@ -738,14 +610,14 @@ export function NowPlayingStage({
                   roundedClass="rounded-lg"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-[#FAFAFA]">
+                  <p className="truncate text-sm font-semibold text-white">
                     {track.title}
                   </p>
-                  <p className="truncate text-xs text-[#A1A1AA]">
+                  <p className="truncate text-xs text-zinc-400">
                     {trackArtist(track)}
                   </p>
                 </div>
-                <span className="type-meta text-xs text-[#71717A]">
+                <span className="type-meta text-xs text-zinc-500">
                   {formatMs(track.duration_ms)}
                 </span>
               </div>
@@ -754,14 +626,14 @@ export function NowPlayingStage({
             {/* Up Next */}
             <div className="flex min-h-0 flex-1 flex-col">
               <div className="mb-2 flex items-center justify-between">
-                <p className="type-meta text-[11px] font-semibold uppercase tracking-wider text-[#71717A]">
+                <p className="type-meta text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
                   Up Next ({upcomingTracks.length})
                 </p>
                 {queue.length > 0 && (
                   <button
                     type="button"
                     onClick={onClearQueue}
-                    className="inline-flex items-center gap-1 rounded-full border border-[var(--sf-border-subtle)] bg-[#111114] px-2.5 py-1 text-[11px] font-medium text-[#A1A1AA] hover:border-[var(--sf-border-strong)] hover:text-[#F87171]"
+                    className="inline-flex items-center gap-1 rounded-full border border-white/[0.08] bg-[#161618] px-2.5 py-1 text-[11px] font-medium text-zinc-400 hover:border-white/[0.16] hover:text-[#F87171]"
                   >
                     <Trash2 className="h-3 w-3" />
                     <span>Clear</span>
@@ -769,11 +641,11 @@ export function NowPlayingStage({
                 )}
               </div>
 
-              <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto rounded-2xl border border-[var(--sf-border-subtle)] bg-[#111114] p-1.5">
+              <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto rounded-2xl border border-white/[0.08] bg-[#161618] p-1.5">
                 {upcomingTracks.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-12 text-center">
-                    <ListMusic className="mb-2 h-6 w-6 text-[#71717A]" />
-                    <p className="text-xs text-[#71717A]">
+                    <ListMusic className="mb-2 h-6 w-6 text-zinc-500" />
+                    <p className="text-xs text-zinc-500">
                       Queue is clear. Add tracks from search or playlists.
                     </p>
                   </div>
@@ -784,9 +656,9 @@ export function NowPlayingStage({
                         key={`${trackKey(item)}-${idx}`}
                         type="button"
                         onClick={() => onPlayQueueTrack(item)}
-                        className="group flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-[#18181C]"
+                        className="group flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-white/[0.05]"
                       >
-                        <span className="w-5 text-center font-mono-tech text-xs tabular-nums text-[#71717A] group-hover:text-[#FAFAFA]">
+                        <span className="w-5 text-center font-mono-tech text-xs tabular-nums text-zinc-500 group-hover:text-white">
                           {idx + 1}
                         </span>
                         <Artwork
@@ -796,14 +668,14 @@ export function NowPlayingStage({
                           roundedClass="rounded-lg"
                         />
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium text-[#FAFAFA]">
+                          <p className="truncate text-sm font-medium text-white">
                             {item.title}
                           </p>
-                          <p className="truncate text-xs text-[#A1A1AA]">
+                          <p className="truncate text-xs text-zinc-400">
                             {trackArtist(item)}
                           </p>
                         </div>
-                        <span className="type-meta text-xs tabular-nums text-[#71717A]">
+                        <span className="type-meta text-xs tabular-nums text-zinc-500">
                           {formatMs(item.duration_ms)}
                         </span>
                       </button>

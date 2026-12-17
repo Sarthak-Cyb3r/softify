@@ -463,6 +463,7 @@ impl EngineHandle {
         let eq_state = Arc::new(SharedEqState::new());
         let spatial_state = Arc::new(SharedSpatialState::new());
         let mix_config = Arc::new(SharedMixConfig::new());
+        let track_seq = Arc::new(AtomicU64::new(0));
         let worker_eq = eq_state.clone();
         let worker_spatial = spatial_state.clone();
         let worker_mix = mix_config.clone();
@@ -509,12 +510,13 @@ impl EngineHandle {
                             last_error: None,
                             url_refreshes: 0,
                             retries: 0,
-                            track_seq: 0,
+                            track_seq: track_seq.load(Ordering::SeqCst),
                         });
 
                         let eq_for_worker = worker_eq.clone();
                         let spatial_for_worker = worker_spatial.clone();
                         let mix_for_worker = worker_mix.clone();
+                        let seq_for_worker = track_seq.clone();
                         std::thread::spawn(move || {
                             run_decode_loop(
                                 candidate,
@@ -531,6 +533,7 @@ impl EngineHandle {
                                 spatial_for_worker,
                                 mix_for_worker,
                                 queued_next,
+                                seq_for_worker,
                             );
                         });
                     }
@@ -573,7 +576,10 @@ impl EngineHandle {
                         if let Some(prev_q) = active_queued_next.take() {
                             *prev_q.lock().unwrap() = None;
                         }
-                        let _ = snap_tx.send(PlaybackSnapshot::default());
+                        let _ = snap_tx.send(PlaybackSnapshot {
+                            track_seq: track_seq.load(Ordering::SeqCst),
+                            ..PlaybackSnapshot::default()
+                        });
                     }
                     EngineCommand::Shutdown => {
                         if let Some(prev) = active_stop.take() {
@@ -1000,6 +1006,7 @@ fn run_decode_loop(
     spatial_state: Arc<SharedSpatialState>,
     mix_config: Arc<SharedMixConfig>,
     queued_next: Arc<Mutex<Option<QueuedTrack>>>,
+    track_seq: Arc<AtomicU64>,
 ) {
     let mut sink = match sink_factory() {
         Ok(s) => s,
@@ -1160,6 +1167,7 @@ fn run_decode_loop(
                 delivered_samples.store(0, Ordering::SeqCst);
                 base_seek_ms = 0;
 
+                let next_seq = track_seq.fetch_add(1, Ordering::SeqCst) + 1;
                 snap_tx.send_modify(|s| {
                     s.status = if paused.load(Ordering::Relaxed) {
                         PlaybackStatus::Paused
@@ -1169,7 +1177,7 @@ fn run_decode_loop(
                     s.position_ms = 0;
                     s.duration_ms = next_track.duration_ms;
                     s.format_report = Some(next_track.report.clone());
-                    s.track_seq += 1;
+                    s.track_seq = next_seq;
                 });
 
                 if crossfade_ms > 0 && !tail_buf.is_empty() {

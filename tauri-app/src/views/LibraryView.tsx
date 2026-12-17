@@ -6,6 +6,7 @@ import {
   Disc3,
   Heart,
   Library,
+  Link2,
   ListEnd,
   ListMusic,
   ListPlus,
@@ -16,6 +17,7 @@ import {
   Shuffle,
   Sparkles,
   Trash2,
+  User,
   X,
 } from "lucide-react";
 import {
@@ -54,7 +56,7 @@ export interface LibraryViewProps {
   onRefreshState: () => void;
 }
 
-type LibraryTab = "overview" | "liked" | "recent" | "playlists" | "albums";
+type LibraryTab = "overview" | "liked" | "recent" | "playlists" | "albums" | "artists";
 
 interface AggregatedAlbum {
   key: string;
@@ -64,12 +66,22 @@ interface AggregatedAlbum {
   tracks: TrackMeta[];
 }
 
+interface AggregatedArtist {
+  key: string;
+  name: string;
+  artworkUrl: string | null;
+  tracks: TrackMeta[];
+}
+
+const IMPORT_BANNER_DISMISSED_KEY = "softify_library_import_dismissed_v1";
+
 const TABS: { id: LibraryTab; label: string }[] = [
   { id: "overview", label: "Overview" },
-  { id: "liked", label: "Liked" },
-  { id: "recent", label: "Recent" },
+  { id: "liked", label: "Liked Songs" },
+  { id: "recent", label: "Recently Played" },
   { id: "playlists", label: "Playlists" },
   { id: "albums", label: "Albums" },
+  { id: "artists", label: "Artists" },
 ];
 
 export function LibraryView({
@@ -94,7 +106,14 @@ export function LibraryView({
   const [activeTab, setActiveTab] = useState<LibraryTab>(
     selectedPlaylistId ? "playlists" : "overview",
   );
-  const [likedQuery, setLikedQuery] = useState("");
+  const [libraryQuery, setLibraryQuery] = useState("");
+  const [importBannerDismissed, setImportBannerDismissed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(IMPORT_BANNER_DISMISSED_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
 
   // Playlist detail state
   const [playlistTracks, setPlaylistTracks] = useState<TrackMeta[]>([]);
@@ -164,16 +183,32 @@ export function LibraryView({
     }
   }, [selectedPlaylist]);
 
+  const normalizedQuery = libraryQuery.trim().toLowerCase();
+
   const filteredFavorites = useMemo(() => {
-    const q = likedQuery.trim().toLowerCase();
-    if (!q) return favorites;
+    if (!normalizedQuery) return favorites;
     return favorites.filter((t) => {
-      const titleMatch = t.title.toLowerCase().includes(q);
-      const artistMatch = trackArtist(t).toLowerCase().includes(q);
-      const albumMatch = (t.album ?? "").toLowerCase().includes(q);
+      const titleMatch = t.title.toLowerCase().includes(normalizedQuery);
+      const artistMatch = trackArtist(t).toLowerCase().includes(normalizedQuery);
+      const albumMatch = (t.album ?? "").toLowerCase().includes(normalizedQuery);
       return titleMatch || artistMatch || albumMatch;
     });
-  }, [favorites, likedQuery]);
+  }, [favorites, normalizedQuery]);
+
+  const filteredHistory = useMemo(() => {
+    if (!normalizedQuery) return history;
+    return history.filter((t) => {
+      const titleMatch = t.title.toLowerCase().includes(normalizedQuery);
+      const artistMatch = trackArtist(t).toLowerCase().includes(normalizedQuery);
+      const albumMatch = (t.album ?? "").toLowerCase().includes(normalizedQuery);
+      return titleMatch || artistMatch || albumMatch;
+    });
+  }, [history, normalizedQuery]);
+
+  const filteredPlaylists = useMemo(() => {
+    if (!normalizedQuery) return playlists;
+    return playlists.filter((p) => p.name.toLowerCase().includes(normalizedQuery));
+  }, [playlists, normalizedQuery]);
 
   const aggregatedAlbums = useMemo<AggregatedAlbum[]>(() => {
     const map = new Map<string, AggregatedAlbum>();
@@ -214,6 +249,69 @@ export function LibraryView({
 
     return Array.from(map.values());
   }, [favorites, history]);
+
+  const filteredAlbums = useMemo(() => {
+    if (!normalizedQuery) return aggregatedAlbums;
+    return aggregatedAlbums.filter(
+      (a) =>
+        a.title.toLowerCase().includes(normalizedQuery) ||
+        a.artist.toLowerCase().includes(normalizedQuery),
+    );
+  }, [aggregatedAlbums, normalizedQuery]);
+
+  const aggregatedArtists = useMemo<AggregatedArtist[]>(() => {
+    const map = new Map<string, AggregatedArtist>();
+    const seenTracksByArtist = new Map<string, Set<string>>();
+
+    const combined = [...favorites, ...history];
+    for (const track of combined) {
+      const primaryArtist = track.artists[0]?.name?.trim() || trackArtist(track);
+      if (!primaryArtist || primaryArtist === "Unknown Artist") continue;
+
+      const key = primaryArtist.toLowerCase();
+      const tKey = trackKey(track);
+
+      let entry = map.get(key);
+      if (!entry) {
+        entry = {
+          key,
+          name: primaryArtist,
+          artworkUrl: track.artwork_url ?? null,
+          tracks: [],
+        };
+        map.set(key, entry);
+        seenTracksByArtist.set(key, new Set<string>());
+      }
+
+      if (!entry.artworkUrl && track.artwork_url) {
+        entry.artworkUrl = track.artwork_url;
+      }
+
+      const seen = seenTracksByArtist.get(key)!;
+      if (!seen.has(tKey)) {
+        seen.add(tKey);
+        entry.tracks.push(track);
+      }
+    }
+
+    return Array.from(map.values());
+  }, [favorites, history]);
+
+  const filteredArtists = useMemo(() => {
+    if (!normalizedQuery) return aggregatedArtists;
+    return aggregatedArtists.filter((a) =>
+      a.name.toLowerCase().includes(normalizedQuery),
+    );
+  }, [aggregatedArtists, normalizedQuery]);
+
+  const dismissImportBanner = () => {
+    setImportBannerDismissed(true);
+    try {
+      localStorage.setItem(IMPORT_BANNER_DISMISSED_KEY, "1");
+    } catch {
+      // Ignore storage quota / privacy mode errors
+    }
+  };
 
   const playTrackList = (tracks: TrackMeta[], shuffle = false) => {
     if (tracks.length === 0) return;
@@ -293,20 +391,74 @@ export function LibraryView({
     }
   };
 
+  // Helper to render up to 2 subtle rounded artwork thumbnails on the right of bento stat cards
+  const renderBentoThumbs = (
+    items: Array<{ url?: string | null; title: string }>,
+    fallbackIcon: React.ReactNode,
+  ) => {
+    const valid = items.slice(0, 2);
+    if (valid.length === 0) {
+      return (
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.04] text-[#71717A]">
+          {fallbackIcon}
+        </div>
+      );
+    }
+    return (
+      <div className="flex shrink-0 items-center -space-x-3">
+        {valid.map((item, i) => (
+          <div
+            key={`${item.title}-${i}`}
+            className={`relative overflow-hidden rounded-xl border border-white/[0.12] bg-[#09090B] shadow-md transition-transform duration-200 group-hover:scale-105 ${
+              i === 0 ? "z-10" : "z-0 opacity-80"
+            }`}
+          >
+            <Artwork
+              url={item.url}
+              title={item.title}
+              sizeClass="w-11 h-11 sm:w-12 sm:h-12"
+              roundedClass="rounded-xl"
+            />
+          </div>
+        ))}
+      </div>
+    );
+  };
+
   return (
     <div className="sf-view-enter mx-auto max-w-6xl space-y-6 px-4 sm:px-6 py-6 sm:py-7 pb-16">
-      {/* Header + Segmented Pill Tabs */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="type-meta text-[11px] uppercase tracking-[0.18em] text-[#71717A]">
-            Your Listening Space
-          </p>
-          <h1 className="type-heading text-3xl sm:text-4xl font-semibold tracking-tight text-[#FAFAFA] mt-1">
-            Collection
+      {/* Clean Library Display Header + Search Pill + Filter Chips */}
+      <div className="space-y-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <h1 className="type-heading text-3xl sm:text-4xl font-bold tracking-tight text-[#FAFAFA]">
+            Library
           </h1>
+
+          <div className="relative w-full sm:w-72 md:w-80">
+            <Search className="w-4 h-4 text-[#71717A] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={libraryQuery}
+              onChange={(e) => setLibraryQuery(e.target.value)}
+              placeholder="Search your library"
+              aria-label="Search your library"
+              className="w-full pl-10 pr-9 py-2.5 rounded-full bg-[#161618] border border-white/[0.08] text-sm text-[#FAFAFA] placeholder:text-[#71717A] transition-all duration-200 focus:outline-none focus:border-white/[0.22] focus:bg-[#1C1C1F]"
+            />
+            {libraryQuery && (
+              <button
+                type="button"
+                onClick={() => setLibraryQuery("")}
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-full text-[#71717A] hover:text-[#FAFAFA] transition-colors"
+                aria-label="Clear library search"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1 p-1 rounded-2xl sm:rounded-full bg-[#111114] border border-white/[0.08] w-fit max-w-full">
+        {/* Clean Filter Chips */}
+        <div className="flex flex-wrap items-center gap-2">
           {TABS.map((tab) => {
             const active = activeTab === tab.id;
             return (
@@ -314,10 +466,10 @@ export function LibraryView({
                 key={tab.id}
                 type="button"
                 onClick={() => handleTabChange(tab.id)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors ${
+                className={`px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all duration-200 border ${
                   active
-                    ? "bg-[#FAFAFA] text-[#09090B] shadow-sm"
-                    : "text-[#A1A1AA] hover:text-[#FAFAFA]"
+                    ? "bg-[#FAFAFA] text-[#09090B] border-[#FAFAFA] shadow-sm"
+                    : "bg-[#161618] text-[#A1A1AA] border-white/[0.08] hover:border-white/[0.16] hover:bg-[#1C1C1F] hover:text-[#FAFAFA]"
                 }`}
               >
                 {tab.label}
@@ -329,70 +481,167 @@ export function LibraryView({
 
       {/* TAB 1: OVERVIEW */}
       {activeTab === "overview" && (
-        <div className="space-y-8">
-          {/* 3-Card Summary Bento */}
-          <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
+        <div className="space-y-7">
+          {/* Dismissible "Import your music here!" Bento Card */}
+          {!importBannerDismissed && (
+            <div className="relative rounded-2xl bg-[#161618] border border-white/[0.08] p-4 sm:p-5 transition-all duration-200 hover:border-white/[0.16]">
+              <button
+                type="button"
+                onClick={dismissImportBanner}
+                aria-label="Dismiss import card"
+                className="absolute right-3.5 top-3.5 flex h-7 w-7 items-center justify-center rounded-full text-[#71717A] hover:bg-white/[0.06] hover:text-[#FAFAFA] transition-colors"
+              >
+                <X className="h-4 w-4" />
+              </button>
+
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between pr-8">
+                <div className="space-y-1">
+                  <h2 className="type-heading text-base sm:text-lg font-semibold text-[#FAFAFA]">
+                    Import your music here!
+                  </h2>
+                  <p className="type-body text-xs sm:text-sm text-[#A1A1AA]">
+                    Bring your playlists and saved tracks from Spotify, YouTube Music, or any playlist link.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onOpenSpotifyImport}
+                  className="inline-flex w-fit items-center gap-2.5 rounded-xl border border-white/[0.08] bg-[#09090B]/70 px-3.5 py-2 text-xs font-medium text-[#FAFAFA] hover:border-white/[0.18] hover:bg-[#1C1C1F] transition-all duration-200"
+                >
+                  <span className="flex items-center gap-1.5">
+                    {/* Spotify Badge */}
+                    <span
+                      title="Spotify"
+                      className="flex h-6 w-6 items-center justify-center rounded-full bg-[#1DB954]/15 text-[#1DB954]"
+                    >
+                      <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 fill-current" aria-hidden="true">
+                        <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.59 14.42a.62.62 0 0 1-.86.21c-2.36-1.44-5.33-1.77-8.83-.97a.62.62 0 1 1-.28-1.21c3.83-.88 7.11-.5 9.76 1.12.29.18.38.56.21.85zm1.22-2.72a.78.78 0 0 1-1.07.26c-2.7-1.66-6.82-2.14-10.01-1.17a.78.78 0 0 1-.46-1.49c3.65-1.11 8.18-.57 11.28 1.33.36.22.48.7.26 1.07zm.11-2.83c-3.24-1.92-8.58-2.1-11.67-1.16a.93.93 0 1 1-.54-1.78c3.55-1.08 9.45-.87 13.18 1.34a.93.93 0 0 1-.97 1.6z" />
+                      </svg>
+                    </span>
+                    {/* YouTube Music Badge */}
+                    <span
+                      title="YouTube Music"
+                      className="flex h-6 w-6 items-center justify-center rounded-full bg-[#FF0000]/15 text-[#FF4E45]"
+                    >
+                      <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 fill-current" aria-hidden="true">
+                        <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 14.5a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9zm-1.5-6.6v4.2l3.6-2.1-3.6-2.1z" />
+                      </svg>
+                    </span>
+                    {/* Playlist Link Badge */}
+                    <span
+                      title="Playlist Link"
+                      className="flex h-6 w-6 items-center justify-center rounded-full bg-white/[0.08] text-[#FAFAFA]"
+                    >
+                      <Link2 className="h-3.5 w-3.5" />
+                    </span>
+                  </span>
+                  <span>Import</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* 2-Column Bento Stats / Navigation Grid */}
+          <div className="grid grid-cols-2 gap-3 sm:gap-4">
+            {/* Songs / Liked */}
             <button
               type="button"
               onClick={() => handleTabChange("liked")}
-              className="text-left p-3.5 sm:p-5 rounded-2xl bg-gradient-to-br from-[#18181C] to-[#111114] border border-white/[0.08] hover:border-white/[0.16] transition-all"
+              className="group flex items-center justify-between gap-3 rounded-2xl bg-[#161618] border border-white/[0.08] p-4 sm:p-5 text-left transition-all duration-200 hover:border-white/[0.16] hover:bg-[#1C1C1F]"
             >
-              <div className="flex items-center justify-between">
-                <span className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-white/[0.06] border border-white/[0.08] flex items-center justify-center text-[#FAFAFA]">
-                  <Heart className="w-4 h-4 sm:w-5 sm:h-5 fill-[#FAFAFA]" />
-                </span>
-                <span className="type-meta hidden sm:inline text-xs text-[#71717A]">
-                  Favorites
-                </span>
+              <div className="min-w-0">
+                <p className="type-heading text-2xl sm:text-3xl font-bold tracking-tight text-[#FAFAFA]">
+                  {favorites.length}
+                </p>
+                <p className="type-body text-xs sm:text-sm font-medium text-[#A1A1AA] mt-0.5 truncate">
+                  Songs / Liked
+                </p>
               </div>
-              <p className="type-heading text-xl sm:text-2xl font-semibold text-[#FAFAFA] mt-3 sm:mt-4">
-                {favorites.length}
-              </p>
-              <p className="type-body text-[11px] sm:text-xs text-[#A1A1AA] mt-0.5 truncate">
-                Liked {favorites.length === 1 ? "song" : "songs"}
-              </p>
+              {renderBentoThumbs(
+                favorites.slice(0, 2).map((t) => ({ url: t.artwork_url, title: t.title })),
+                <Heart className="h-5 w-5" />,
+              )}
             </button>
 
+            {/* Playlists */}
             <button
               type="button"
               onClick={() => handleTabChange("playlists")}
-              className="text-left p-3.5 sm:p-5 rounded-2xl bg-[#111114] border border-white/[0.08] hover:border-white/[0.16] hover:bg-[#18181C] transition-all"
+              className="group flex items-center justify-between gap-3 rounded-2xl bg-[#161618] border border-white/[0.08] p-4 sm:p-5 text-left transition-all duration-200 hover:border-white/[0.16] hover:bg-[#1C1C1F]"
             >
-              <div className="flex items-center justify-between">
-                <span className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-[#18181C] border border-white/[0.08] flex items-center justify-center text-[#FAFAFA]">
-                  <ListMusic className="w-4 h-4 sm:w-5 sm:h-5" />
-                </span>
-                <span className="type-meta hidden sm:inline text-xs text-[#71717A]">
-                  Curated
-                </span>
+              <div className="min-w-0">
+                <p className="type-heading text-2xl sm:text-3xl font-bold tracking-tight text-[#FAFAFA]">
+                  {playlists.length}
+                </p>
+                <p className="type-body text-xs sm:text-sm font-medium text-[#A1A1AA] mt-0.5 truncate">
+                  Playlists
+                </p>
               </div>
-              <p className="type-heading text-xl sm:text-2xl font-semibold text-[#FAFAFA] mt-3 sm:mt-4">
-                {playlists.length}
-              </p>
-              <p className="type-body text-[11px] sm:text-xs text-[#A1A1AA] mt-0.5 truncate">
-                {playlists.length === 1 ? "Playlist" : "Playlists"}
-              </p>
+              {renderBentoThumbs(
+                playlists.slice(0, 2).map((p) => ({ url: p.artwork_url, title: p.name })),
+                <ListMusic className="h-5 w-5" />,
+              )}
             </button>
 
+            {/* Albums */}
+            <button
+              type="button"
+              onClick={() => handleTabChange("albums")}
+              className="group flex items-center justify-between gap-3 rounded-2xl bg-[#161618] border border-white/[0.08] p-4 sm:p-5 text-left transition-all duration-200 hover:border-white/[0.16] hover:bg-[#1C1C1F]"
+            >
+              <div className="min-w-0">
+                <p className="type-heading text-2xl sm:text-3xl font-bold tracking-tight text-[#FAFAFA]">
+                  {aggregatedAlbums.length}
+                </p>
+                <p className="type-body text-xs sm:text-sm font-medium text-[#A1A1AA] mt-0.5 truncate">
+                  Albums
+                </p>
+              </div>
+              {renderBentoThumbs(
+                aggregatedAlbums.slice(0, 2).map((a) => ({ url: a.artworkUrl, title: a.title })),
+                <Disc3 className="h-5 w-5" />,
+              )}
+            </button>
+
+            {/* Artists */}
+            <button
+              type="button"
+              onClick={() => handleTabChange("artists")}
+              className="group flex items-center justify-between gap-3 rounded-2xl bg-[#161618] border border-white/[0.08] p-4 sm:p-5 text-left transition-all duration-200 hover:border-white/[0.16] hover:bg-[#1C1C1F]"
+            >
+              <div className="min-w-0">
+                <p className="type-heading text-2xl sm:text-3xl font-bold tracking-tight text-[#FAFAFA]">
+                  {aggregatedArtists.length}
+                </p>
+                <p className="type-body text-xs sm:text-sm font-medium text-[#A1A1AA] mt-0.5 truncate">
+                  Artists
+                </p>
+              </div>
+              {renderBentoThumbs(
+                aggregatedArtists.slice(0, 2).map((a) => ({ url: a.artworkUrl, title: a.name })),
+                <User className="h-5 w-5" />,
+              )}
+            </button>
+
+            {/* Recently played */}
             <button
               type="button"
               onClick={() => handleTabChange("recent")}
-              className="text-left p-3.5 sm:p-5 rounded-2xl bg-[#111114] border border-white/[0.08] hover:border-white/[0.16] hover:bg-[#18181C] transition-all"
+              className="group col-span-2 flex items-center justify-between gap-3 rounded-2xl bg-[#161618] border border-white/[0.08] p-4 sm:p-5 text-left transition-all duration-200 hover:border-white/[0.16] hover:bg-[#1C1C1F]"
             >
-              <div className="flex items-center justify-between">
-                <span className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-[#18181C] border border-white/[0.08] flex items-center justify-center text-[#FAFAFA]">
-                  <Clock3 className="w-4 h-4 sm:w-5 sm:h-5" />
-                </span>
-                <span className="type-meta hidden sm:inline text-xs text-[#71717A]">
-                  History
-                </span>
+              <div className="min-w-0">
+                <p className="type-heading text-2xl sm:text-3xl font-bold tracking-tight text-[#FAFAFA]">
+                  {history.length}
+                </p>
+                <p className="type-body text-xs sm:text-sm font-medium text-[#A1A1AA] mt-0.5 truncate">
+                  Recently played
+                </p>
               </div>
-              <p className="type-heading text-xl sm:text-2xl font-semibold text-[#FAFAFA] mt-3 sm:mt-4">
-                {history.length}
-              </p>
-              <p className="type-body text-[11px] sm:text-xs text-[#A1A1AA] mt-0.5 truncate">
-                Recent {history.length === 1 ? "track" : "tracks"}
-              </p>
+              {renderBentoThumbs(
+                history.slice(0, 2).map((t) => ({ url: t.artwork_url, title: t.title })),
+                <Clock3 className="h-5 w-5" />,
+              )}
             </button>
           </div>
 
@@ -406,7 +655,7 @@ export function LibraryView({
                 <button
                   type="button"
                   onClick={onOpenSpotifyImport}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-[#18181C] text-[#A1A1AA] hover:text-[#FAFAFA] border border-white/[0.08]"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-[#161618] text-[#A1A1AA] hover:text-[#FAFAFA] border border-white/[0.08] hover:border-white/[0.16] transition-all duration-200"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-[#FAFAFA]" />
                   Import from Spotify
@@ -414,7 +663,7 @@ export function LibraryView({
                 <button
                   type="button"
                   onClick={onOpenCreatePlaylist}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#FAFAFA] text-[#09090B] hover:bg-white"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#FAFAFA] text-[#09090B] hover:bg-white transition-colors"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   New Playlist
@@ -422,16 +671,18 @@ export function LibraryView({
               </div>
             </div>
 
-            {playlists.length === 0 ? (
-              <div className="p-8 rounded-2xl bg-[#111114] border border-white/[0.08] text-center">
+            {filteredPlaylists.length === 0 ? (
+              <div className="p-8 rounded-2xl bg-[#161618] border border-white/[0.08] text-center">
                 <Library className="w-8 h-8 text-[#71717A] mx-auto mb-2" />
                 <p className="type-body text-sm text-[#A1A1AA]">
-                  No playlists yet. Create your first mix or bring one over from Spotify.
+                  {playlists.length === 0
+                    ? "No playlists yet. Create your first mix or bring one over from Spotify."
+                    : "No playlists match your search."}
                 </p>
               </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-                {playlists.slice(0, 4).map((playlist) => (
+                {filteredPlaylists.slice(0, 4).map((playlist) => (
                   <button
                     key={playlist.id}
                     type="button"
@@ -439,7 +690,7 @@ export function LibraryView({
                       onSelectPlaylist(playlist.id);
                       setActiveTab("playlists");
                     }}
-                    className="group text-left p-3.5 rounded-2xl bg-[#111114] border border-white/[0.08] hover:bg-[#18181C] hover:border-white/[0.16] transition-all"
+                    className="group text-left p-3.5 rounded-2xl bg-[#161618] border border-white/[0.08] hover:bg-[#1C1C1F] hover:border-white/[0.16] transition-all duration-200"
                   >
                     <Artwork
                       url={playlist.artwork_url}
@@ -478,16 +729,18 @@ export function LibraryView({
               )}
             </div>
 
-            {history.length === 0 ? (
-              <div className="p-6 rounded-2xl bg-[#111114] border border-white/[0.08] text-center">
+            {filteredHistory.length === 0 ? (
+              <div className="p-6 rounded-2xl bg-[#161618] border border-white/[0.08] text-center">
                 <p className="type-body text-sm text-[#A1A1AA]">
-                  Tracks you listen to will appear here.
+                  {history.length === 0
+                    ? "Tracks you listen to will appear here."
+                    : "No recent tracks match your search."}
                 </p>
               </div>
             ) : (
-              <div className="rounded-2xl bg-[#111114] border border-white/[0.08] p-2 space-y-0.5">
+              <div className="rounded-2xl bg-[#161618] border border-white/[0.08] p-2 space-y-0.5">
                 {Array.from(
-                  new Map(history.map((t) => [trackKey(t), t])).values()
+                  new Map(filteredHistory.map((t) => [trackKey(t), t])).values()
                 )
                   .slice(0, 6)
                   .map((track, idx) => (
@@ -516,7 +769,7 @@ export function LibraryView({
       {/* TAB 2: LIKED SONGS */}
       {activeTab === "liked" && (
         <div className="space-y-5">
-          <div className="rounded-2xl p-5 sm:p-7 bg-gradient-to-br from-[#18181C] via-[#111114] to-[#09090B] border border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+          <div className="rounded-2xl p-5 sm:p-7 bg-[#161618] border border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-5">
             <div className="flex items-center gap-4 min-w-0">
               <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-white/[0.06] border border-white/[0.12] flex items-center justify-center shrink-0">
                 <Heart className="w-8 h-8 text-[#FAFAFA] fill-[#FAFAFA]" />
@@ -539,7 +792,7 @@ export function LibraryView({
                 type="button"
                 disabled={filteredFavorites.length === 0}
                 onClick={() => playTrackList(filteredFavorites, false)}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs font-semibold bg-[#FAFAFA] text-[#09090B] hover:bg-white disabled:opacity-40"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs font-semibold bg-[#FAFAFA] text-[#09090B] hover:bg-white transition-colors disabled:opacity-40"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
                 Play All
@@ -548,7 +801,7 @@ export function LibraryView({
                 type="button"
                 disabled={filteredFavorites.length === 0}
                 onClick={() => playTrackList(filteredFavorites, true)}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs font-medium bg-[#18181C] text-[#FAFAFA] border border-white/[0.12] hover:bg-[#27272A] disabled:opacity-40"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs font-medium bg-[#09090B] text-[#FAFAFA] border border-white/[0.12] hover:bg-[#1C1C1F] transition-colors disabled:opacity-40"
               >
                 <Shuffle className="w-3.5 h-3.5" />
                 Shuffle
@@ -556,31 +809,9 @@ export function LibraryView({
             </div>
           </div>
 
-          {/* Search Filter */}
-          <div className="relative">
-            <Search className="w-4 h-4 text-[#71717A] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={likedQuery}
-              onChange={(e) => setLikedQuery(e.target.value)}
-              placeholder="Filter liked songs by title, artist, or album…"
-              className="w-full pl-11 pr-10 py-2.5 rounded-full bg-[#111114] border border-white/[0.08] text-sm text-[#FAFAFA] placeholder:text-[#71717A] focus:outline-none focus:border-white/[0.24]"
-            />
-            {likedQuery && (
-              <button
-                type="button"
-                onClick={() => setLikedQuery("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-full text-[#71717A] hover:text-[#FAFAFA]"
-                aria-label="Clear filter"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-
           {/* Track List */}
           {filteredFavorites.length === 0 ? (
-            <div className="p-10 rounded-2xl bg-[#111114] border border-white/[0.08] text-center">
+            <div className="p-10 rounded-2xl bg-[#161618] border border-white/[0.08] text-center">
               <Heart className="w-8 h-8 text-[#71717A] mx-auto mb-2" />
               <p className="type-body text-sm text-[#A1A1AA]">
                 {favorites.length === 0
@@ -589,7 +820,7 @@ export function LibraryView({
               </p>
             </div>
           ) : (
-            <div className="rounded-2xl bg-[#111114] border border-white/[0.08] p-2 space-y-0.5">
+            <div className="rounded-2xl bg-[#161618] border border-white/[0.08] p-2 space-y-0.5">
               {filteredFavorites.map((track, idx) => {
                 const key = trackKey(track);
                 const isCurrent = Boolean(currentTrack && trackKey(currentTrack) === key);
@@ -626,11 +857,11 @@ export function LibraryView({
                 Your recent sessions in chronological order
               </p>
             </div>
-            {history.length > 0 && (
+            {filteredHistory.length > 0 && (
               <button
                 type="button"
-                onClick={() => playTrackList(history, false)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium bg-[#18181C] text-[#FAFAFA] border border-white/[0.08] hover:bg-[#27272A]"
+                onClick={() => playTrackList(filteredHistory, false)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium bg-[#161618] text-[#FAFAFA] border border-white/[0.08] hover:border-white/[0.16] hover:bg-[#1C1C1F] transition-all duration-200"
               >
                 <Play className="w-3.5 h-3.5 fill-current text-[#FAFAFA]" />
                 Replay Recent
@@ -638,16 +869,18 @@ export function LibraryView({
             )}
           </div>
 
-          {history.length === 0 ? (
-            <div className="p-10 rounded-2xl bg-[#111114] border border-white/[0.08] text-center">
+          {filteredHistory.length === 0 ? (
+            <div className="p-10 rounded-2xl bg-[#161618] border border-white/[0.08] text-center">
               <Clock3 className="w-8 h-8 text-[#71717A] mx-auto mb-2" />
               <p className="type-body text-sm text-[#A1A1AA]">
-                Your listening history is empty. Start playing a track to begin your timeline.
+                {history.length === 0
+                  ? "Your listening history is empty. Start playing a track to begin your timeline."
+                  : "No recent tracks match your filter."}
               </p>
             </div>
           ) : (
             <div className="relative pl-5 space-y-2.5 before:content-[''] before:absolute before:left-[9px] before:top-4 before:bottom-4 before:w-px before:bg-white/[0.08]">
-              {history.map((track, idx) => {
+              {filteredHistory.map((track, idx) => {
                 const key = trackKey(track);
                 const isCurrent =
                   currentTrack !== null && trackKey(currentTrack) === key;
@@ -665,10 +898,10 @@ export function LibraryView({
                     />
                     <div
                       onClick={() => onPlayTrack(track)}
-                      className={`flex items-center gap-3 p-3 rounded-2xl border transition-colors cursor-pointer ${
+                      className={`flex items-center gap-3 p-3 rounded-2xl border transition-all duration-200 cursor-pointer ${
                         isCurrent
-                          ? "bg-[#18181C] border-[#FAFAFA]/30"
-                          : "bg-[#111114] border-white/[0.08] hover:bg-[#18181C]"
+                          ? "bg-[#1C1C1F] border-white/[0.24]"
+                          : "bg-[#161618] border-white/[0.08] hover:border-white/[0.16] hover:bg-[#1C1C1F]"
                       }`}
                     >
                       <Artwork
@@ -763,14 +996,14 @@ export function LibraryView({
               <button
                 type="button"
                 onClick={() => onSelectPlaylist(null)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#111114] px-3.5 py-1.5 text-xs font-medium text-[#A1A1AA] hover:border-white/[0.16] hover:text-[#FAFAFA]"
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#161618] px-3.5 py-1.5 text-xs font-medium text-[#A1A1AA] hover:border-white/[0.16] hover:bg-[#1C1C1F] hover:text-[#FAFAFA] transition-all duration-200"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 All Playlists
               </button>
 
               {/* Playlist Detail Header */}
-              <div className="rounded-2xl p-5 sm:p-7 bg-gradient-to-br from-[#18181C] via-[#111114] to-[#09090B] border border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+              <div className="rounded-2xl p-5 sm:p-7 bg-[#161618] border border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-5">
                 <div className="flex items-center gap-4 sm:gap-5 min-w-0">
                   <Artwork
                     url={
@@ -814,7 +1047,7 @@ export function LibraryView({
                             setIsRenaming(false);
                             setRenameDraft(selectedPlaylist.name);
                           }}
-                          className="p-2 rounded-xl bg-[#18181C] text-[#A1A1AA] border border-white/[0.08]"
+                          className="p-2 rounded-xl bg-[#09090B] text-[#A1A1AA] border border-white/[0.08]"
                           title="Cancel"
                         >
                           <X className="w-4 h-4" />
@@ -848,14 +1081,23 @@ export function LibraryView({
                     type="button"
                     disabled={playlistTracks.length === 0}
                     onClick={() => playTrackList(playlistTracks, false)}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs font-semibold bg-[#FAFAFA] text-[#09090B] hover:bg-white disabled:opacity-40"
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs font-semibold bg-[#FAFAFA] text-[#09090B] hover:bg-white transition-colors disabled:opacity-40"
                   >
                     <Play className="w-3.5 h-3.5 fill-current" />
                     Play All
                   </button>
+                  <button
+                    type="button"
+                    disabled={playlistTracks.length === 0}
+                    onClick={() => playTrackList(playlistTracks, true)}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs font-medium bg-[#09090B] text-[#FAFAFA] border border-white/[0.12] hover:bg-[#1C1C1F] transition-colors disabled:opacity-40"
+                  >
+                    <Shuffle className="w-3.5 h-3.5" />
+                    Shuffle
+                  </button>
 
                   {confirmDelete ? (
-                    <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full bg-[#18181C] border border-red-500/40">
+                    <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full bg-[#09090B] border border-red-500/40">
                       <button
                         type="button"
                         disabled={busyAction}
@@ -877,7 +1119,7 @@ export function LibraryView({
                     <button
                       type="button"
                       onClick={() => setConfirmDelete(true)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full text-xs font-medium bg-[#18181C] text-[#A1A1AA] hover:text-red-400 border border-white/[0.08]"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full text-xs font-medium bg-[#09090B] text-[#A1A1AA] hover:text-red-400 border border-white/[0.08] transition-colors"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       Delete Playlist
@@ -888,18 +1130,18 @@ export function LibraryView({
 
               {/* Playlist Tracks */}
               {loadingPlaylist ? (
-                <div className="p-8 rounded-2xl bg-[#111114] border border-white/[0.08] text-center text-xs text-[#71717A]">
+                <div className="p-8 rounded-2xl bg-[#161618] border border-white/[0.08] text-center text-xs text-[#71717A]">
                   Loading tracks…
                 </div>
               ) : playlistTracks.length === 0 ? (
-                <div className="p-10 rounded-2xl bg-[#111114] border border-white/[0.08] text-center">
+                <div className="p-10 rounded-2xl bg-[#161618] border border-white/[0.08] text-center">
                   <ListMusic className="w-8 h-8 text-[#71717A] mx-auto mb-2" />
                   <p className="type-body text-sm text-[#A1A1AA]">
-                    This playlist is empty. Add songs from Search or your Collection.
+                    This playlist is empty. Add songs from Search or your Library.
                   </p>
                 </div>
               ) : (
-                <div className="rounded-2xl bg-[#111114] border border-white/[0.08] p-2 space-y-0.5">
+                <div className="rounded-2xl bg-[#161618] border border-white/[0.08] p-2 space-y-0.5">
                   {playlistTracks.slice(0, visiblePlaylistCount).map((track, idx) => {
                     const key = trackKey(track);
                     const isCurrent = Boolean(currentTrack && trackKey(currentTrack) === key);
@@ -959,8 +1201,8 @@ export function LibraryView({
                     All Playlists
                   </h2>
                   <p className="type-body text-xs text-[#A1A1AA]">
-                    {playlists.length}{" "}
-                    {playlists.length === 1 ? "playlist" : "playlists"} in your
+                    {filteredPlaylists.length}{" "}
+                    {filteredPlaylists.length === 1 ? "playlist" : "playlists"} in your
                     collection
                   </p>
                 </div>
@@ -968,7 +1210,7 @@ export function LibraryView({
                   <button
                     type="button"
                     onClick={onOpenSpotifyImport}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium bg-[#18181C] text-[#A1A1AA] hover:text-[#FAFAFA] border border-white/[0.08]"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium bg-[#161618] text-[#A1A1AA] hover:text-[#FAFAFA] border border-white/[0.08] hover:border-white/[0.16] transition-all duration-200"
                   >
                     <Sparkles className="w-3.5 h-3.5 text-[#FAFAFA]" />
                     Import from Spotify
@@ -976,7 +1218,7 @@ export function LibraryView({
                   <button
                     type="button"
                     onClick={onOpenCreatePlaylist}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold bg-[#FAFAFA] text-[#09090B] hover:bg-white"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold bg-[#FAFAFA] text-[#09090B] hover:bg-white transition-colors"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     New Playlist
@@ -984,21 +1226,23 @@ export function LibraryView({
                 </div>
               </div>
 
-              {playlists.length === 0 ? (
-                <div className="p-10 rounded-2xl bg-[#111114] border border-white/[0.08] text-center">
+              {filteredPlaylists.length === 0 ? (
+                <div className="p-10 rounded-2xl bg-[#161618] border border-white/[0.08] text-center">
                   <ListMusic className="w-9 h-9 text-[#71717A] mx-auto mb-2" />
                   <p className="type-body text-sm text-[#A1A1AA]">
-                    Create a playlist or import your favorites from Spotify to get started.
+                    {playlists.length === 0
+                      ? "Create a playlist or import your favorites from Spotify to get started."
+                      : "No playlists match your search."}
                   </p>
                 </div>
               ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-4">
-                  {playlists.map((playlist) => (
+                  {filteredPlaylists.map((playlist) => (
                     <button
                       key={playlist.id}
                       type="button"
                       onClick={() => onSelectPlaylist(playlist.id)}
-                      className="group text-left p-3.5 sm:p-4 rounded-2xl bg-[#111114] border border-white/[0.08] hover:bg-[#18181C] hover:border-white/[0.16] transition-all"
+                      className="group text-left p-3.5 sm:p-4 rounded-2xl bg-[#161618] border border-white/[0.08] hover:bg-[#1C1C1F] hover:border-white/[0.16] transition-all duration-200"
                     >
                       <Artwork
                         url={playlist.artwork_url}
@@ -1035,16 +1279,18 @@ export function LibraryView({
             </p>
           </div>
 
-          {aggregatedAlbums.length === 0 ? (
-            <div className="p-10 rounded-2xl bg-[#111114] border border-white/[0.08] text-center">
+          {filteredAlbums.length === 0 ? (
+            <div className="p-10 rounded-2xl bg-[#161618] border border-white/[0.08] text-center">
               <Disc3 className="w-9 h-9 text-[#71717A] mx-auto mb-2" />
               <p className="type-body text-sm text-[#A1A1AA]">
-                Albums from your liked and played tracks will appear here.
+                {aggregatedAlbums.length === 0
+                  ? "Albums from your liked and played tracks will appear here."
+                  : "No albums match your search."}
               </p>
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-4">
-              {aggregatedAlbums.map((album) => (
+              {filteredAlbums.map((album) => (
                 <button
                   key={album.key}
                   type="button"
@@ -1056,7 +1302,7 @@ export function LibraryView({
                       tracks: album.tracks,
                     })
                   }
-                  className="group text-left p-3.5 sm:p-4 rounded-2xl bg-[#111114] border border-white/[0.08] hover:bg-[#18181C] hover:border-white/[0.16] transition-all"
+                  className="group text-left p-3.5 sm:p-4 rounded-2xl bg-[#161618] border border-white/[0.08] hover:bg-[#1C1C1F] hover:border-white/[0.16] transition-all duration-200"
                 >
                   <Artwork
                     url={album.artworkUrl}
@@ -1074,6 +1320,56 @@ export function LibraryView({
                   <p className="type-meta text-[11px] text-[#71717A] mt-1">
                     {album.tracks.length}{" "}
                     {album.tracks.length === 1 ? "track" : "tracks"}
+                  </p>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 6: ARTISTS */}
+      {activeTab === "artists" && (
+        <div className="space-y-4">
+          <div>
+            <h2 className="type-heading text-base sm:text-lg font-semibold text-[#FAFAFA]">
+              Artists
+            </h2>
+            <p className="type-body text-xs text-[#A1A1AA]">
+              From your liked songs and recent listening
+            </p>
+          </div>
+
+          {filteredArtists.length === 0 ? (
+            <div className="p-10 rounded-2xl bg-[#161618] border border-white/[0.08] text-center">
+              <User className="w-9 h-9 text-[#71717A] mx-auto mb-2" />
+              <p className="type-body text-sm text-[#A1A1AA]">
+                {aggregatedArtists.length === 0
+                  ? "Artists from your liked and played tracks will appear here."
+                  : "No artists match your search."}
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-4">
+              {filteredArtists.map((artist) => (
+                <button
+                  key={artist.key}
+                  type="button"
+                  onClick={() => onOpenArtist(artist.name)}
+                  className="group text-left p-3.5 sm:p-4 rounded-2xl bg-[#161618] border border-white/[0.08] hover:bg-[#1C1C1F] hover:border-white/[0.16] transition-all duration-200"
+                >
+                  <Artwork
+                    url={artist.artworkUrl}
+                    title={artist.name}
+                    sizeClass="w-full aspect-square"
+                    roundedClass="rounded-full mb-3"
+                  />
+                  <p className="text-sm font-semibold text-[#FAFAFA] truncate text-center">
+                    {artist.name}
+                  </p>
+                  <p className="type-meta text-[11px] text-[#71717A] mt-1 text-center">
+                    {artist.tracks.length}{" "}
+                    {artist.tracks.length === 1 ? "track" : "tracks"}
                   </p>
                 </button>
               ))}

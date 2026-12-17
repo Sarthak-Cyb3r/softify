@@ -334,11 +334,18 @@ impl SoftifyApp {
                     break;
                 };
                 let eng_snap: PlaybackSnapshot = snap_rx.borrow().clone();
-                if app.apply_engine_snapshot(eng_snap) {
+                let (finished_naturally, transitioned_to) = app.apply_engine_snapshot(eng_snap);
+                if finished_naturally {
                     let next_app = app.clone();
                     tokio::spawn(async move {
                         let _ = next_app.next().await;
                     });
+                } else if let Some((new_track, needs_recs)) = transitioned_to {
+                    if needs_recs {
+                        app.spawn_recommendations(new_track);
+                    } else {
+                        app.prefetch_next();
+                    }
                 }
             }
         });
@@ -725,7 +732,7 @@ impl SoftifyApp {
         let _ = self.events_tx.send(st.clone());
     }
 
-    fn apply_engine_snapshot(&self, eng: PlaybackSnapshot) -> bool {
+    fn apply_engine_snapshot(&self, eng: PlaybackSnapshot) -> (bool, Option<(TrackMeta, bool)>) {
         let mut st = self.state.lock().unwrap();
         let finished_naturally = st.playback_status == PlaybackStatus::Playing
             && eng.status == PlaybackStatus::Stopped
@@ -744,6 +751,7 @@ impl SoftifyApp {
                 false
             }
         };
+        let mut transitioned_to = None;
         if seq_changed {
             if let Some((next_idx, next_track)) = self.prequeued_next.lock().unwrap().take() {
                 if let Some(prev) = &st.current_track {
@@ -751,6 +759,8 @@ impl SoftifyApp {
                 }
                 st.queue_index = Some(next_idx);
                 st.current_track = Some(next_track.clone());
+                let needs_recs = st.queue.len().saturating_sub(next_idx + 1) < 3;
+                transitioned_to = Some((next_track.clone(), needs_recs));
                 let tid = track_id_for_meta(&next_track);
                 let cached = self
                     .store
@@ -804,7 +814,16 @@ impl SoftifyApp {
             st.last_error = eng.last_error.clone();
         }
         let _ = self.events_tx.send(st.clone());
-        finished_naturally
+        let saved = if transitioned_to.is_some() {
+            Some(Self::to_saved_state(&st))
+        } else {
+            None
+        };
+        drop(st);
+        if let Some(saved) = saved {
+            let _ = self.library.save_playback_state(&saved);
+        }
+        (finished_naturally, transitioned_to)
     }
 
     pub async fn search(&self, query: &str, limit: u32) -> Vec<TrackMeta> {
@@ -893,6 +912,9 @@ impl SoftifyApp {
             let _ = self.events_tx.send(st.clone());
         }
         let res = self.play_resolved(&first).await;
+        if res.is_ok() {
+            self.prefetch_next();
+        }
         self.persist_playback_snapshot();
         res
     }
@@ -965,6 +987,7 @@ impl SoftifyApp {
             }
             let _ = self.events_tx.send(st.clone());
         }
+        *self.prequeued_next.lock().unwrap() = None;
         self.persist_playback_snapshot();
         self.log("Cleared upcoming queue");
     }
@@ -978,27 +1001,76 @@ impl SoftifyApp {
     }
 
     fn prefetch_next(self: &Arc<Self>) {
-        let next_track = {
+        let (gapless, crossfade_ms) = self.engine.mix_config();
+        if !gapless && crossfade_ms == 0 {
+            return;
+        }
+        let expected_gen = self
+            .play_generation
+            .load(std::sync::atomic::Ordering::SeqCst);
+        let next_info = {
             let st = self.state.lock().unwrap();
-            st.queue_index.and_then(|i| st.queue.get(i + 1).cloned())
+            let Some(cur) = st.current_track.as_ref() else {
+                return;
+            };
+            if st.queue.is_empty() || st.repeat_mode == "one" {
+                return;
+            }
+            let current_tid = track_id_for_meta(cur);
+            let next = st.queue_index.and_then(|idx| {
+                let cand = idx + 1;
+                if cand < st.queue.len() {
+                    Some((cand, st.queue[cand].clone()))
+                } else if st.repeat_mode == "all" {
+                    Some((0, st.queue[0].clone()))
+                } else {
+                    None
+                }
+            });
+            next.map(|(idx, track)| (current_tid, idx, track))
         };
-        let Some(track) = next_track else {
+        let Some((expected_tid, next_idx, next_track)) = next_info else {
             return;
         };
         let app = self.clone();
         let pref = *self.quality_pref.lock().unwrap();
+        let rt_for_pre = tokio::runtime::Handle::current();
         tokio::spawn(async move {
-            if let Ok(res) = app.router.resolve_for_playback(&track, pref).await {
-                let (gapless, crossfade_ms) = app.engine.mix_config();
-                if gapless || crossfade_ms > 0 {
-                    app.engine
-                        .send(EngineCommand::QueueNext {
-                            candidate: res.selected,
-                            duration_ms: res.track.duration_ms,
-                            refresher: None,
-                        })
-                        .await;
+            if let Ok(next_res) = app.router.resolve_for_playback(&next_track, pref).await {
+                if app
+                    .play_generation
+                    .load(std::sync::atomic::Ordering::SeqCst)
+                    != expected_gen
+                {
+                    return;
                 }
+                let still_same = app
+                    .state
+                    .lock()
+                    .unwrap()
+                    .current_track
+                    .as_ref()
+                    .is_some_and(|c| track_id_for_meta(c) == expected_tid);
+                if !still_same {
+                    return;
+                }
+                let next_ref_track = next_res.track.clone();
+                let next_ref_router = app.router.clone();
+                let next_refresher: sfy_audio::source::UrlRefresher =
+                    std::sync::Arc::new(move || {
+                        let r = rt_for_pre
+                            .block_on(next_ref_router.resolve_for_playback(&next_ref_track, pref))
+                            .map_err(|e| e.to_string())?;
+                        Ok((r.selected.url, r.selected.headers))
+                    });
+                *app.prequeued_next.lock().unwrap() = Some((next_idx, next_res.track.clone()));
+                app.engine
+                    .send(EngineCommand::QueueNext {
+                        candidate: next_res.selected,
+                        duration_ms: next_res.track.duration_ms,
+                        refresher: Some(next_refresher),
+                    })
+                    .await;
             }
         });
     }
@@ -1155,7 +1227,7 @@ impl SoftifyApp {
         Ok(())
     }
 
-    pub async fn prev(&self) -> Result<(), String> {
+    pub async fn prev(self: &Arc<Self>) -> Result<(), String> {
         let prev_track = {
             let mut st = self.state.lock().unwrap();
             let prev_idx = st.queue_index.unwrap_or(0).saturating_sub(1);
@@ -1170,7 +1242,11 @@ impl SoftifyApp {
             }
         };
         if let Some(t) = prev_track {
-            self.play_resolved(&t).await
+            let res = self.play_resolved(&t).await;
+            if res.is_ok() {
+                self.prefetch_next();
+            }
+            res
         } else {
             Ok(())
         }
@@ -1189,6 +1265,7 @@ impl SoftifyApp {
             .play_generation
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
             + 1;
+        *self.prequeued_next.lock().unwrap() = None;
         let pref = *self.quality_pref.lock().unwrap();
         match self.router.resolve_for_playback(track, pref).await {
             Ok(res) => {
@@ -1277,7 +1354,6 @@ impl SoftifyApp {
                     Ok((refreshed.selected.url, refreshed.selected.headers))
                 });
                 *self.prequeued_next.lock().unwrap() = None;
-                *self.last_engine_track_seq.lock().unwrap() = 0;
                 self.engine
                     .send(EngineCommand::LoadAndPlay {
                         candidate: res.selected,
@@ -1285,71 +1361,6 @@ impl SoftifyApp {
                         refresher: Some(refresher),
                     })
                     .await;
-
-                // Pre-resolve the next track in background for seamless Crossmix / Gapless transition.
-                let pre_router = self.router.clone();
-                let pre_state = self.state.clone();
-                let pre_engine = self.engine.clone();
-                let pre_slot = self.prequeued_next.clone();
-                let current_tid = tid.clone();
-                let rt_for_pre = tokio::runtime::Handle::current();
-                tokio::spawn(async move {
-                    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-                    let next_info = {
-                        let st = pre_state.lock().unwrap();
-                        let still_same = st
-                            .current_track
-                            .as_ref()
-                            .is_some_and(|c| track_id_for_meta(c) == current_tid);
-                        if !still_same || st.queue.is_empty() || st.repeat_mode == "one" {
-                            None
-                        } else if let Some(idx) = st.queue_index {
-                            let cand = idx + 1;
-                            if cand < st.queue.len() {
-                                Some((cand, st.queue[cand].clone()))
-                            } else if st.repeat_mode == "all" {
-                                Some((0, st.queue[0].clone()))
-                            } else {
-                                None
-                            }
-                        } else {
-                            None
-                        }
-                    };
-                    let Some((next_idx, next_track)) = next_info else {
-                        return;
-                    };
-                    if let Ok(next_res) = pre_router.resolve_for_playback(&next_track, pref).await {
-                        let still_same = pre_state
-                            .lock()
-                            .unwrap()
-                            .current_track
-                            .as_ref()
-                            .is_some_and(|c| track_id_for_meta(c) == current_tid);
-                        if !still_same {
-                            return;
-                        }
-                        let next_ref_track = next_res.track.clone();
-                        let next_ref_router = pre_router.clone();
-                        let next_refresher: sfy_audio::source::UrlRefresher =
-                            std::sync::Arc::new(move || {
-                                let r = rt_for_pre
-                                    .block_on(
-                                        next_ref_router.resolve_for_playback(&next_ref_track, pref),
-                                    )
-                                    .map_err(|e| e.to_string())?;
-                                Ok((r.selected.url, r.selected.headers))
-                            });
-                        *pre_slot.lock().unwrap() = Some((next_idx, next_res.track.clone()));
-                        pre_engine
-                            .send(EngineCommand::QueueNext {
-                                candidate: next_res.selected,
-                                duration_ms: next_res.track.duration_ms,
-                                refresher: Some(next_refresher),
-                            })
-                            .await;
-                    }
-                });
                 Ok(())
             }
             Err(e) => {
@@ -1369,7 +1380,7 @@ impl SoftifyApp {
         self.persist_playback_snapshot();
     }
 
-    pub async fn resume(&self) {
+    pub async fn resume(self: &Arc<Self>) {
         let (needs_start, track_to_play, seek_to_ms) = {
             let st = self.state.lock().unwrap();
             let stopped = matches!(
@@ -1380,9 +1391,11 @@ impl SoftifyApp {
         };
         if needs_start {
             if let Some(track) = track_to_play {
-                if self.play_resolved_with_options(&track, false).await.is_ok() && seek_to_ms > 1000
-                {
-                    self.engine.send(EngineCommand::Seek(seek_to_ms)).await;
+                if self.play_resolved_with_options(&track, false).await.is_ok() {
+                    if seek_to_ms > 1000 {
+                        self.engine.send(EngineCommand::Seek(seek_to_ms)).await;
+                    }
+                    self.prefetch_next();
                 }
                 return;
             }

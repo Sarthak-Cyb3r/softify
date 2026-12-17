@@ -76,15 +76,15 @@ export function MiniPlayerDock({
 
   if (!track) {
     return (
-      <div className="sf-glass-chrome pointer-events-auto flex w-full items-center justify-between border-t border-[var(--sf-border-subtle)] bg-[var(--sf-surface-playerbar)] px-4 py-2.5 text-xs text-[var(--sf-text-muted)]">
+      <div className="pointer-events-auto flex w-full items-center justify-between border-t border-white/[0.08] bg-[#09090B] px-4 py-2.5 text-xs text-zinc-500">
         <div className="flex items-center gap-2.5">
-          <Disc3 className="h-4 w-4 text-[var(--sf-text-muted)]" />
+          <Disc3 className="h-4 w-4 text-zinc-500" />
           <span className="type-meta">Nothing playing</span>
         </div>
         <button
           type="button"
           onClick={onOpenAudioLab}
-          className="flex items-center gap-1.5 rounded-lg border border-[var(--sf-border-subtle)] bg-[var(--sf-bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--sf-text-secondary)] hover:border-[var(--sf-border-strong)] hover:text-[var(--sf-text-primary)]"
+          className="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#161618] px-2.5 py-1 text-xs font-medium text-zinc-300 hover:border-white/[0.16] hover:text-white"
         >
           <Sliders className="h-3.5 w-3.5" />
           <span>Audio Lab</span>
@@ -106,7 +106,7 @@ export function MiniPlayerDock({
   };
 
   return (
-    <div className="sf-glass-chrome pointer-events-auto relative w-full border-t border-[var(--sf-border-subtle)] bg-[var(--sf-surface-playerbar)]">
+    <div className="pointer-events-auto relative w-full border-t border-white/[0.08] bg-[#09090B]">
       {/* Interactive progress ribbon along top edge */}
       <div
         role="slider"
@@ -119,7 +119,7 @@ export function MiniPlayerDock({
         className="group/ribbon relative h-[2px] w-full cursor-pointer bg-white/10 transition-[height] duration-150 hover:h-[4px]"
       >
         <div
-          className="h-full bg-[var(--sf-accent)] transition-[width] duration-75"
+          className="h-full bg-white transition-[width] duration-75"
           style={{ width: `${progressPct}%` }}
         />
       </div>
@@ -131,14 +131,14 @@ export function MiniPlayerDock({
             type="button"
             onClick={onOpenNowPlaying}
             title="Expand Now Playing"
-            className="group relative shrink-0 rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--sf-accent)]"
+            className="group relative shrink-0 rounded-lg focus-visible:ring-2 focus-visible:ring-white/40"
           >
             <Artwork
               url={track.artwork_url}
               title={track.title}
               sizeClass="h-10 w-10 sm:h-11 sm:w-11"
               roundedClass="rounded-lg"
-              className="transition-transform duration-200 group-hover:scale-[1.03]"
+              className="border border-white/[0.08] transition-transform duration-200 group-hover:scale-[1.03]"
             />
           </button>
 
@@ -146,7 +146,7 @@ export function MiniPlayerDock({
             <button
               type="button"
               onClick={onOpenNowPlaying}
-              className="type-body block max-w-full truncate text-left text-xs font-medium text-[var(--sf-text-primary)] hover:underline sm:text-sm"
+              className="type-body block max-w-full truncate text-left text-xs font-medium text-white hover:underline sm:text-sm"
             >
               {track.title}
             </button>
@@ -154,12 +154,12 @@ export function MiniPlayerDock({
               <button
                 type="button"
                 onClick={() => onOpenArtist(primaryArtist)}
-                className="type-meta block max-w-full truncate text-left text-[11px] text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)] hover:underline sm:text-xs"
+                className="type-meta block max-w-full truncate text-left text-[11px] text-zinc-400 hover:text-white hover:underline sm:text-xs"
               >
                 {trackArtist(track)}
               </button>
             ) : (
-              <p className="type-meta truncate text-[11px] text-[var(--sf-text-secondary)] sm:text-xs">
+              <p className="type-meta truncate text-[11px] text-zinc-400 sm:text-xs">
                 {trackArtist(track)}
               </p>
             )}
@@ -173,7 +173,7 @@ export function MiniPlayerDock({
             onClick={onPrev}
             title="Previous"
             aria-label="Previous track"
-            className="hidden rounded-full p-2 text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-text-primary)] sm:inline-flex"
+            className="hidden rounded-full p-2 text-zinc-400 hover:bg-[#161618] hover:text-white sm:inline-flex"
           >
             <SkipBack className="h-4 w-4" />
           </button>
@@ -183,7 +183,7 @@ export function MiniPlayerDock({
             onClick={onTogglePlayPause}
             title={isPlaying ? "Pause" : "Play"}
             aria-label={isPlaying ? "Pause" : "Play"}
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] shadow-sm hover:bg-[var(--sf-accent-hover)]"
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#09090B] shadow-sm hover:bg-zinc-200"
           >
             {isBuffering ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -199,7 +199,7 @@ export function MiniPlayerDock({
             onClick={onNext}
             title="Next"
             aria-label="Next track"
-            className="rounded-full p-2 text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-text-primary)]"
+            className="rounded-full p-2 text-zinc-400 hover:bg-[#161618] hover:text-white"
           >
             <SkipForward className="h-4 w-4" />
           </button>
@@ -212,13 +212,13 @@ export function MiniPlayerDock({
             onClick={onToggleFavorite}
             title={isFavorite ? "Remove from Favorites" : "Add to Favorites"}
             aria-label={isFavorite ? "Remove from Favorites" : "Add to Favorites"}
-            className="hidden rounded-full p-2 hover:bg-[var(--sf-bg-surface-hover)] sm:inline-flex"
+            className="hidden rounded-full p-2 hover:bg-[#161618] sm:inline-flex"
           >
             <Heart
               className={`h-4 w-4 ${
                 isFavorite
-                  ? "fill-[var(--sf-accent)] text-[var(--sf-accent)]"
-                  : "text-[var(--sf-text-secondary)] hover:text-[var(--sf-text-primary)]"
+                  ? "fill-white text-white"
+                  : "text-zinc-400 hover:text-white"
               }`}
             />
           </button>
@@ -228,7 +228,7 @@ export function MiniPlayerDock({
             onClick={onOpenLyrics}
             title="Lyrics"
             aria-label="Open Lyrics"
-            className="hidden rounded-full p-2 text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-text-primary)] sm:inline-flex"
+            className="hidden rounded-full p-2 text-zinc-400 hover:bg-[#161618] hover:text-white sm:inline-flex"
           >
             <Mic2 className="h-4 w-4" />
           </button>
@@ -238,7 +238,7 @@ export function MiniPlayerDock({
             onClick={onOpenAudioLab}
             title="Audio Lab"
             aria-label="Open Audio Lab"
-            className="rounded-full p-2 text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-text-primary)]"
+            className="rounded-full p-2 text-zinc-400 hover:bg-[#161618] hover:text-white"
           >
             <Sliders className="h-4 w-4" />
           </button>
@@ -248,7 +248,7 @@ export function MiniPlayerDock({
             onClick={onOpenQueue}
             title="Queue"
             aria-label="Open Queue"
-            className="flex items-center gap-1.5 rounded-lg border border-[var(--sf-border-subtle)] bg-[var(--sf-surface-pill)] px-2.5 py-1 text-xs text-[var(--sf-text-secondary)] hover:border-[var(--sf-border-strong)] hover:text-[var(--sf-text-primary)]"
+            className="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#161618] px-2.5 py-1 text-xs text-zinc-300 hover:border-white/[0.16] hover:text-white"
           >
             <ListMusic className="h-3.5 w-3.5" />
             <span className="type-meta font-mono-tech tabular-nums">
@@ -261,7 +261,7 @@ export function MiniPlayerDock({
             onClick={onOpenNowPlaying}
             title="Expand Now Playing"
             aria-label="Expand Now Playing"
-            className="rounded-full p-2 text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-text-primary)]"
+            className="rounded-full p-2 text-zinc-400 hover:bg-[#161618] hover:text-white"
           >
             <ChevronUp className="h-4 w-4" />
           </button>
