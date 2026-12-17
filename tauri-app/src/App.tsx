@@ -495,9 +495,7 @@ export default function App() {
                 }}
                 className="flex items-center gap-2 rounded-lg py-1 text-left md:hidden"
               >
-                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)]">
-                  <Disc3 className="h-4 w-4" />
-                </div>
+                <SoftifyLogo size={28} />
                 <span className="type-heading text-sm font-semibold tracking-tight text-[var(--sf-text-primary)]">
                   Softify
                 </span>
