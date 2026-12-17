@@ -1117,12 +1117,9 @@ fn run_decode_loop(
                     output_device.clone(),
                 ) {
                     Ok(t) => t,
-                    Err(e) => {
+                    Err(_) => {
+                        // Gracefully flush outgoing tail instead of aborting playback on crossmix open failure.
                         push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop, &paused);
-                        snap_tx.send_modify(|s| {
-                            s.status = PlaybackStatus::Error;
-                            s.last_error = Some(e);
-                        });
                         break;
                     }
                 };
@@ -1146,18 +1143,21 @@ fn run_decode_loop(
                 if crossfade_ms > 0 && !tail_buf.is_empty() {
                     let ch = out_channels.max(1) as usize;
                     let mut incoming: VecDeque<f32> = VecDeque::new();
+                    let mut incoming_failed = false;
                     while incoming.len() < tail_buf.len() && !stop.load(Ordering::Relaxed) {
                         match next_track.next_pcm_chunk(&stop) {
                             Ok(Some(c)) => incoming.extend(c),
                             Ok(None) => break,
-                            Err(e) => {
-                                snap_tx.send_modify(|s| {
-                                    s.status = PlaybackStatus::Error;
-                                    s.last_error = Some(e);
-                                });
-                                break 'track_loop;
+                            Err(_) => {
+                                incoming_failed = true;
+                                break;
                             }
                         }
+                    }
+
+                    if incoming_failed && incoming.is_empty() {
+                        push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop, &paused);
+                        break;
                     }
 
                     let mix_frames = tail_buf.len().min(incoming.len()) / ch;
@@ -1165,17 +1165,20 @@ fn run_decode_loop(
                         let mut mixed_out = Vec::with_capacity(mix_frames * ch);
                         for f in 0..mix_frames {
                             let t = (f as f32 + 0.5) / (mix_frames as f32);
-                            let fade_out = (t * std::f32::consts::FRAC_PI_2).cos();
-                            let fade_in = (t * std::f32::consts::FRAC_PI_2).sin();
+                            // Smooth S-curve Crossmix with subtle mid-overlap headroom dip to prevent bass clash
+                            let s = t * t * (3.0 - 2.0 * t);
+                            let dip = 1.0 - 0.12 * (std::f32::consts::PI * s).sin();
+                            let fade_out = (s * std::f32::consts::FRAC_PI_2).cos() * dip;
+                            let fade_in = (s * std::f32::consts::FRAC_PI_2).sin() * dip;
                             for _ in 0..ch {
                                 let a = tail_buf.pop_front().unwrap_or(0.0);
                                 let b = incoming.pop_front().unwrap_or(0.0);
-                                mixed_out.push((a * fade_out + b * fade_in).clamp(-1.0, 1.0));
+                                mixed_out.push((a * fade_out + b * fade_in).clamp(-0.98, 0.98));
                             }
                         }
                         push_samples_to_ring(&mut prod, mixed_out, &stop, &paused);
                     }
-                    // Flush any leftover outgoing tail (if incoming was shorter than crossfade).
+                    // Flush any leftover outgoing tail (if incoming was shorter than crossmix).
                     if !tail_buf.is_empty() {
                         push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop, &paused);
                     }

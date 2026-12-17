@@ -70,7 +70,7 @@ export function QueueSheet({
     const primary = track.artists[0]?.name;
     if (!primary) {
       return (
-        <p className="type-meta truncate text-xs text-[var(--sf-text-secondary)]">
+        <p className="type-meta truncate text-xs text-[#A1A1AA]">
           {trackArtist(track)}
         </p>
       );
@@ -83,7 +83,7 @@ export function QueueSheet({
           onClose();
           onOpenArtist(primary);
         }}
-        className="type-meta block max-w-full truncate text-left text-xs text-[var(--sf-text-secondary)] hover:text-[var(--sf-accent)] hover:underline"
+        className="type-meta block max-w-full truncate text-left text-xs text-[#A1A1AA] hover:text-[#FAFAFA] hover:underline"
       >
         {trackArtist(track)}
       </button>
@@ -92,7 +92,7 @@ export function QueueSheet({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/55"
+      className="fixed inset-0 z-50 flex justify-end bg-black/65 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label="Play Queue"
@@ -100,22 +100,15 @@ export function QueueSheet({
     >
       <aside
         onClick={(e) => e.stopPropagation()}
-        className="sf-view-enter flex h-full w-full max-w-md flex-col bg-[var(--sf-bg-elevated)] shadow-[-18px_0_48px_rgba(0,0,0,0.55)]"
-        style={{ borderLeft: "1px solid var(--sf-border-subtle)" }}
+        className="sf-view-enter flex h-full w-full max-w-md flex-col bg-[#111114] border-l border-white/[0.08] shadow-[-18px_0_48px_rgba(0,0,0,0.65)]"
       >
-        <header
-          className="flex shrink-0 items-center justify-between px-5 py-4"
-          style={{ borderBottom: "1px solid var(--sf-border-subtle)" }}
-        >
+        <header className="flex shrink-0 items-center justify-between px-5 py-4 border-b border-white/[0.08]">
           <div className="flex items-center gap-2.5">
-            <ListMusic className="h-4 w-4 text-[var(--sf-accent)]" />
-            <h2 className="type-heading font-display text-base font-semibold text-[var(--sf-text-primary)]">
+            <ListMusic className="h-4 w-4 text-[#FAFAFA]" />
+            <h2 className="type-heading text-base font-semibold text-[#FAFAFA]">
               Up Next
             </h2>
-            <span
-              className="type-meta rounded-full bg-[var(--sf-surface-pill)] px-2.5 py-0.5 font-mono-tech text-[11px] tabular-nums text-[var(--sf-text-secondary)]"
-              style={{ border: "1px solid var(--sf-border-subtle)" }}
-            >
+            <span className="type-meta rounded-full bg-[#18181C] border border-white/[0.08] px-2.5 py-0.5 font-mono-tech text-[11px] tabular-nums text-[#A1A1AA]">
               {queue.length}
             </span>
           </div>
@@ -125,8 +118,7 @@ export function QueueSheet({
               <button
                 type="button"
                 onClick={onClearQueue}
-                className="flex items-center gap-1.5 rounded-full bg-[var(--sf-surface-pill)] px-3 py-1.5 text-xs font-medium text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-danger)]"
-                style={{ border: "1px solid var(--sf-border-subtle)" }}
+                className="flex items-center gap-1.5 rounded-full bg-[#18181C] border border-white/[0.08] px-3 py-1.5 text-xs font-medium text-[#A1A1AA] hover:bg-[#27272A] hover:text-red-400"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 <span>Clear</span>
@@ -136,7 +128,7 @@ export function QueueSheet({
               type="button"
               onClick={onClose}
               aria-label="Close queue"
-              className="rounded-full p-2 text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-text-primary)]"
+              className="rounded-full p-2 text-[#A1A1AA] hover:bg-white/[0.06] hover:text-[#FAFAFA]"
             >
               <X className="h-4 w-4" />
             </button>
@@ -146,25 +138,22 @@ export function QueueSheet({
         <div className="flex-1 overflow-y-auto px-4 py-4">
           {currentTrack && (
             <div className="mb-5">
-              <p className="type-meta mb-2 px-2 text-[11px] font-medium uppercase tracking-wider text-[var(--sf-text-muted)]">
+              <p className="type-meta mb-2 px-2 text-[11px] font-medium uppercase tracking-wider text-[#71717A]">
                 Now Playing
               </p>
-              <div
-                className="flex items-center gap-3 rounded-2xl bg-[var(--sf-bg-accent-soft)] px-3 py-2.5"
-                style={{ border: "1px solid rgba(232,168,124,0.22)" }}
-              >
+              <div className="flex items-center gap-3 rounded-2xl bg-[#18181C] border border-white/[0.12] px-3 py-2.5">
                 <Artwork
                   url={currentTrack.artwork_url}
                   title={currentTrack.title}
                   className="h-11 w-11 rounded-xl"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="type-body truncate text-sm font-medium text-[var(--sf-text-primary)]">
+                  <p className="type-body truncate text-sm font-medium text-[#FAFAFA]">
                     {currentTrack.title}
                   </p>
                   {renderArtist(currentTrack)}
                 </div>
-                <span className="type-meta font-mono-tech text-xs tabular-nums text-[var(--sf-accent)]">
+                <span className="type-meta font-mono-tech text-xs tabular-nums text-[#FAFAFA]">
                   {formatMs(currentTrack.duration_ms)}
                 </span>
               </div>
@@ -172,21 +161,18 @@ export function QueueSheet({
           )}
 
           <div>
-            <p className="type-meta mb-2 px-2 text-[11px] font-medium uppercase tracking-wider text-[var(--sf-text-muted)]">
+            <p className="type-meta mb-2 px-2 text-[11px] font-medium uppercase tracking-wider text-[#71717A]">
               Next in Queue
             </p>
             {upcoming.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-14 text-center">
-                <div
-                  className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--sf-surface-pill)] text-[var(--sf-text-muted)]"
-                  style={{ border: "1px solid var(--sf-border-subtle)" }}
-                >
+                <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#18181C] border border-white/[0.08] text-[#71717A]">
                   <Disc3 className="h-5 w-5" />
                 </div>
-                <p className="type-body text-sm font-medium text-[var(--sf-text-secondary)]">
+                <p className="type-body text-sm font-medium text-[#A1A1AA]">
                   Nothing lined up next
                 </p>
-                <p className="type-meta mt-1 max-w-[240px] text-xs text-[var(--sf-text-muted)]">
+                <p className="type-meta mt-1 max-w-[240px] text-xs text-[#71717A]">
                   Add tracks to your queue from anywhere in Softify.
                 </p>
               </div>
@@ -204,9 +190,9 @@ export function QueueSheet({
                         onPlayTrack(item);
                       }
                     }}
-                    className="group flex cursor-pointer items-center gap-3 rounded-2xl px-3 py-2.5 hover:bg-[var(--sf-surface-card-hover)]"
+                    className="group flex cursor-pointer items-center gap-3 rounded-2xl px-3 py-2.5 hover:bg-[#18181C]"
                   >
-                    <span className="type-meta w-5 text-center font-mono-tech text-xs tabular-nums text-[var(--sf-text-muted)] group-hover:text-[var(--sf-accent)]">
+                    <span className="type-meta w-5 text-center font-mono-tech text-xs tabular-nums text-[#71717A] group-hover:text-[#FAFAFA]">
                       {idx + 1}
                     </span>
                     <Artwork
@@ -215,12 +201,12 @@ export function QueueSheet({
                       className="h-10 w-10 rounded-xl"
                     />
                     <div className="min-w-0 flex-1">
-                      <p className="type-body truncate text-sm font-medium text-[var(--sf-text-primary)]">
+                      <p className="type-body truncate text-sm font-medium text-[#FAFAFA]">
                         {item.title}
                       </p>
                       {renderArtist(item)}
                     </div>
-                    <span className="type-meta font-mono-tech text-xs tabular-nums text-[var(--sf-text-muted)]">
+                    <span className="type-meta font-mono-tech text-xs tabular-nums text-[#71717A]">
                       {formatMs(item.duration_ms)}
                     </span>
                   </div>
@@ -277,7 +263,7 @@ export function CreatePlaylistDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Create Playlist"
@@ -285,25 +271,24 @@ export function CreatePlaylistDialog({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="sf-fade-in w-full max-w-md rounded-3xl bg-[var(--sf-bg-elevated)] p-6 shadow-[0_24px_60px_rgba(0,0,0,0.6)]"
-        style={{ border: "1px solid var(--sf-border-subtle)" }}
+        className="sf-fade-in w-full max-w-md rounded-2xl bg-[#111114] border border-white/[0.12] p-6 shadow-[0_24px_60px_rgba(0,0,0,0.7)]"
       >
         <div className="flex items-center justify-between">
-          <h2 className="type-heading font-display text-lg font-semibold text-[var(--sf-text-primary)]">
+          <h2 className="type-heading text-lg font-semibold text-[#FAFAFA]">
             New Playlist
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="rounded-full p-1.5 text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-text-primary)]"
+            className="rounded-full p-1.5 text-[#A1A1AA] hover:bg-white/[0.06] hover:text-[#FAFAFA]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <p className="type-meta mt-1 text-xs text-[var(--sf-text-muted)]">
-          Give your collection a warm name. You can always rename it later.
+        <p className="type-meta mt-1 text-xs text-[#71717A]">
+          Give your playlist a name. You can always rename it later.
         </p>
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
@@ -312,23 +297,22 @@ export function CreatePlaylistDialog({
             autoFocus
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Late night vinyl, Sunday morning..."
-            className="w-full rounded-2xl bg-[var(--sf-surface-input)] px-4 py-3 text-sm text-[var(--sf-text-primary)] placeholder:text-[var(--sf-text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--sf-accent)]/50"
-            style={{ border: "1px solid var(--sf-border-subtle)" }}
+            placeholder="Late night session, Sunday morning..."
+            className="w-full rounded-xl bg-[#09090B] border border-white/[0.08] px-4 py-3 text-sm text-[#FAFAFA] placeholder:text-[#71717A] focus:outline-none focus:border-white/[0.28]"
           />
 
           <div className="flex justify-end gap-2.5">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-full px-4 py-2 text-xs font-medium text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-text-primary)]"
+              className="rounded-full px-4 py-2 text-xs font-medium text-[#A1A1AA] hover:bg-white/[0.06] hover:text-[#FAFAFA]"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={!name.trim() || submitting}
-              className="flex items-center gap-1.5 rounded-full bg-[var(--sf-accent)] px-5 py-2 text-xs font-semibold text-[var(--sf-accent-contrast)] hover:bg-[var(--sf-accent-hover)] disabled:opacity-45"
+              className="flex items-center gap-1.5 rounded-full bg-[#FAFAFA] px-5 py-2 text-xs font-semibold text-[#09090B] hover:bg-white disabled:opacity-45"
             >
               {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               <span>Create</span>
@@ -397,7 +381,7 @@ export function SpotifyImportDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Import Spotify Playlist"
@@ -405,13 +389,12 @@ export function SpotifyImportDialog({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="sf-fade-in w-full max-w-md rounded-3xl bg-[var(--sf-bg-elevated)] p-6 shadow-[0_24px_60px_rgba(0,0,0,0.6)]"
-        style={{ border: "1px solid var(--sf-border-subtle)" }}
+        className="sf-fade-in w-full max-w-md rounded-2xl bg-[#111114] border border-white/[0.12] p-6 shadow-[0_24px_60px_rgba(0,0,0,0.7)]"
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-[var(--sf-accent)]" />
-            <h2 className="type-heading font-display text-lg font-semibold text-[var(--sf-text-primary)]">
+            <Sparkles className="h-4 w-4 text-[#FAFAFA]" />
+            <h2 className="type-heading text-lg font-semibold text-[#FAFAFA]">
               Import Spotify Playlist
             </h2>
           </div>
@@ -419,7 +402,7 @@ export function SpotifyImportDialog({
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="rounded-full p-1.5 text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-text-primary)]"
+            className="rounded-full p-1.5 text-[#A1A1AA] hover:bg-white/[0.06] hover:text-[#FAFAFA]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -427,38 +410,35 @@ export function SpotifyImportDialog({
 
         {summary ? (
           <div className="mt-5 space-y-4">
-            <div
-              className="rounded-2xl bg-[var(--sf-bg-surface)] p-4"
-              style={{ border: "1px solid var(--sf-border-subtle)" }}
-            >
-              <div className="flex items-center gap-2 text-[var(--sf-success)]">
+            <div className="rounded-2xl bg-[#18181C] border border-white/[0.08] p-4">
+              <div className="flex items-center gap-2 text-emerald-400">
                 <CheckCircle2 className="h-4 w-4" />
                 <span className="type-body text-sm font-medium">
                   Imported &ldquo;{summary.playlist_name}&rdquo;
                 </span>
               </div>
               <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-xl bg-[var(--sf-bg-elevated)] p-2.5">
-                  <p className="font-mono-tech text-base font-semibold text-[var(--sf-text-primary)]">
+                <div className="rounded-xl bg-[#111114] border border-white/[0.06] p-2.5">
+                  <p className="font-mono-tech text-base font-semibold text-[#FAFAFA]">
                     {summary.matched}
                   </p>
-                  <p className="type-meta text-[11px] text-[var(--sf-text-muted)]">
+                  <p className="type-meta text-[11px] text-[#71717A]">
                     Matched
                   </p>
                 </div>
-                <div className="rounded-xl bg-[var(--sf-bg-elevated)] p-2.5">
-                  <p className="font-mono-tech text-base font-semibold text-[var(--sf-accent)]">
+                <div className="rounded-xl bg-[#111114] border border-white/[0.06] p-2.5">
+                  <p className="font-mono-tech text-base font-semibold text-[#FAFAFA]">
                     {summary.needs_review}
                   </p>
-                  <p className="type-meta text-[11px] text-[var(--sf-text-muted)]">
+                  <p className="type-meta text-[11px] text-[#71717A]">
                     Review
                   </p>
                 </div>
-                <div className="rounded-xl bg-[var(--sf-bg-elevated)] p-2.5">
-                  <p className="font-mono-tech text-base font-semibold text-[var(--sf-text-secondary)]">
+                <div className="rounded-xl bg-[#111114] border border-white/[0.06] p-2.5">
+                  <p className="font-mono-tech text-base font-semibold text-[#A1A1AA]">
                     {summary.total}
                   </p>
-                  <p className="type-meta text-[11px] text-[var(--sf-text-muted)]">
+                  <p className="type-meta text-[11px] text-[#71717A]">
                     Total
                   </p>
                 </div>
@@ -469,7 +449,7 @@ export function SpotifyImportDialog({
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-full bg-[var(--sf-accent)] px-5 py-2 text-xs font-semibold text-[var(--sf-accent-contrast)] hover:bg-[var(--sf-accent-hover)]"
+                className="rounded-full bg-[#FAFAFA] px-5 py-2 text-xs font-semibold text-[#09090B] hover:bg-white"
               >
                 Done
               </button>
@@ -477,14 +457,14 @@ export function SpotifyImportDialog({
           </div>
         ) : (
           <form onSubmit={handleImport} className="mt-4 space-y-4">
-            <p className="type-meta text-xs text-[var(--sf-text-muted)]">
+            <p className="type-meta text-xs text-[#71717A]">
               Paste a public Spotify playlist URL or URI. Softify will match
               tracks locally into a new playlist.
             </p>
 
             <div className="space-y-3">
               <div>
-                <label className="type-meta mb-1.5 block text-xs text-[var(--sf-text-secondary)]">
+                <label className="type-meta mb-1.5 block text-xs text-[#A1A1AA]">
                   Spotify Playlist URL
                 </label>
                 <input
@@ -493,13 +473,12 @@ export function SpotifyImportDialog({
                   value={url}
                   onChange={(e) => setUrl(e.target.value)}
                   placeholder="https://open.spotify.com/playlist/..."
-                  className="w-full rounded-2xl bg-[var(--sf-surface-input)] px-4 py-2.5 text-sm text-[var(--sf-text-primary)] placeholder:text-[var(--sf-text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--sf-accent)]/50"
-                  style={{ border: "1px solid var(--sf-border-subtle)" }}
+                  className="w-full rounded-xl bg-[#09090B] border border-white/[0.08] px-4 py-2.5 text-sm text-[#FAFAFA] placeholder:text-[#71717A] focus:outline-none focus:border-white/[0.28]"
                 />
               </div>
 
               <div>
-                <label className="type-meta mb-1.5 block text-xs text-[var(--sf-text-secondary)]">
+                <label className="type-meta mb-1.5 block text-xs text-[#A1A1AA]">
                   Custom Name (optional)
                 </label>
                 <input
@@ -507,21 +486,20 @@ export function SpotifyImportDialog({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Keep original playlist name"
-                  className="w-full rounded-2xl bg-[var(--sf-surface-input)] px-4 py-2.5 text-sm text-[var(--sf-text-primary)] placeholder:text-[var(--sf-text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--sf-accent)]/50"
-                  style={{ border: "1px solid var(--sf-border-subtle)" }}
+                  className="w-full rounded-xl bg-[#09090B] border border-white/[0.08] px-4 py-2.5 text-sm text-[#FAFAFA] placeholder:text-[#71717A] focus:outline-none focus:border-white/[0.28]"
                 />
               </div>
             </div>
 
             {error && (
-              <p className="rounded-2xl bg-[var(--sf-danger)]/10 px-3.5 py-2 text-xs text-[var(--sf-danger)]">
+              <p className="rounded-xl bg-red-500/10 border border-red-500/20 px-3.5 py-2 text-xs text-red-400">
                 {error}
               </p>
             )}
 
             {loading && (
-              <div className="flex items-center gap-2 text-xs text-[var(--sf-text-secondary)]">
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--sf-accent)]" />
+              <div className="flex items-center gap-2 text-xs text-[#A1A1AA]">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#FAFAFA]" />
                 <span>Fetching and matching tracks...</span>
               </div>
             )}
@@ -530,14 +508,14 @@ export function SpotifyImportDialog({
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-full px-4 py-2 text-xs font-medium text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-text-primary)]"
+                className="rounded-full px-4 py-2 text-xs font-medium text-[#A1A1AA] hover:bg-white/[0.06] hover:text-[#FAFAFA]"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={!url.trim() || loading}
-                className="flex items-center gap-1.5 rounded-full bg-[var(--sf-accent)] px-5 py-2 text-xs font-semibold text-[var(--sf-accent-contrast)] hover:bg-[var(--sf-accent-hover)] disabled:opacity-45"
+                className="flex items-center gap-1.5 rounded-full bg-[#FAFAFA] px-5 py-2 text-xs font-semibold text-[#09090B] hover:bg-white disabled:opacity-45"
               >
                 {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <span>{loading ? "Importing..." : "Import"}</span>
@@ -577,7 +555,7 @@ export function AddToPlaylistDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Add to Playlist"
@@ -585,18 +563,14 @@ export function AddToPlaylistDialog({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="sf-fade-in flex max-h-[80vh] w-full max-w-md flex-col overflow-hidden rounded-3xl bg-[var(--sf-bg-elevated)] shadow-[0_24px_60px_rgba(0,0,0,0.6)]"
-        style={{ border: "1px solid var(--sf-border-subtle)" }}
+        className="sf-fade-in flex max-h-[80vh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-[#111114] border border-white/[0.12] shadow-[0_24px_60px_rgba(0,0,0,0.7)]"
       >
-        <div
-          className="flex shrink-0 items-center justify-between px-6 py-4"
-          style={{ borderBottom: "1px solid var(--sf-border-subtle)" }}
-        >
+        <div className="flex shrink-0 items-center justify-between px-6 py-4 border-b border-white/[0.08]">
           <div className="min-w-0 pr-3">
-            <h2 className="type-heading font-display text-base font-semibold text-[var(--sf-text-primary)]">
+            <h2 className="type-heading text-base font-semibold text-[#FAFAFA]">
               Add to Playlist
             </h2>
-            <p className="type-meta truncate text-xs text-[var(--sf-text-muted)]">
+            <p className="type-meta truncate text-xs text-[#71717A]">
               {track.title} · {trackArtist(track)}
             </p>
           </div>
@@ -604,7 +578,7 @@ export function AddToPlaylistDialog({
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="rounded-full p-1.5 text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-text-primary)]"
+            className="rounded-full p-1.5 text-[#A1A1AA] hover:bg-white/[0.06] hover:text-[#FAFAFA]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -617,16 +591,16 @@ export function AddToPlaylistDialog({
               onClose();
               onCreateNew();
             }}
-            className="mb-2 flex w-full items-center gap-3 rounded-2xl bg-[var(--sf-bg-accent-soft)] px-3.5 py-3 text-left text-sm font-medium text-[var(--sf-accent)] hover:bg-[var(--sf-bg-surface-hover)]"
+            className="mb-2 flex w-full items-center gap-3 rounded-2xl bg-[#18181C] border border-white/[0.08] px-3.5 py-3 text-left text-sm font-medium text-[#FAFAFA] hover:bg-[#27272A]"
           >
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--sf-accent)]/20">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.08]">
               <Plus className="h-4 w-4" />
             </div>
             <span>Create New Playlist</span>
           </button>
 
           {playlists.length === 0 ? (
-            <p className="type-meta py-8 text-center text-xs text-[var(--sf-text-muted)]">
+            <p className="type-meta py-8 text-center text-xs text-[#71717A]">
               No playlists yet. Create one above to get started.
             </p>
           ) : (
@@ -639,7 +613,7 @@ export function AddToPlaylistDialog({
                     onSelectPlaylist(pl.id);
                     onClose();
                   }}
-                  className="flex w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left hover:bg-[var(--sf-surface-card-hover)]"
+                  className="flex w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left hover:bg-[#18181C]"
                 >
                   <Artwork
                     url={pl.artwork_url}
@@ -647,10 +621,10 @@ export function AddToPlaylistDialog({
                     className="h-10 w-10 rounded-xl"
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="type-body truncate text-sm font-medium text-[var(--sf-text-primary)]">
+                    <p className="type-body truncate text-sm font-medium text-[#FAFAFA]">
                       {pl.name}
                     </p>
-                    <p className="type-meta text-xs text-[var(--sf-text-muted)]">
+                    <p className="type-meta text-xs text-[#71717A]">
                       {pl.track_count} {pl.track_count === 1 ? "track" : "tracks"}
                     </p>
                   </div>
@@ -681,7 +655,7 @@ export function TermsDialog({ open, onClose, termsVersion }: TermsDialogProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Terms and Privacy"
@@ -689,18 +663,14 @@ export function TermsDialog({ open, onClose, termsVersion }: TermsDialogProps) {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="sf-fade-in flex max-h-[82vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl bg-[var(--sf-bg-elevated)] shadow-[0_24px_60px_rgba(0,0,0,0.6)]"
-        style={{ border: "1px solid var(--sf-border-subtle)" }}
+        className="sf-fade-in flex max-h-[82vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-[#111114] border border-white/[0.12] shadow-[0_24px_60px_rgba(0,0,0,0.7)]"
       >
-        <div
-          className="flex shrink-0 items-center justify-between px-6 py-4"
-          style={{ borderBottom: "1px solid var(--sf-border-subtle)" }}
-        >
+        <div className="flex shrink-0 items-center justify-between px-6 py-4 border-b border-white/[0.08]">
           <div>
-            <h2 className="type-heading font-display text-lg font-semibold text-[var(--sf-text-primary)]">
+            <h2 className="type-heading text-lg font-semibold text-[#FAFAFA]">
               Terms &amp; Privacy
             </h2>
-            <p className="type-meta font-mono-tech text-[11px] text-[var(--sf-text-muted)]">
+            <p className="type-meta font-mono-tech text-[11px] text-[#71717A]">
               Version {termsVersion}
             </p>
           </div>
@@ -708,15 +678,15 @@ export function TermsDialog({ open, onClose, termsVersion }: TermsDialogProps) {
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="rounded-full p-1.5 text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface-hover)] hover:text-[var(--sf-text-primary)]"
+            className="rounded-full p-1.5 text-[#A1A1AA] hover:bg-white/[0.06] hover:text-[#FAFAFA]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="type-body flex-1 space-y-4 overflow-y-auto px-6 py-5 text-sm leading-relaxed text-[var(--sf-text-secondary)]">
+        <div className="type-body flex-1 space-y-4 overflow-y-auto px-6 py-5 text-sm leading-relaxed text-[#A1A1AA]">
           <section className="space-y-1.5">
-            <h3 className="type-heading font-display text-sm font-semibold text-[var(--sf-text-primary)]">
+            <h3 className="type-heading text-sm font-semibold text-[#FAFAFA]">
               1. Local-First Library &amp; Privacy
             </h3>
             <p>
@@ -727,7 +697,7 @@ export function TermsDialog({ open, onClose, termsVersion }: TermsDialogProps) {
           </section>
 
           <section className="space-y-1.5">
-            <h3 className="type-heading font-display text-sm font-semibold text-[var(--sf-text-primary)]">
+            <h3 className="type-heading text-sm font-semibold text-[#FAFAFA]">
               2. Streaming &amp; Third-Party Sources
             </h3>
             <p>
@@ -739,7 +709,7 @@ export function TermsDialog({ open, onClose, termsVersion }: TermsDialogProps) {
           </section>
 
           <section className="space-y-1.5">
-            <h3 className="type-heading font-display text-sm font-semibold text-[var(--sf-text-primary)]">
+            <h3 className="type-heading text-sm font-semibold text-[#FAFAFA]">
               3. Open-Source Software
             </h3>
             <p>
@@ -750,14 +720,11 @@ export function TermsDialog({ open, onClose, termsVersion }: TermsDialogProps) {
           </section>
         </div>
 
-        <div
-          className="flex shrink-0 justify-end px-6 py-4"
-          style={{ borderTop: "1px solid var(--sf-border-subtle)" }}
-        >
+        <div className="flex shrink-0 justify-end px-6 py-4 border-t border-white/[0.08]">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-full bg-[var(--sf-accent)] px-5 py-2 text-xs font-semibold text-[var(--sf-accent-contrast)] hover:bg-[var(--sf-accent-hover)]"
+            className="rounded-full bg-[#FAFAFA] px-5 py-2 text-xs font-semibold text-[#09090B] hover:bg-white"
           >
             Close
           </button>

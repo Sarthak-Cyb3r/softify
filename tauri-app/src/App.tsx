@@ -367,10 +367,10 @@ export default function App() {
   );
 
   const navItems: { id: NavTab; label: string; icon: typeof Home }[] = [
-    { id: "home", label: "Listen", icon: Home },
-    { id: "search", label: "Explore", icon: Compass },
-    { id: "library", label: "Collection", icon: FolderHeart },
-    { id: "settings", label: "Preferences", icon: Settings },
+    { id: "home", label: "Home", icon: Home },
+    { id: "search", label: "Search", icon: Compass },
+    { id: "library", label: "Library", icon: FolderHeart },
+    { id: "settings", label: "Settings", icon: Settings },
   ];
 
   const notifState = useMemo(() => getNotificationDeviceState(), [notifPopoverOpen]);
@@ -386,106 +386,216 @@ export default function App() {
 
   return (
     <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-[var(--sf-bg-base)] text-[var(--sf-text-primary)] select-none">
-      {/* Floating Top Studio Header */}
-      <header className="sf-glass-chrome z-20 shrink-0 border-b border-[var(--sf-border-subtle)] bg-[var(--sf-bg-base)] px-4 py-3 sm:px-7">
-        <div className="mx-auto flex max-w-[1180px] items-center justify-between gap-3">
-          {/* Brand */}
-          <button
-            type="button"
-            onClick={() => {
-              setArtistRoute(null);
-              setAlbumRoute(null);
-              setActiveTab("home");
-            }}
-            className="flex items-center gap-2.5 rounded-full px-2 py-1 text-left"
-          >
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)] shadow-sm">
-              <Disc3 className="h-4.5 w-4.5" />
-            </div>
-            <span className="type-heading text-base tracking-tight text-[var(--sf-text-primary)]">
-              Softify
-            </span>
-          </button>
-
-          {/* Right Quick Actions */}
-          <div ref={notifContainerRef} className="relative flex items-center gap-2">
+      {/* Main Workspace: Desktop Sidebar + Content Column */}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {/* Desktop Left Sidebar */}
+        <aside className="hidden w-[220px] shrink-0 flex-col justify-between border-r border-[var(--sf-border-subtle)] bg-[var(--sf-surface-sidebar)] px-3 py-4 md:flex">
+          <div className="space-y-6">
             <button
               type="button"
               onClick={() => {
                 setArtistRoute(null);
                 setAlbumRoute(null);
-                setActiveTab("search");
+                setActiveTab("home");
               }}
-              title="Explore & Search (Ctrl+K)"
-              className="hidden items-center gap-2 rounded-full border border-[var(--sf-border-subtle)] bg-[var(--sf-bg-elevated)] px-3 py-1.5 text-xs text-[var(--sf-text-secondary)] hover:border-[var(--sf-border-strong)] hover:text-[var(--sf-text-primary)] lg:flex"
+              className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left"
             >
-              <Search className="h-3.5 w-3.5" />
-              <span>Search</span>
-              <kbd className="type-meta rounded bg-[var(--sf-bg-surface)] px-1.5 py-0.5 text-[10px] text-[var(--sf-text-muted)]">
-                ⌘K
-              </kbd>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setNotifPopoverOpen((v) => !v)}
-              aria-label="Notifications"
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--sf-border-subtle)] bg-[var(--sf-bg-elevated)] text-[var(--sf-text-secondary)] hover:border-[var(--sf-border-strong)] hover:text-[var(--sf-text-primary)]"
-            >
-              <Bell className="h-4 w-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setArtistRoute(null);
-                setAlbumRoute(null);
-                setActiveTab("settings");
-              }}
-              className="hidden items-center gap-2 rounded-full border border-[var(--sf-border-subtle)] bg-[var(--sf-bg-elevated)] py-1 pl-1.5 pr-3 text-xs font-medium text-[var(--sf-text-primary)] hover:border-[var(--sf-border-strong)] sm:flex"
-            >
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--sf-bg-accent-soft)] text-[11px] font-semibold text-[var(--sf-accent)]">
-                {displayName.slice(0, 1).toUpperCase()}
+              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)]">
+                <Disc3 className="h-4 w-4" />
+              </div>
+              <span className="type-heading text-sm font-semibold tracking-tight text-[var(--sf-text-primary)]">
+                Softify
               </span>
-              <span className="max-w-[96px] truncate">{displayName}</span>
             </button>
 
-            {notifPopoverOpen && (
-              <div className="sf-view-enter absolute right-0 top-11 z-40 w-72 rounded-2xl border border-[var(--sf-border-strong)] bg-[var(--sf-bg-elevated)] p-4 shadow-2xl">
-                <div className="flex items-center justify-between">
-                  <p className="type-heading text-sm text-[var(--sf-text-primary)]">
-                    Notifications
-                  </p>
+            <nav aria-label="Sidebar" className="space-y-1">
+              {navItems.map(({ id, label, icon: Icon }) => {
+                const isActive =
+                  !artistRoute &&
+                  !albumRoute &&
+                  activeTab === id &&
+                  !(id === "settings" && settingsSection === "audiolab");
+                return (
                   <button
+                    key={id}
                     type="button"
                     onClick={() => {
                       setNotifPopoverOpen(false);
                       setArtistRoute(null);
                       setAlbumRoute(null);
-                      setActiveTab("settings");
+                      if (id !== "library") setSelectedPlaylistId(null);
+                      if (id === "settings") setSettingsSection("general");
+                      setActiveTab(id);
                     }}
-                    className="text-xs font-medium text-[var(--sf-accent)] hover:underline"
+                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
+                      isActive
+                        ? "bg-[var(--sf-bg-surface)] text-[var(--sf-text-primary)]"
+                        : "text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface)]/60 hover:text-[var(--sf-text-primary)]"
+                    }`}
                   >
-                    Manage
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span>{label}</span>
                   </button>
-                </div>
-                <p className="type-body mt-2 text-xs leading-relaxed text-[var(--sf-text-secondary)]">
-                  {notifState.remoteDeliveryNote}
-                </p>
-                <div className="mt-3 rounded-xl bg-[var(--sf-bg-surface)] px-3 py-2">
-                  <p className="type-meta text-[11px] text-[var(--sf-text-muted)]">
-                    Device ready · {notifState.deviceId.slice(0, 12)}…
-                  </p>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </header>
+                );
+              })}
 
-      {/* Main Centered Scrollable Canvas */}
-      <main className="flex-1 overflow-y-auto px-4 pb-44 pt-6 sm:px-7">
-        <div className="mx-auto max-w-[1180px]">
+              <button
+                type="button"
+                onClick={() => {
+                  setNotifPopoverOpen(false);
+                  setArtistRoute(null);
+                  setAlbumRoute(null);
+                  setSettingsSection("audiolab");
+                  setActiveTab("settings");
+                }}
+                className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
+                  !artistRoute &&
+                  !albumRoute &&
+                  activeTab === "settings" &&
+                  settingsSection === "audiolab"
+                    ? "bg-[var(--sf-bg-surface)] text-[var(--sf-text-primary)]"
+                    : "text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface)]/60 hover:text-[var(--sf-text-primary)]"
+                }`}
+              >
+                <Compass className="hidden" />
+                <span className="flex h-4 w-4 items-center justify-center text-[11px] font-mono-tech">
+                  EQ
+                </span>
+                <span>Audio Lab</span>
+              </button>
+            </nav>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setArtistRoute(null);
+              setAlbumRoute(null);
+              setSettingsSection("general");
+              setActiveTab("settings");
+            }}
+            className="flex w-full items-center gap-2.5 rounded-xl border border-[var(--sf-border-subtle)] bg-[var(--sf-bg-elevated)] px-2.5 py-2 text-left text-xs font-medium text-[var(--sf-text-primary)] hover:border-[var(--sf-border-strong)]"
+          >
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--sf-bg-accent-soft)] text-[11px] font-semibold text-[var(--sf-accent)]">
+              {displayName.slice(0, 1).toUpperCase()}
+            </span>
+            <span className="min-w-0 flex-1 truncate">{displayName}</span>
+          </button>
+        </aside>
+
+        {/* Right Column: Top Header + Scrollable Canvas */}
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          <header className="sf-glass-chrome z-20 shrink-0 border-b border-[var(--sf-border-subtle)] bg-[var(--sf-bg-base)] px-4 py-2.5 sm:px-6">
+            <div className="mx-auto flex max-w-[1140px] items-center justify-between gap-3">
+              {/* Brand on mobile / Search shortcut on desktop */}
+              <button
+                type="button"
+                onClick={() => {
+                  setArtistRoute(null);
+                  setAlbumRoute(null);
+                  setActiveTab("home");
+                }}
+                className="flex items-center gap-2 rounded-lg py-1 text-left md:hidden"
+              >
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--sf-accent)] text-[var(--sf-accent-contrast)]">
+                  <Disc3 className="h-4 w-4" />
+                </div>
+                <span className="type-heading text-sm font-semibold tracking-tight text-[var(--sf-text-primary)]">
+                  Softify
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setArtistRoute(null);
+                  setAlbumRoute(null);
+                  setActiveTab("search");
+                }}
+                title="Search (Ctrl+K)"
+                className="hidden items-center gap-2 rounded-xl border border-[var(--sf-border-subtle)] bg-[var(--sf-bg-elevated)] px-3 py-1.5 text-xs text-[var(--sf-text-secondary)] hover:border-[var(--sf-border-strong)] hover:text-[var(--sf-text-primary)] md:flex"
+              >
+                <Search className="h-3.5 w-3.5" />
+                <span>Search music, artists, albums…</span>
+                <kbd className="type-meta rounded bg-[var(--sf-bg-surface)] px-1.5 py-0.5 text-[10px] text-[var(--sf-text-muted)]">
+                  ⌘K
+                </kbd>
+              </button>
+
+              {/* Right Quick Actions */}
+              <div ref={notifContainerRef} className="relative flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setArtistRoute(null);
+                    setAlbumRoute(null);
+                    setActiveTab("search");
+                  }}
+                  aria-label="Search"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--sf-border-subtle)] bg-[var(--sf-bg-elevated)] text-[var(--sf-text-secondary)] hover:border-[var(--sf-border-strong)] hover:text-[var(--sf-text-primary)] md:hidden"
+                >
+                  <Search className="h-4 w-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setNotifPopoverOpen((v) => !v)}
+                  aria-label="Notifications"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--sf-border-subtle)] bg-[var(--sf-bg-elevated)] text-[var(--sf-text-secondary)] hover:border-[var(--sf-border-strong)] hover:text-[var(--sf-text-primary)]"
+                >
+                  <Bell className="h-4 w-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setArtistRoute(null);
+                    setAlbumRoute(null);
+                    setSettingsSection("general");
+                    setActiveTab("settings");
+                  }}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--sf-border-subtle)] bg-[var(--sf-bg-elevated)] text-xs font-semibold text-[var(--sf-accent)] hover:border-[var(--sf-border-strong)] md:hidden"
+                >
+                  {displayName.slice(0, 1).toUpperCase()}
+                </button>
+
+                {notifPopoverOpen && (
+                  <div className="sf-view-enter absolute right-0 top-10 z-40 w-72 rounded-2xl border border-[var(--sf-border-strong)] bg-[var(--sf-bg-elevated)] p-4 shadow-2xl">
+                    <div className="flex items-center justify-between">
+                      <p className="type-heading text-sm text-[var(--sf-text-primary)]">
+                        Notifications
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNotifPopoverOpen(false);
+                          setArtistRoute(null);
+                          setAlbumRoute(null);
+                          setSettingsSection("general");
+                          setActiveTab("settings");
+                        }}
+                        className="text-xs font-medium text-[var(--sf-accent)] hover:underline"
+                      >
+                        Manage
+                      </button>
+                    </div>
+                    <p className="type-body mt-2 text-xs leading-relaxed text-[var(--sf-text-secondary)]">
+                      {notifState.remoteDeliveryNote}
+                    </p>
+                    <div className="mt-3 rounded-xl bg-[var(--sf-bg-surface)] px-3 py-2">
+                      <p className="type-meta text-[11px] text-[var(--sf-text-muted)]">
+                        Device ready · {notifState.deviceId.slice(0, 12)}…
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </header>
+
+          {/* Main Centered Scrollable Canvas */}
+          <main className="flex-1 overflow-y-auto px-4 pb-8 pt-6 sm:px-7">
+            <div className="mx-auto max-w-[1140px]">
           {albumRoute ? (
             <AlbumView
               albumTitle={albumRoute.title}
@@ -597,11 +707,13 @@ export default function App() {
               onShowToast={showToast}
             />
           )}
+            </div>
+          </main>
         </div>
-      </main>
+      </div>
 
-      {/* Bottom Dock: Compact Mini-Player + Full-Width Bottom Navigation */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex flex-col items-center gap-1.5">
+      {/* Bottom Area: Single Full-Width Player Bar + Mobile-only Bottom Navigation */}
+      <div className="z-30 shrink-0">
         <MiniPlayerDock
           track={currentTrack}
           playbackStatus={snap?.playback_status ?? "Stopped"}
@@ -636,7 +748,7 @@ export default function App() {
 
         <nav
           aria-label="Primary"
-          className="sf-glass-chrome pointer-events-auto grid w-full grid-cols-4 border-t border-[var(--sf-border-subtle)] bg-[var(--sf-surface-playerbar)] px-2 py-1.5"
+          className="sf-glass-chrome grid w-full grid-cols-4 border-t border-[var(--sf-border-subtle)] bg-[var(--sf-surface-playerbar)] px-2 py-1.5 md:hidden"
         >
           {navItems.map(({ id, label, icon: Icon }) => {
             const isActive = !artistRoute && !albumRoute && activeTab === id;
@@ -652,7 +764,7 @@ export default function App() {
                   if (id === "settings") setSettingsSection("general");
                   setActiveTab(id);
                 }}
-                className={`flex flex-col items-center justify-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-medium transition-colors sm:flex-row sm:gap-2 sm:py-2 sm:text-xs ${
+                className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium transition-colors ${
                   isActive
                     ? "bg-[var(--sf-bg-accent-soft)] text-[var(--sf-accent)]"
                     : "text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface)] hover:text-[var(--sf-text-primary)]"
