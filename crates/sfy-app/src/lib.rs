@@ -639,13 +639,11 @@ impl SoftifyApp {
         let mut resolved: Vec<Option<(TrackMeta, sfy_import::MatchConfidence)>> = vec![None; total];
         let mut done = 0usize;
         while let Some(res) = join_set.join_next().await {
-            if let Ok((idx, best, conf)) = res {
-                if let Some(track) = best {
-                    resolved[idx] = Some((track, conf));
-                }
+            if let Ok((idx, Some(track), conf)) = res {
+                resolved[idx] = Some((track, conf));
             }
             done += 1;
-            if done == total || done % 4 == 0 {
+            if done == total || done.is_multiple_of(4) {
                 on_progress(done, total);
             }
         }
