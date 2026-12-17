@@ -150,6 +150,32 @@ impl SpotifyPublicImporter {
     }
 
     async fn fetch_anonymous_token(&self, playlist_id: &str) -> Option<String> {
+        // 1. Embed page reliably includes a fresh anonymous accessToken in __NEXT_DATA__
+        let embed_url = format!("https://open.spotify.com/embed/playlist/{playlist_id}");
+        if let Ok(resp) = self
+            .client
+            .get(&embed_url)
+            .header(
+                reqwest::header::USER_AGENT,
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            )
+            .send()
+            .await
+        {
+            if resp.status().is_success() {
+                if let Ok(html) = resp.text().await {
+                    if let Some(idx) = html.find("\"accessToken\":\"") {
+                        let rest = &html[idx + "\"accessToken\":\"".len()..];
+                        if let Some(end) = rest.find('"') {
+                            let tok = &rest[..end];
+                            if !tok.is_empty() {
+                                return Some(tok.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+        }
         let token_url =
             "https://open.spotify.com/get_access_token?reason=transport&productType=web_player";
         if let Ok(resp) = self.client.get(token_url).send().await {
@@ -182,11 +208,145 @@ impl SpotifyPublicImporter {
         None
     }
 
+    async fn fetch_via_pathfinder_pagination(
+        &self,
+        playlist_id: &str,
+        token: &str,
+    ) -> Option<(String, Vec<ImportedTrack>)> {
+        const HASH: &str = "b39f62e9b566aa849b1780927de1450f47e02c54abf1e66e513f96e849591e41";
+        let mut title = String::from("Imported Spotify Playlist");
+        let mut all_tracks = Vec::new();
+        let mut offset = 0usize;
+        let limit = 100usize;
+
+        while offset < 5000 {
+            let variables = serde_json::json!({
+                "uri": format!("spotify:playlist:{playlist_id}"),
+                "offset": offset,
+                "limit": limit,
+                "enableWatchFeedEntrypoint": false
+            })
+            .to_string();
+            let extensions = serde_json::json!({
+                "persistedQuery": {
+                    "version": 1,
+                    "sha256Hash": HASH
+                }
+            })
+            .to_string();
+            let resp = self
+                .client
+                .get("https://api-partner.spotify.com/pathfinder/v1/query")
+                .query(&[
+                    ("operationName", "fetchPlaylist"),
+                    ("variables", variables.as_str()),
+                    ("extensions", extensions.as_str()),
+                ])
+                .bearer_auth(token)
+                .header(
+                    reqwest::header::USER_AGENT,
+                    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36",
+                )
+                .header("App-Platform", "WebPlayer")
+                .send()
+                .await
+                .ok()?;
+            if !resp.status().is_success() {
+                break;
+            }
+            let v = resp.json::<Value>().await.ok()?;
+            let pl = v.pointer("/data/playlistV2")?;
+            if offset == 0 {
+                if let Some(n) = pl.get("name").and_then(|x| x.as_str()) {
+                    if !n.trim().is_empty() {
+                        title = n.trim().to_string();
+                    }
+                }
+            }
+            let total_count = pl
+                .pointer("/content/totalCount")
+                .and_then(|x| x.as_u64())
+                .unwrap_or(0) as usize;
+            let items = pl.pointer("/content/items").and_then(|x| x.as_array())?;
+            if items.is_empty() {
+                break;
+            }
+            for item in items {
+                let Some(data) = item.pointer("/itemV2/data") else {
+                    continue;
+                };
+                let Some(name) = data.get("name").and_then(|n| n.as_str()) else {
+                    continue;
+                };
+                if name.trim().is_empty() {
+                    continue;
+                }
+                let mut artists: Vec<String> = data
+                    .pointer("/artists/items")
+                    .and_then(|a| a.as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|x| {
+                                x.pointer("/profile/name")
+                                    .and_then(|n| n.as_str())
+                                    .map(String::from)
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if artists.is_empty() {
+                    artists = data
+                        .pointer("/albumOfTrack/artists/items")
+                        .and_then(|a| a.as_array())
+                        .map(|arr| {
+                            arr.iter()
+                                .filter_map(|x| {
+                                    x.pointer("/profile/name")
+                                        .and_then(|n| n.as_str())
+                                        .map(String::from)
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                }
+                let album = data
+                    .pointer("/albumOfTrack/name")
+                    .and_then(|n| n.as_str())
+                    .map(String::from);
+                let duration_ms = data
+                    .pointer("/trackDuration/totalMilliseconds")
+                    .and_then(|d| d.as_u64());
+                all_tracks.push(ImportedTrack {
+                    title: name.to_string(),
+                    artists,
+                    album,
+                    duration_ms,
+                    isrc: None,
+                });
+            }
+            offset += items.len();
+            if (total_count > 0 && offset >= total_count) || items.len() < limit {
+                break;
+            }
+        }
+        if all_tracks.is_empty() {
+            None
+        } else {
+            Some((title, all_tracks))
+        }
+    }
+
     async fn fetch_via_web_player_pagination(
         &self,
         playlist_id: &str,
     ) -> Option<(String, Vec<ImportedTrack>)> {
         let token = self.fetch_anonymous_token(playlist_id).await?;
+        if let Some(res) = self
+            .fetch_via_pathfinder_pagination(playlist_id, &token)
+            .await
+        {
+            return Some(res);
+        }
         let meta_url = format!("https://api.spotify.com/v1/playlists/{playlist_id}?fields=name");
         let title = match self.client.get(&meta_url).bearer_auth(&token).send().await {
             Ok(resp) if resp.status().is_success() => resp

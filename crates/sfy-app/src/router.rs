@@ -158,6 +158,26 @@ impl ProviderRouter {
         "dj",
     ];
 
+    fn canonical_title_key(title: &str) -> String {
+        let mut s = title.trim().to_string();
+        // Strip parenthetical / bracketed suffixes like "(From ...)" or "[Coke Studio]"
+        for (open, close) in [('(', ')'), ('[', ']')] {
+            while let Some(start) = s.find(open) {
+                if let Some(rel_end) = s[start..].find(close) {
+                    s.replace_range(start..=start + rel_end, " ");
+                } else {
+                    s.truncate(start);
+                    break;
+                }
+            }
+        }
+        // Strip trailing " - ..." qualifiers such as "- Coke Studio", "- Live", "- From ..."
+        if let Some(idx) = s.find(" - ") {
+            s.truncate(idx);
+        }
+        normalize_text(&s)
+    }
+
     fn score_search_candidate(
         query: &str,
         track: &TrackMeta,
@@ -180,8 +200,9 @@ impl ProviderRouter {
         let mut score = (30.0 - rank_in_provider as f64).max(0.0) * 1.4;
 
         if !q_norm.is_empty() {
-            if t_norm == q_norm {
-                score += 40.0;
+            let c_norm = Self::canonical_title_key(&track.title);
+            if t_norm == q_norm || c_norm == q_norm {
+                score += 42.0;
             } else if t_norm.starts_with(&q_norm) || q_norm.starts_with(&t_norm) {
                 score += 22.0;
             } else if !q_tokens.is_empty() && q_tokens.iter().all(|tok| t_norm.contains(tok)) {
@@ -210,6 +231,9 @@ impl ProviderRouter {
             score += 8.0;
         }
 
+        if track.artwork_url.is_some() {
+            score += 6.0;
+        }
         if track.artists.len() >= 2 {
             score += 5.0;
         }
@@ -264,7 +288,7 @@ impl ProviderRouter {
         }
         per_provider.sort_by_key(|(idx, _, _)| *idx);
 
-        let mut best_by_key: HashMap<String, (f64, TrackMeta)> = HashMap::new();
+        let mut deduped: Vec<(f64, TrackMeta)> = Vec::new();
         let mut diags = Vec::new();
 
         for (provider_idx, id, res) in per_provider {
@@ -277,12 +301,7 @@ impl ProviderRouter {
                         error: None,
                     });
                     for (rank_in_provider, t) in page.items.into_iter().enumerate() {
-                        let artist_key = t
-                            .artists
-                            .first()
-                            .map(|a| normalize_text(&a.name))
-                            .unwrap_or_default();
-                        let key = format!("{}::{}", normalize_text(&t.title), artist_key);
+                        let cand_title = Self::canonical_title_key(&t.title);
                         let score = Self::score_search_candidate(
                             query,
                             &t,
@@ -290,15 +309,26 @@ impl ProviderRouter {
                             provider_idx,
                             providers_count,
                         );
-                        match best_by_key.get_mut(&key) {
-                            Some((prev_score, prev_track)) if score > *prev_score => {
-                                *prev_score = score;
-                                *prev_track = t;
+                        if let Some(existing) = deduped.iter_mut().find(|(_, prev)| {
+                            if Self::canonical_title_key(&prev.title) != cand_title {
+                                return false;
                             }
-                            None => {
-                                best_by_key.insert(key, (score, t));
+                            let shares_artist = t.artists.iter().any(|a| {
+                                let na = normalize_text(&a.name);
+                                !na.is_empty()
+                                    && prev.artists.iter().any(|b| normalize_text(&b.name) == na)
+                            });
+                            let close_duration = match (t.duration_ms, prev.duration_ms) {
+                                (Some(a), Some(b)) => a.abs_diff(b) <= 6_000,
+                                _ => false,
+                            };
+                            shares_artist || close_duration
+                        }) {
+                            if score > existing.0 {
+                                *existing = (score, t);
                             }
-                            _ => {}
+                        } else {
+                            deduped.push((score, t));
                         }
                     }
                 }
@@ -313,7 +343,7 @@ impl ProviderRouter {
             }
         }
 
-        let mut scored: Vec<(f64, TrackMeta)> = best_by_key.into_values().collect();
+        let mut scored = deduped;
         scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
         let merged = scored
             .into_iter()

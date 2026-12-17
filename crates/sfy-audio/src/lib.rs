@@ -55,6 +55,7 @@ pub struct PlaybackSnapshot {
     pub last_error: Option<String>,
     pub url_refreshes: usize,
     pub retries: usize,
+    pub track_seq: u64,
 }
 
 impl Default for PlaybackSnapshot {
@@ -67,6 +68,7 @@ impl Default for PlaybackSnapshot {
             last_error: None,
             url_refreshes: 0,
             retries: 0,
+            track_seq: 0,
         }
     }
 }
@@ -92,6 +94,7 @@ pub trait AudioSink: Send {
         consumer: rtrb::Consumer<f32>,
         delivered_samples: Arc<AtomicU64>,
         paused: Arc<AtomicBool>,
+        seek_flush: Arc<AtomicBool>,
         eq_state: Arc<SharedEqState>,
         spatial_state: Arc<SharedSpatialState>,
     ) -> Result<(), EngineError>;
@@ -136,6 +139,7 @@ impl AudioSink for FakeSink {
         mut consumer: rtrb::Consumer<f32>,
         delivered_samples: Arc<AtomicU64>,
         paused: Arc<AtomicBool>,
+        seek_flush: Arc<AtomicBool>,
         eq_state: Arc<SharedEqState>,
         spatial_state: Arc<SharedSpatialState>,
     ) -> Result<(), EngineError> {
@@ -147,6 +151,10 @@ impl AudioSink for FakeSink {
         self.worker = Some(std::thread::spawn(move || {
             let mut batch = Vec::with_capacity(2048);
             while !stop.load(Ordering::Relaxed) {
+                if seek_flush.swap(false, Ordering::SeqCst) {
+                    while consumer.pop().is_ok() {}
+                    delivered_samples.store(0, Ordering::SeqCst);
+                }
                 if paused.load(Ordering::Relaxed) {
                     std::thread::sleep(Duration::from_millis(5));
                     continue;
@@ -226,6 +234,7 @@ impl AudioSink for CpalSink {
         consumer: rtrb::Consumer<f32>,
         delivered_samples: Arc<AtomicU64>,
         paused: Arc<AtomicBool>,
+        seek_flush: Arc<AtomicBool>,
         eq_state: Arc<SharedEqState>,
         spatial_state: Arc<SharedSpatialState>,
     ) -> Result<(), EngineError> {
@@ -260,6 +269,7 @@ impl AudioSink for CpalSink {
                     let mut local_consumer: Option<rtrb::Consumer<f32>> = None;
                     let consumer_slot = shared_consumer.clone();
                     let paused_cb = paused.clone();
+                    let flush_cb = seek_flush.clone();
                     let delivered_cb = delivered_samples.clone();
                     let eq_cb = eq_state.clone();
                     let spatial_cb = spatial_state.clone();
@@ -271,6 +281,14 @@ impl AudioSink for CpalSink {
                                 if let Ok(mut guard) = consumer_slot.try_lock() {
                                     local_consumer = guard.take();
                                 }
+                            }
+                            if flush_cb.swap(false, Ordering::SeqCst) {
+                                if let Some(ref mut c) = local_consumer {
+                                    while c.pop().is_ok() {}
+                                }
+                                delivered_cb.store(0, Ordering::SeqCst);
+                                data.fill(0.0);
+                                return;
                             }
                             if paused_cb.load(Ordering::Relaxed) {
                                 data.fill(0.0);
@@ -491,6 +509,7 @@ impl EngineHandle {
                             last_error: None,
                             url_refreshes: 0,
                             retries: 0,
+                            track_seq: 0,
                         });
 
                         let eq_for_worker = worker_eq.clone();
@@ -939,12 +958,16 @@ fn push_samples_to_ring(
     samples: impl IntoIterator<Item = f32>,
     stop: &AtomicBool,
     paused: &AtomicBool,
+    seek_pending: Option<&AtomicBool>,
 ) -> bool {
     let mut stalled_ms = 0u64;
     for s in samples {
         while prod.push(s).is_err() {
             if stop.load(Ordering::Relaxed) {
                 return false;
+            }
+            if seek_pending.is_some_and(|sp| sp.load(Ordering::Relaxed)) {
+                return true;
             }
             std::thread::sleep(Duration::from_millis(2));
             if paused.load(Ordering::Relaxed) {
@@ -1015,6 +1038,7 @@ fn run_decode_loop(
     let ring_cap_samples = (out_rate as usize) * (out_channels as usize) * 2;
     let (mut prod, cons) = RingBuffer::<f32>::new(ring_cap_samples);
     let delivered_samples = Arc::new(AtomicU64::new(0));
+    let seek_flush = Arc::new(AtomicBool::new(false));
     let mut base_seek_ms = 0u64;
     let mut skip_old_samples = 0u64;
 
@@ -1022,6 +1046,7 @@ fn run_decode_loop(
         cons,
         delivered_samples.clone(),
         paused.clone(),
+        seek_flush.clone(),
         eq_state,
         spatial_state,
     ) {
@@ -1050,11 +1075,12 @@ fn run_decode_loop(
         if seek_pending.swap(false, Ordering::SeqCst) {
             let target_ms = seek_ms.load(Ordering::SeqCst);
             if current.seek(target_ms) {
-                let old_queued = (ring_cap_samples as u64).saturating_sub(prod.slots() as u64);
-                skip_old_samples = old_queued;
+                seek_flush.store(true, Ordering::SeqCst);
+                skip_old_samples = 0;
                 delivered_samples.store(0, Ordering::SeqCst);
                 base_seek_ms = target_ms;
                 tail_buf.clear();
+                snap_tx.send_modify(|s| s.position_ms = target_ms);
             }
         }
 
@@ -1067,8 +1093,13 @@ fn run_decode_loop(
                 tail_buf.extend(chunk);
                 if tail_buf.len() > target_tail_samples {
                     let excess = tail_buf.len() - target_tail_samples;
-                    if !push_samples_to_ring(&mut prod, tail_buf.drain(..excess), &stop, &paused)
-                        && !stop.load(Ordering::Relaxed)
+                    if !push_samples_to_ring(
+                        &mut prod,
+                        tail_buf.drain(..excess),
+                        &stop,
+                        &paused,
+                        Some(&seek_pending),
+                    ) && !stop.load(Ordering::Relaxed)
                     {
                         snap_tx.send_modify(|s| {
                             s.status = PlaybackStatus::Error;
@@ -1103,7 +1134,7 @@ fn run_decode_loop(
 
                 let Some(next) = next_opt else {
                     // No next track (or gapless+crossfade disabled): flush tail and finish.
-                    push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop, &paused);
+                    push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop, &paused, None);
                     break;
                 };
 
@@ -1119,7 +1150,7 @@ fn run_decode_loop(
                     Ok(t) => t,
                     Err(_) => {
                         // Gracefully flush outgoing tail instead of aborting playback on crossmix open failure.
-                        push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop, &paused);
+                        push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop, &paused, None);
                         break;
                     }
                 };
@@ -1138,6 +1169,7 @@ fn run_decode_loop(
                     s.position_ms = 0;
                     s.duration_ms = next_track.duration_ms;
                     s.format_report = Some(next_track.report.clone());
+                    s.track_seq += 1;
                 });
 
                 if crossfade_ms > 0 && !tail_buf.is_empty() {
@@ -1156,7 +1188,7 @@ fn run_decode_loop(
                     }
 
                     if incoming_failed && incoming.is_empty() {
-                        push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop, &paused);
+                        push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop, &paused, None);
                         break;
                     }
 
@@ -1176,17 +1208,17 @@ fn run_decode_loop(
                                 mixed_out.push((a * fade_out + b * fade_in).clamp(-0.98, 0.98));
                             }
                         }
-                        push_samples_to_ring(&mut prod, mixed_out, &stop, &paused);
+                        push_samples_to_ring(&mut prod, mixed_out, &stop, &paused, None);
                     }
                     // Flush any leftover outgoing tail (if incoming was shorter than crossmix).
                     if !tail_buf.is_empty() {
-                        push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop, &paused);
+                        push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop, &paused, None);
                     }
                     // Retain any leftover incoming samples in tail_buf for the new track.
                     tail_buf = incoming;
                 } else {
                     // Pure gapless: flush any remaining samples and hand off with zero silence.
-                    push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop, &paused);
+                    push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop, &paused, None);
                 }
 
                 current = next_track;

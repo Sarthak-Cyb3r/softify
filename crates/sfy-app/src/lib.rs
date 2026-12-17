@@ -137,6 +137,7 @@ pub struct SoftifyApp {
     last_recorded_session_key: Arc<Mutex<Option<String>>>,
     prequeued_next: Arc<Mutex<Option<(usize, TrackMeta)>>>,
     last_seek_at: Arc<Mutex<Option<std::time::Instant>>>,
+    last_engine_track_seq: Arc<Mutex<u64>>,
 }
 
 fn track_id_for_meta(track: &TrackMeta) -> TrackId {
@@ -322,6 +323,7 @@ impl SoftifyApp {
             last_recorded_session_key: Arc::new(Mutex::new(restored_session_key)),
             prequeued_next: Arc::new(Mutex::new(None)),
             last_seek_at: Arc::new(Mutex::new(None)),
+            last_engine_track_seq: Arc::new(Mutex::new(0)),
         });
 
         let app_weak = Arc::downgrade(&app);
@@ -695,17 +697,16 @@ impl SoftifyApp {
                 self.feedback.lock().unwrap().record_completion(cur);
             }
         }
-        let just_seeked = self
-            .last_seek_at
-            .lock()
-            .unwrap()
-            .is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(3));
-        let crossmix_transition = st.playback_status == PlaybackStatus::Playing
-            && eng.status == PlaybackStatus::Playing
-            && st.position_ms > 5_000
-            && eng.position_ms < 2_000
-            && !just_seeked;
-        if crossmix_transition {
+        let seq_changed = {
+            let mut last_seq = self.last_engine_track_seq.lock().unwrap();
+            if eng.track_seq > *last_seq {
+                *last_seq = eng.track_seq;
+                true
+            } else {
+                false
+            }
+        };
+        if seq_changed {
             if let Some((next_idx, next_track)) = self.prequeued_next.lock().unwrap().take() {
                 if let Some(prev) = &st.current_track {
                     self.feedback.lock().unwrap().record_completion(prev);
@@ -713,12 +714,37 @@ impl SoftifyApp {
                 st.queue_index = Some(next_idx);
                 st.current_track = Some(next_track.clone());
                 let tid = track_id_for_meta(&next_track);
-                st.lyrics = self
+                let cached = self
                     .store
                     .get_lyrics(&tid)
                     .ok()
                     .flatten()
                     .map(|c| LyricsDocument::from_cached(&c));
+                st.lyrics = cached.clone();
+                if cached.is_none() {
+                    let lyrics_service = self.lyrics_service.clone();
+                    let store = self.store.clone();
+                    let state = self.state.clone();
+                    let events_tx = self.events_tx.clone();
+                    let track_meta = next_track.clone();
+                    let expected_tid = tid;
+                    tokio::spawn(async move {
+                        if let Some(doc) = lyrics_service
+                            .get_or_fetch(&*store, &expected_tid, &track_meta)
+                            .await
+                        {
+                            let mut st = state.lock().unwrap();
+                            let still_current = st
+                                .current_track
+                                .as_ref()
+                                .is_some_and(|cur| track_id_for_meta(cur) == expected_tid);
+                            if still_current {
+                                st.lyrics = Some(doc);
+                                let _ = events_tx.send(st.clone());
+                            }
+                        }
+                    });
+                }
                 let key = session_key_for_meta(&next_track);
                 let mut last_rec = self.last_recorded_session_key.lock().unwrap();
                 if last_rec.as_deref() != Some(key.as_str()) {
@@ -1174,6 +1200,7 @@ impl SoftifyApp {
                     Ok((refreshed.selected.url, refreshed.selected.headers))
                 });
                 *self.prequeued_next.lock().unwrap() = None;
+                *self.last_engine_track_seq.lock().unwrap() = 0;
                 self.engine
                     .send(EngineCommand::LoadAndPlay {
                         candidate: res.selected,
