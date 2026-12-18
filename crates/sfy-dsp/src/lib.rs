@@ -142,6 +142,7 @@ pub struct Equalizer14 {
     states: Vec<[BiquadChannelState; 14]>,
     preamp_lin: f32,
     last_version: u64,
+    limiter: PeakLimiter,
 }
 
 impl Equalizer14 {
@@ -154,6 +155,7 @@ impl Equalizer14 {
             states: vec![[BiquadChannelState::default(); 14]; ch],
             preamp_lin: 1.0,
             last_version: 0,
+            limiter: PeakLimiter::new(sample_rate_hz),
         }
     }
 
@@ -200,23 +202,54 @@ impl Equalizer14 {
                     st.y1 = y;
                     x = y;
                 }
-                *sample = soft_limit(x);
+                *sample = x;
+            }
+            if frame.len() >= 2 {
+                let (l, r) = self.limiter.process_stereo(frame[0], frame[1]);
+                frame[0] = l;
+                frame[1] = r;
+            } else if let Some(s) = frame.first_mut() {
+                let (l, _) = self.limiter.process_stereo(*s, *s);
+                *s = l;
             }
         }
     }
 }
 
-#[inline]
-fn soft_limit(x: f32) -> f32 {
-    if !x.is_finite() {
-        return 0.0;
+/// Smooth envelope-following stereo peak limiter (zero static waveshaping tearing).
+struct PeakLimiter {
+    env: f32,
+    attack_coeff: f32,
+    release_coeff: f32,
+}
+
+impl PeakLimiter {
+    fn new(sample_rate_hz: u32) -> Self {
+        let sr = sample_rate_hz.max(8_000) as f32;
+        Self {
+            env: 0.0,
+            attack_coeff: (-1.0 / (0.0004 * sr)).exp(),
+            release_coeff: (-1.0 / (0.090 * sr)).exp(),
+        }
     }
-    let ax = x.abs();
-    if ax <= 0.82 {
-        x
-    } else {
-        let d = ax - 0.82;
-        x.signum() * (0.82 + (0.17 * d) / (0.17 + d))
+
+    #[inline]
+    fn process_stereo(&mut self, l: f32, r: f32) -> (f32, f32) {
+        let l = if l.is_finite() { l } else { 0.0 };
+        let r = if r.is_finite() { r } else { 0.0 };
+        let peak = l.abs().max(r.abs());
+        if peak > self.env {
+            self.env = self.attack_coeff * self.env + (1.0 - self.attack_coeff) * peak;
+        } else {
+            self.env = self.release_coeff * self.env + (1.0 - self.release_coeff) * peak;
+        }
+        let ceiling = 0.92;
+        let gain = if self.env > ceiling {
+            ceiling / self.env
+        } else {
+            1.0
+        };
+        ((l * gain).clamp(-0.99, 0.99), (r * gain).clamp(-0.99, 0.99))
     }
 }
 
@@ -374,6 +407,7 @@ pub struct SpatialEngine {
     combs_r: Vec<CombFilter>,
     allpass_l: Vec<AllpassFilter>,
     allpass_r: Vec<AllpassFilter>,
+    limiter: PeakLimiter,
 }
 
 impl SpatialEngine {
@@ -426,6 +460,7 @@ impl SpatialEngine {
                 .iter()
                 .map(|&t| AllpassFilter::new((((t + spread) as f32) * scale) as usize))
                 .collect(),
+            limiter: PeakLimiter::new(sample_rate),
         }
     }
 
@@ -471,20 +506,25 @@ impl SpatialEngine {
         let dt = 1.0 / (self.sample_rate as f32);
         let hp_alpha = hp_rc / (hp_rc + dt);
 
+        let spatial_active = (self.widening_enabled && self.widening_3d > 0.001)
+            || self.eight_d_enabled
+            || (self.reverb_enabled && self.reverb_mix > 0.001);
+        let head_gain = if spatial_active { 0.78 } else { 1.0 };
+
         for frame in samples.chunks_exact_mut(self.channels) {
-            let mut l = frame[0] * 0.84;
-            let mut r = frame[1] * 0.84;
+            let mut l = frame[0] * head_gain;
+            let mut r = frame[1] * head_gain;
 
             // 1. 3D Sims (Mid/Side expansion + 12ms Haas side decorrelation)
             if self.widening_enabled && self.widening_3d > 0.001 {
                 let mid = 0.5 * (l + r);
                 let side = 0.5 * (l - r);
                 let haas_side = self.haas_buf[self.haas_idx];
-                self.haas_buf[self.haas_idx] = side + mid * 0.10;
+                self.haas_buf[self.haas_idx] = side + mid * 0.12;
                 self.haas_idx = (self.haas_idx + 1) % self.haas_buf.len();
 
                 let wide_side =
-                    side * (1.0 + 1.2 * self.widening_3d) + haas_side * (0.40 * self.widening_3d);
+                    side * (1.0 + 1.8 * self.widening_3d) + haas_side * (0.55 * self.widening_3d);
                 l = mid + wide_side;
                 r = mid - wide_side;
             }
@@ -526,15 +566,15 @@ impl SpatialEngine {
                 let del_r = read_delayed(&self.itd_buf_r, self.itd_idx, delay_r);
                 self.itd_idx = (self.itd_idx + 1) % itd_len;
 
-                // Subtle cross-feed + ILD curve (keeps peaks clean without +3dB clipping)
-                let gain_l = ((1.0 - pan) * 0.5).clamp(0.04, 1.0).powf(1.20) * 1.12;
-                let gain_r = ((1.0 + pan) * 0.5).clamp(0.04, 1.0).powf(1.20) * 1.12;
-                let raw_l = del_l * gain_l + del_r * (0.10 * (1.0 - pan.abs()));
-                let raw_r = del_r * gain_r + del_l * (0.10 * (1.0 - pan.abs()));
+                // Deep ILD curve + subtle center cross-feed
+                let gain_l = ((1.0 - pan) * 0.5).clamp(0.015, 1.0).powf(1.45) * 1.16;
+                let gain_r = ((1.0 + pan) * 0.5).clamp(0.015, 1.0).powf(1.45) * 1.16;
+                let raw_l = del_l * gain_l + del_r * (0.04 * (1.0 - pan.abs()));
+                let raw_r = del_r * gain_r + del_l * (0.04 * (1.0 - pan.abs()));
 
                 self.lp_back_l = self.lp_back_l * 0.78 + raw_l * 0.22;
                 self.lp_back_r = self.lp_back_r * 0.78 + raw_r * 0.22;
-                let air = back * 0.62;
+                let air = back * 0.64;
                 let dist = 1.0 - back * 0.14;
                 l = (raw_l * (1.0 - air) + self.lp_back_l * air) * dist;
                 r = (raw_r * (1.0 - air) + self.lp_back_r * air) * dist;
@@ -547,7 +587,7 @@ impl SpatialEngine {
                 self.rev_hp_x1 = raw_mono;
                 self.rev_hp_y1 = hp_out;
 
-                let tank_in = hp_out * 0.16;
+                let tank_in = hp_out * 0.065;
                 let mut wet_l = 0.0;
                 let mut wet_r = 0.0;
                 for c in &mut self.combs_l {
@@ -562,10 +602,8 @@ impl SpatialEngine {
                 for a in &mut self.allpass_r {
                     wet_r = a.process(wet_r);
                 }
-                wet_l = soft_limit(wet_l);
-                wet_r = soft_limit(wet_r);
-                let dry = (1.0 - self.reverb_mix * 0.44).max(0.42);
-                let wet = self.reverb_mix * 0.76;
+                let dry = (1.0 - self.reverb_mix * 0.36).max(0.50);
+                let wet = self.reverb_mix * 0.58;
                 l = l * dry + wet_l * wet;
                 r = r * dry + wet_r * wet;
             }
@@ -577,9 +615,10 @@ impl SpatialEngine {
                 r = m;
             }
 
-            // 5. Continuous C^1 Soft-Knee Limiter (zero step-discontinuity tearing)
-            frame[0] = soft_limit(l);
-            frame[1] = soft_limit(r);
+            // 5. Smooth Envelope-Following Peak Limiter (zero waveshaping tearing)
+            let (out_l, out_r) = self.limiter.process_stereo(l, r);
+            frame[0] = out_l;
+            frame[1] = out_r;
         }
     }
 }

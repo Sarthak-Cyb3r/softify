@@ -1,11 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  AudioLines,
   Check,
-  Headphones,
+  ChevronLeft,
   RotateCcw,
-  Sliders,
-  Sparkles,
+  Search,
   Volume2,
 } from "lucide-react";
 import { api, type AudioFormatReport } from "../api";
@@ -16,7 +14,7 @@ export interface SoundLabViewProps {
 }
 
 type QualityMode = "high" | "balanced" | "saver";
-type LabModule = "equalizer" | "fx" | "transition" | "quality";
+type LabView = "hub" | "equalizer" | "fx" | "quality" | "transition";
 type EqTab = "graph" | "bands" | "autoeq";
 
 interface SoundLabPrefs {
@@ -41,8 +39,13 @@ interface SoundLabPrefs {
 
 interface EqPreset {
   name: string;
-  category: "AutoEQ Target" | "Listening";
   subtitle: string;
+  bands: number[];
+}
+
+interface AutoEqProfile {
+  model: string;
+  source: string;
   bands: number[];
 }
 
@@ -54,140 +57,154 @@ const DSP_FREQS_HZ = [
   16000,
 ];
 
-// 10 ISO bands exposed in the Bands slider view, mapped to DSP indices
-const UI_TEN_BANDS: { label: string; dspIndex: number }[] = [
-  { label: "32 Hz", dspIndex: 0 },
-  { label: "64 Hz", dspIndex: 1 },
-  { label: "125 Hz", dspIndex: 2 },
-  { label: "250 Hz", dspIndex: 3 },
-  { label: "500 Hz", dspIndex: 4 },
-  { label: "1 kHz", dspIndex: 5 },
-  { label: "2 kHz", dspIndex: 6 },
-  { label: "4 kHz", dspIndex: 8 },
-  { label: "8 kHz", dspIndex: 10 },
-  { label: "16 kHz", dspIndex: 13 },
+// 10 ISO bands exposed in Graph & Bands views, mapped to DSP indices with vibrant node colors
+const UI_TEN_BANDS: {
+  label: string;
+  shortLabel: string;
+  dspIndex: number;
+  hz: number;
+  color: string;
+}[] = [
+  { label: "31Hz", shortLabel: "31", dspIndex: 0, hz: 32, color: "#F43F5E" },
+  { label: "62Hz", shortLabel: "62", dspIndex: 1, hz: 64, color: "#FB923C" },
+  { label: "125Hz", shortLabel: "125", dspIndex: 2, hz: 125, color: "#FACC15" },
+  { label: "250Hz", shortLabel: "250", dspIndex: 3, hz: 250, color: "#4ADE80" },
+  { label: "500Hz", shortLabel: "500", dspIndex: 4, hz: 500, color: "#2DD4BF" },
+  { label: "1.0k", shortLabel: "1.0k", dspIndex: 5, hz: 1000, color: "#38BDF8" },
+  { label: "2.0k", shortLabel: "2.0k", dspIndex: 6, hz: 2000, color: "#60A5FA" },
+  { label: "4.0k", shortLabel: "4.0k", dspIndex: 8, hz: 4000, color: "#818CF8" },
+  { label: "8.0k", shortLabel: "8.0k", dspIndex: 10, hz: 8000, color: "#C084FC" },
+  { label: "16k", shortLabel: "16k", dspIndex: 13, hz: 16000, color: "#F472B6" },
 ];
 
 const EQ_PRESETS: EqPreset[] = [
   {
     name: "Flat",
-    category: "Listening",
     subtitle: "Uncolored, neutral reference response.",
     bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   },
   {
     name: "Acoustic",
-    category: "Listening",
     subtitle: "Natural string shimmer and warm woody body.",
     bands: [3.0, 2.5, 1.5, 0.5, 1.0, 1.0, 1.5, 2.0, 2.5, 2.0, 2.0, 1.5, 1.0, 0.5],
   },
   {
     name: "Bass Booster",
-    category: "Listening",
     subtitle: "Deep sub-bass punch with clean midrange.",
     bands: [6.0, 5.5, 4.0, 2.5, 1.0, 0.0, 0.0, 0.0, 0.0, 0.5, 0.5, 0.5, 0.0, 0.0],
   },
   {
     name: "Bass Reducer",
-    category: "Listening",
     subtitle: "Tightens heavy low-end for late-night clarity.",
     bands: [-5.5, -4.5, -3.5, -2.0, -0.5, 0.0, 0.0, 0.5, 0.5, 0.5, 0.0, 0.0, 0.0, 0.0],
   },
   {
     name: "Classical",
-    category: "Listening",
     subtitle: "Expansive concert hall air and string detail.",
     bands: [3.5, 3.0, 2.0, 1.0, -0.5, -0.5, 0.0, 1.0, 1.5, 2.0, 2.5, 2.5, 2.0, 1.5],
   },
   {
     name: "Dance",
-    category: "Listening",
     subtitle: "Tight kick impact and crisp synth highs.",
     bands: [4.5, 5.0, 3.0, 0.5, 0.0, 1.0, 2.0, 2.5, 2.5, 2.0, 2.0, 1.5, 1.0, 0.5],
   },
   {
     name: "Deep",
-    category: "Listening",
     subtitle: "Sub-bass weight with smoothed upper treble.",
     bands: [5.5, 5.0, 3.5, 2.0, 1.0, 0.0, -0.5, -0.5, 0.0, 0.5, 0.5, 0.0, -0.5, -1.0],
   },
   {
     name: "Electronic",
-    category: "Listening",
     subtitle: "Energetic sub-lows and sparkling high-hat transients.",
     bands: [4.5, 4.0, 2.0, 0.0, -1.0, 0.5, 1.5, 2.0, 2.5, 3.0, 3.5, 3.0, 2.5, 2.0],
   },
   {
     name: "Hip-Hop",
-    category: "Listening",
     subtitle: "808 sub extension with forward vocal snap.",
     bands: [5.5, 5.0, 3.0, 1.0, -0.5, 0.0, 1.0, 1.5, 2.0, 1.5, 1.5, 1.0, 0.5, 0.0],
   },
   {
     name: "Jazz",
-    category: "Listening",
     subtitle: "Warm upright bass and silky brass presence.",
     bands: [3.0, 2.5, 1.5, 1.0, -0.5, -0.5, 0.5, 1.5, 2.0, 2.0, 2.0, 1.5, 1.0, 0.5],
   },
   {
     name: "Loudness",
-    category: "Listening",
     subtitle: "Fletcher-Munson contour for rich low-volume playback.",
     bands: [4.5, 3.5, 1.5, 0.0, -1.0, -1.0, 0.0, 1.0, 2.0, 2.5, 3.0, 2.5, 1.5, 1.0],
   },
   {
     name: "Lounge",
-    category: "Listening",
     subtitle: "Laid-back warmth with gentle treble roll-off.",
     bands: [-1.5, -0.5, 0.5, 1.5, 2.0, 1.0, 0.0, -0.5, 0.0, 0.5, 0.5, 0.0, -1.0, -1.5],
   },
   {
     name: "Piano",
-    category: "Listening",
     subtitle: "Balanced hammers and natural harmonic overtones.",
     bands: [2.0, 1.5, 0.5, 1.0, 1.5, 1.0, 1.5, 2.0, 2.5, 2.0, 1.5, 1.0, 0.5, 0.0],
   },
   {
     name: "Pop",
-    category: "Listening",
     subtitle: "Polished low-end and radio-ready vocal sheen.",
     bands: [-1.0, 1.0, 2.5, 3.0, 2.0, 0.0, -0.5, 0.5, 1.5, 2.0, 2.0, 1.5, 1.0, 0.5],
   },
   {
     name: "R&B",
-    category: "Listening",
     subtitle: "Velvety sub-bass with intimate vocal midrange.",
     bands: [4.5, 4.0, 2.5, 0.5, -0.5, 0.5, 1.5, 2.0, 2.0, 1.5, 1.5, 1.0, 0.5, 0.0],
   },
   {
     name: "Rock",
-    category: "Listening",
     subtitle: "Driving guitars and punchy snare presence.",
     bands: [4.0, 3.0, 1.5, 0.0, -1.0, -0.5, 1.0, 2.0, 2.5, 3.0, 3.0, 2.5, 2.0, 1.5],
   },
   {
     name: "Vocal Booster",
-    category: "Listening",
     subtitle: "Lifts lead vocals and acoustic detail forward.",
     bands: [-2.0, -1.5, -1.0, 0.0, 1.5, 3.0, 3.5, 3.0, 2.5, 1.5, 1.0, 0.5, 0.0, 0.0],
   },
+];
+
+const AUTOEQ_PROFILES: AutoEqProfile[] = [
   {
-    name: "Harman Over-Ear",
-    category: "AutoEQ Target",
-    subtitle: "Harman 2018 over-ear target with natural sub-bass lift and upper-mid clarity.",
-    bands: [4.0, 4.5, 2.5, -0.5, -1.0, 0.0, 2.0, 3.0, 3.5, 2.5, 1.5, 1.0, 0.5, -0.5],
+    model: "Sennheiser HD 600",
+    source: "oratory1990 · Harman Over-Ear",
+    bands: [5.5, 4.5, 2.0, 0.0, -1.0, 0.0, 0.5, -1.5, -1.0, 0.5, 1.5, 1.0, 0.5, 0.0],
   },
   {
-    name: "Harman IEM",
-    category: "AutoEQ Target",
-    subtitle: "Harman in-ear target tuned for deep bass seal and crisp vocal articulation.",
-    bands: [5.5, 5.0, 2.0, -1.0, -1.5, 0.0, 2.5, 3.5, 4.0, 3.0, 1.5, 1.0, 0.0, -1.0],
+    model: "Sony WH-1000XM5",
+    source: "oratory1990 · Harman Over-Ear",
+    bands: [-2.5, -3.5, -4.0, -2.5, 1.0, 2.0, 2.5, 2.0, 1.5, 1.0, 0.5, 1.0, 1.5, 1.0],
   },
   {
-    name: "Studio Neutral",
-    category: "AutoEQ Target",
-    subtitle: "Balanced reference curve for critical listening and acoustic detail.",
-    bands: [0.5, 0.5, 0.0, -0.5, 0.0, 0.5, 1.5, 2.0, 2.0, 1.5, 1.0, 0.5, 0.5, 0.0],
+    model: "Apple AirPods Pro 2",
+    source: "crinacle · 711",
+    bands: [1.5, 1.0, -1.0, -1.5, 0.0, 0.5, 1.5, 2.0, 1.5, 0.5, 0.0, 0.5, 1.0, 0.5],
+  },
+  {
+    model: "Beyerdynamic DT 770 Pro",
+    source: "oratory1990 · 250 Ohm",
+    bands: [2.5, 2.0, 0.5, -1.5, 1.5, 1.0, 0.5, -1.0, -2.5, -4.0, -4.5, -2.5, -1.0, 0.0],
+  },
+  {
+    model: "Audio-Technica ATH-M50x",
+    source: "oratory1990 · Harman Over-Ear",
+    bands: [1.0, -1.5, -2.5, -1.0, 1.5, 1.0, 0.5, -0.5, -1.5, -2.0, -1.5, 0.0, 0.5, 0.0],
+  },
+  {
+    model: "Moondrop Chu II",
+    source: "crinacle · 711",
+    bands: [1.5, 1.0, 0.0, -0.5, 0.5, 0.5, 0.0, -1.0, -0.5, 0.5, 1.0, 0.5, 0.0, -0.5],
+  },
+  {
+    model: "Samsung Galaxy Buds2 Pro",
+    source: "crinacle · 711",
+    bands: [-1.0, -1.5, -2.0, -0.5, 0.5, 0.5, 0.0, -1.5, -2.5, -1.5, 0.0, 1.0, 1.5, 1.0],
+  },
+  {
+    model: "Sennheiser IE 200",
+    source: "oratory1990 · Harman IEM",
+    bands: [3.0, 2.5, 1.0, -0.5, 0.0, 0.5, 1.0, 0.5, -1.0, -2.0, -1.0, 0.5, 1.0, 0.5],
   },
 ];
 
@@ -212,9 +229,15 @@ const EIGHT_D_PRESETS: {
   speedHz: number;
   depthPct: number;
 }[] = [
-  { name: "Chill", speedHz: 0.08, depthPct: 38 },
-  { name: "Balanced", speedHz: 0.16, depthPct: 58 },
-  { name: "Extreme", speedHz: 0.34, depthPct: 88 },
+  { name: "Chill", speedHz: 0.1, depthPct: 75 },
+  { name: "Balanced", speedHz: 0.18, depthPct: 88 },
+  { name: "Extreme", speedHz: 0.3, depthPct: 100 },
+];
+
+const SPATIAL_PRESETS: { name: string; pct: number }[] = [
+  { name: "Light", pct: 35 },
+  { name: "Natural", pct: 65 },
+  { name: "Strong", pct: 95 },
 ];
 
 const QUALITY_CARDS: {
@@ -227,35 +250,35 @@ const QUALITY_CARDS: {
     id: "high",
     title: "High",
     spec: "320 kbps",
-    description: "Maximum streaming fidelity and wide dynamic range.",
+    description: "The best the streamer has; less compression, more fidelity.",
   },
   {
     id: "balanced",
     title: "Standard",
     spec: "192 kbps",
-    description: "Crisp everyday clarity with lighter bandwidth usage.",
+    description: "Around 192 kbps, crisp everyday balance and lighter data.",
   },
   {
     id: "saver",
     title: "Data Saver",
     spec: "96 kbps",
-    description: "Compact streams for metered or slower connections.",
+    description: "The smallest streams, for metered or slow connections.",
   },
 ];
 
 const DEFAULT_PREFS: SoundLabPrefs = {
   qualityMode: "high",
   gapless: true,
-  crossfadeSec: 3,
+  crossfadeSec: 6,
   eqEnabled: false,
   eqPreset: "Flat",
   eqBands: [...EQ_PRESETS[0].bands],
   preampDb: 0,
   wideningEnabled: false,
-  widening3dPct: 35,
+  widening3dPct: 60,
   eightDEnabled: false,
-  eightDSpeedHz: 0.16,
-  eightDDepthPct: 58,
+  eightDSpeedHz: 0.18,
+  eightDDepthPct: 85,
   reverbEnabled: false,
   reverbMixPct: 22,
   reverbRoomPct: 45,
@@ -373,7 +396,9 @@ export function syncStoredSoundLabToEngine(): void {
       reverbDampPct: p.reverbDampPct,
       monoEnabled: p.monoEnabled,
     })
-    .catch(() => {});
+    .catch((err) => {
+      console.error("syncStoredSoundLabToEngine setSpatialConfig failed:", err);
+    });
 }
 
 function buildSmoothCurvePath(points: { x: number; y: number }[]): string {
@@ -405,24 +430,40 @@ function TogglePill({
       aria-checked={checked}
       aria-label={label}
       onClick={onChange}
-      className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
-        checked ? "bg-[#FAFAFA]" : "bg-[#27272A]"
+      className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
+        checked ? "bg-white" : "bg-[#2C2C30]"
       }`}
     >
       <span
-        className={`block w-5 h-5 rounded-full bg-[#09090B] transition-transform ${
-          checked ? "translate-x-5" : "translate-x-0"
+        className={`block w-5 h-5 rounded-full transition-transform ${
+          checked ? "translate-x-5 bg-[#09090B]" : "translate-x-0 bg-[#9CA3AF]"
         }`}
       />
     </button>
   );
 }
 
+function BackToHubButton({ onBack }: { onBack: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onBack}
+      className="inline-flex items-center gap-1.5 rounded-full bg-[#18181A] border border-white/[0.08] pl-1.5 pr-3.5 py-1 text-xs font-medium text-[#E4E4E7] hover:bg-[#222225] transition-colors"
+    >
+      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#222225] text-white">
+        <ChevronLeft className="w-3.5 h-3.5" />
+      </span>
+      <span>Audio Lab</span>
+    </button>
+  );
+}
+
 export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
   const [prefs, setPrefs] = useState<SoundLabPrefs>(() => loadSoundLabPrefs());
-  const [activeModule, setActiveModule] = useState<LabModule>("equalizer");
+  const [activeView, setActiveView] = useState<LabView>("hub");
   const [eqTab, setEqTab] = useState<EqTab>("graph");
-  const [selectedNodeIdx, setSelectedNodeIdx] = useState<number>(0);
+  const [selectedTenBandIdx, setSelectedTenBandIdx] = useState<number>(0);
+  const [autoEqQuery, setAutoEqQuery] = useState<string>("");
 
   const persist = (next: SoundLabPrefs) => {
     setPrefs(next);
@@ -451,7 +492,9 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
         reverbDampPct: prefs.reverbDampPct,
         monoEnabled: prefs.monoEnabled,
       })
-      .catch(() => {});
+      .catch((err) => {
+        console.error("Initial setSpatialConfig failed:", err);
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -471,13 +514,17 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
   const updateMix = (gapless: boolean, crossfadeSec: number) => {
     const next = { ...prefs, gapless, crossfadeSec };
     persist(next);
-    api.setMixConfig(gapless, Math.round(crossfadeSec * 1000)).catch(() => {});
+    api
+      .setMixConfig(gapless, Math.round(crossfadeSec * 1000))
+      .catch((err) => onShowToast(`Could not update transition: ${String(err)}`));
   };
 
   const toggleEq = (enabled: boolean) => {
     const next = { ...prefs, eqEnabled: enabled };
     persist(next);
-    api.setEqEnabled(enabled).catch(() => {});
+    api.setEqEnabled(enabled).catch((err) => {
+      onShowToast(`Could not toggle EQ: ${String(err)}`);
+    });
   };
 
   const applyPreset = (preset: { name: string; bands: number[] }) => {
@@ -493,27 +540,11 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
     onShowToast(`Applied ${preset.name} EQ`);
   };
 
-  const updateDspBand = (dspIdx: number, gainDb: number) => {
-    const clamped = Math.max(-12, Math.min(12, gainDb));
-    const updatedBands = [...prefs.eqBands];
-    updatedBands[dspIdx] = clamped;
-    const next: SoundLabPrefs = {
-      ...prefs,
-      eqEnabled: true,
-      eqPreset: "Custom",
-      eqBands: updatedBands,
-    };
-    persist(next);
-    api.setEqEnabled(true).catch(() => {});
-    api.setEqBands(updatedBands, next.preampDb).catch(() => {});
-  };
-
-  // Update a 10-band ISO slider and smoothly interpolate intermediate DSP bands (3k, 6k, 10k, 12k)
+  // Update a 10-band ISO slider/node and smoothly interpolate intermediate DSP bands (3k, 6k, 10k, 12k)
   const updateTenBand = (dspIdx: number, gainDb: number) => {
     const clamped = Math.max(-12, Math.min(12, gainDb));
     const b = [...prefs.eqBands];
     b[dspIdx] = clamped;
-    // Interpolate non-ISO intermediate DSP bands so the 14-band engine stays smooth
     b[7] = Number(((b[6] + b[8]) / 2).toFixed(1)); // 3k between 2k & 4k
     b[9] = Number(((b[8] + b[10]) / 2).toFixed(1)); // 6k between 4k & 8k
     b[11] = Number(((b[10] * 2 + b[13]) / 3).toFixed(1)); // 10k
@@ -552,7 +583,10 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
         reverbDampPct: next.reverbDampPct,
         monoEnabled: next.monoEnabled,
       })
-      .catch(() => {});
+      .catch((err) => {
+        console.error("setSpatialConfig failed:", err);
+        onShowToast(`Audio FX error: ${String(err)}`);
+      });
   };
 
   const activeOutputLabel = formatReport
@@ -563,51 +597,59 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
       }${formatSampleRate(formatReport.output_sample_rate_hz)}`
     : null;
 
-  const activeFxList = [
+  const activeFxNames = [
+    prefs.wideningEnabled ? "3D SPATIAL" : null,
     prefs.reverbEnabled ? "REVERB" : null,
-    prefs.eightDEnabled ? "8D" : null,
-    prefs.wideningEnabled ? "3D" : null,
+    prefs.eightDEnabled ? "8D AUDIO" : null,
     prefs.monoEnabled ? "MONO" : null,
   ].filter(Boolean) as string[];
 
-  const fxSummaryText =
-    activeFxList.length === 0
+  const fxStatusText =
+    activeFxNames.length === 0
       ? "BYPASSED"
-      : activeFxList.length <= 2
-        ? activeFxList.join(", ")
-        : `${activeFxList.slice(0, 2).join(", ")} +${activeFxList.length - 2}`;
+      : activeFxNames.length <= 2
+        ? activeFxNames.join(", ")
+        : `${activeFxNames.slice(0, 2).join(", ")} AND ${activeFxNames.length - 2} MORE`;
 
   const transitionMode: "off" | "crossmix" | "gapless" =
     prefs.crossfadeSec > 0 ? "crossmix" : prefs.gapless ? "gapless" : "off";
 
-  const transitionLabel =
+  const transitionStatusText =
     transitionMode === "crossmix"
-      ? `CROSSMIX · ${prefs.crossfadeSec}S`
+      ? "CROSSMIX"
       : transitionMode === "gapless"
         ? "GAPLESS"
         : "OFF";
 
-  const qualitySummary =
-    QUALITY_CARDS.find((q) => q.id === prefs.qualityMode)?.title.toUpperCase() ??
-    "HIGH";
+  const qualityCard =
+    QUALITY_CARDS.find((q) => q.id === prefs.qualityMode) ?? QUALITY_CARDS[0];
 
-  // SVG Frequency Response Geometry (viewBox 0 0 600 180)
+  // SVG Frequency Response Geometry (viewBox 0 0 600 186) for Graph tab (10 colorful nodes)
   const curveGeometry = useMemo(() => {
-    const padL = 34;
+    const padL = 32;
     const padR = 16;
     const padT = 16;
     const padB = 26;
     const w = 600 - padL - padR;
-    const h = 180 - padT - padB;
+    const h = 186 - padT - padB;
     const minLog = Math.log10(20);
     const maxLog = Math.log10(20000);
 
-    const pts = DSP_FREQS_HZ.map((hz, i) => {
-      const t = (Math.log10(hz) - minLog) / (maxLog - minLog);
+    const pts = UI_TEN_BANDS.map((band, i) => {
+      const t = (Math.log10(band.hz) - minLog) / (maxLog - minLog);
       const x = padL + t * w;
-      const db = prefs.eqBands[i] ?? 0;
+      const db = prefs.eqBands[band.dspIndex] ?? 0;
       const y = padT + ((12 - db) / 24) * h;
-      return { x, y, hz, db, idx: i };
+      return {
+        x,
+        y,
+        hz: band.hz,
+        db,
+        idx: i,
+        dspIndex: band.dspIndex,
+        color: band.color,
+        label: band.label,
+      };
     });
 
     const linePath = buildSmoothCurvePath(pts);
@@ -615,565 +657,975 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
     return { pts, linePath, areaPath, padL, padR, padT, w, h };
   }, [prefs.eqBands]);
 
-  const autoEqPresets = EQ_PRESETS.filter((p) => p.category === "AutoEQ Target");
+  // AutoEQ 14-band response geometry
+  const autoEqGeometry = useMemo(() => {
+    const padL = 32;
+    const padR = 16;
+    const padT = 16;
+    const padB = 26;
+    const w = 600 - padL - padR;
+    const h = 176 - padT - padB;
+    const minLog = Math.log10(20);
+    const maxLog = Math.log10(20000);
+
+    const pts = DSP_FREQS_HZ.map((hz, i) => {
+      const t = (Math.log10(hz) - minLog) / (maxLog - minLog);
+      const x = padL + t * w;
+      const db = prefs.eqBands[i] ?? 0;
+      const y = padT + ((15 - db) / 30) * h;
+      return { x, y };
+    });
+
+    return {
+      linePath: buildSmoothCurvePath(pts),
+      padL,
+      padR,
+      padT,
+      w,
+      h,
+    };
+  }, [prefs.eqBands]);
+
+  const filteredAutoEq = useMemo(() => {
+    const q = autoEqQuery.trim().toLowerCase();
+    if (!q) return AUTOEQ_PROFILES;
+    return AUTOEQ_PROFILES.filter(
+      (p) =>
+        p.model.toLowerCase().includes(q) ||
+        p.source.toLowerCase().includes(q),
+    );
+  }, [autoEqQuery]);
+
+  const selectedBand = UI_TEN_BANDS[selectedTenBandIdx] ?? UI_TEN_BANDS[0];
+  const selectedBandDb = prefs.eqBands[selectedBand.dspIndex] ?? 0;
 
   return (
-    <div className="sf-view-enter mx-auto max-w-5xl space-y-5 pb-16">
-      {/* Header + Active Hardware Output Pill */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="font-mono-tech text-[11px] uppercase tracking-[0.18em] text-[#71717A]">
-            Acoustic Engine
-          </p>
-          <h1 className="type-heading text-3xl sm:text-4xl font-semibold tracking-tight text-[#FAFAFA] mt-1">
-            Audio Lab
-          </h1>
-        </div>
+    <div className="sf-view-enter min-h-full bg-[#000000] text-white px-2 sm:px-4 pb-20">
+      <div className="mx-auto max-w-3xl space-y-5 pt-2">
+        {/* ======================== HUB VIEW ======================== */}
+        {activeView === "hub" && (
+          <>
+            <div className="flex items-end justify-between gap-4 pt-1">
+              <h1 className="text-4xl font-extrabold tracking-tight text-white leading-none">
+                Audio
+                <br />
+                Lab
+              </h1>
 
-        {activeOutputLabel && (
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#161618] border border-white/[0.08] text-xs text-[#A1A1AA] self-start sm:self-auto max-w-full">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
-            <span className="font-mono-tech text-[11px] text-[#FAFAFA] shrink-0">
-              {activeOutputLabel}
-            </span>
-            {formatReport?.output_device && (
-              <span className="text-[#71717A] truncate max-w-[160px] sm:max-w-[200px]">
-                · {formatReport.output_device}
-              </span>
+              {activeOutputLabel && (
+                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#18181A] border border-white/[0.06] text-xs text-[#A1A1AA] max-w-[60%]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+                  <span className="font-mono-tech text-[11px] text-white shrink-0">
+                    {activeOutputLabel}
+                  </span>
+                  {formatReport?.output_device && (
+                    <span className="text-[#71717A] truncate">
+                      · {formatReport.output_device}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* 4 Stacked Full-Width Horizontal Cards */}
+            <div className="space-y-3">
+              {/* 1. Equalizer */}
+              <button
+                type="button"
+                onClick={() => setActiveView("equalizer")}
+                className="group relative w-full overflow-hidden text-left rounded-[22px] bg-[#18181A] border border-white/[0.06] hover:border-white/[0.14] px-5 py-6 transition-all"
+              >
+                <div className="relative z-10 space-y-2.5">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        prefs.eqEnabled ? "bg-emerald-400" : "bg-[#52525B]"
+                      }`}
+                    />
+                    <span className="font-mono-tech text-[10px] uppercase tracking-[0.14em] text-[#A1A1AA]">
+                      {prefs.eqEnabled ? prefs.eqPreset.toUpperCase() : "FLAT"}
+                    </span>
+                  </div>
+                  <p className="text-xl font-bold tracking-tight text-white">
+                    Equalizer
+                  </p>
+                </div>
+
+                {/* Tilted Sliders Watermark */}
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 110 110"
+                  className="pointer-events-none absolute -right-2 -bottom-4 h-28 w-28 text-white/[0.14] group-hover:text-white/[0.2] transition-colors"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                >
+                  <rect
+                    x="18"
+                    y="18"
+                    width="74"
+                    height="74"
+                    rx="16"
+                    transform="rotate(-14 55 55)"
+                  />
+                  <line x1="39" y1="30" x2="39" y2="82" transform="rotate(-14 55 55)" />
+                  <line x1="55" y1="30" x2="55" y2="82" transform="rotate(-14 55 55)" />
+                  <line x1="71" y1="30" x2="71" y2="82" transform="rotate(-14 55 55)" />
+                  <circle cx="39" cy="60" r="5" fill="#18181A" transform="rotate(-14 55 55)" />
+                  <circle cx="55" cy="43" r="5" fill="#18181A" transform="rotate(-14 55 55)" />
+                  <circle cx="71" cy="64" r="5" fill="#18181A" transform="rotate(-14 55 55)" />
+                </svg>
+              </button>
+
+              {/* 2. Audio Effect */}
+              <button
+                type="button"
+                onClick={() => setActiveView("fx")}
+                className="group relative w-full overflow-hidden text-left rounded-[22px] bg-[#18181A] border border-white/[0.06] hover:border-white/[0.14] px-5 py-6 transition-all"
+              >
+                <div className="relative z-10 space-y-2.5 max-w-[72%]">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        activeFxNames.length > 0 ? "bg-emerald-400" : "bg-[#52525B]"
+                      }`}
+                    />
+                    <span className="font-mono-tech text-[10px] uppercase tracking-[0.14em] text-[#A1A1AA] truncate">
+                      {fxStatusText}
+                    </span>
+                  </div>
+                  <p className="text-xl font-bold tracking-tight text-white">
+                    Audio Effect
+                  </p>
+                </div>
+
+                {/* Large FX Outline Typography */}
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 140 84"
+                  className="pointer-events-none absolute -right-1 bottom-0 h-24 w-36 text-white/[0.14] group-hover:text-white/[0.2] transition-colors"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinejoin="round"
+                >
+                  <path d="M18 76 L26 14 L74 14 L72 24 L37 24 L35 39 L64 39 L62 49 L33 49 L29 76 Z" />
+                  <path d="M76 14 L92 14 L104 35 L122 14 L136 14 L111 44 L128 76 L113 76 L101 53 L83 76 L69 76 L94 44 Z" />
+                </svg>
+              </button>
+
+              {/* 3. Audio Quality */}
+              <button
+                type="button"
+                onClick={() => setActiveView("quality")}
+                className="group relative w-full overflow-hidden text-left rounded-[22px] bg-[#18181A] border border-white/[0.06] hover:border-white/[0.14] px-5 py-6 transition-all"
+              >
+                <div className="relative z-10 space-y-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                    <span className="font-mono-tech text-[10px] uppercase tracking-[0.14em] text-[#A1A1AA]">
+                      {`${qualityCard.title.toUpperCase()} · ${qualityCard.spec.toUpperCase()}`}
+                    </span>
+                  </div>
+                  <p className="text-xl font-bold tracking-tight text-white">
+                    Audio Quality
+                  </p>
+                </div>
+
+                {/* Waveform Bars Watermark */}
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 130 64"
+                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 h-16 w-32 text-white/[0.18] group-hover:text-white/[0.25] transition-colors"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                >
+                  {[
+                    10, 18, 28, 16, 12, 34, 48, 26, 14, 38, 52, 30, 18, 42, 24,
+                    14, 30, 16,
+                  ].map((h, i) => (
+                    <line
+                      key={i}
+                      x1={8 + i * 6.5}
+                      y1={32 - h / 2}
+                      x2={8 + i * 6.5}
+                      y2={32 + h / 2}
+                    />
+                  ))}
+                </svg>
+              </button>
+
+              {/* 4. Transition */}
+              <button
+                type="button"
+                onClick={() => setActiveView("transition")}
+                className="group relative w-full overflow-hidden text-left rounded-[22px] bg-[#18181A] border border-white/[0.06] hover:border-white/[0.14] px-5 py-6 transition-all"
+              >
+                <div className="relative z-10 space-y-2.5">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        transitionMode !== "off"
+                          ? "bg-emerald-400"
+                          : "bg-[#52525B]"
+                      }`}
+                    />
+                    <span className="font-mono-tech text-[10px] uppercase tracking-[0.14em] text-[#A1A1AA]">
+                      {transitionStatusText}
+                    </span>
+                  </div>
+                  <p className="text-xl font-bold tracking-tight text-white">
+                    Transition
+                  </p>
+                </div>
+
+                {/* CrossMix X Arcs Watermark */}
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 84 84"
+                  className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 h-20 w-20 text-white/[0.16] group-hover:text-white/[0.24] transition-colors"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.8"
+                  strokeLinecap="round"
+                >
+                  <path d="M12 18 C34 18, 50 66, 72 66" />
+                  <path d="M12 66 C34 66, 50 18, 72 18" />
+                </svg>
+              </button>
+            </div>
+          </>
+        )}
+
+        {/* ======================== SUB-PAGE 1: EQUALIZER ======================== */}
+        {activeView === "equalizer" && (
+          <div className="space-y-4">
+            <BackToHubButton onBack={() => setActiveView("hub")} />
+
+            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white leading-none">
+              Equalizer
+            </h1>
+
+            {/* Top Enable Card */}
+            <div className="rounded-[22px] bg-[#18181A] border border-white/[0.06] px-4 py-3.5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <span
+                  className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                    prefs.eqEnabled ? "bg-white" : "bg-[#52525B]"
+                  }`}
+                />
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-white">Equalizer</p>
+                  <p className="text-xs text-[#A1A1AA] truncate">
+                    {prefs.eqEnabled ? "On" : "Off"} · {prefs.eqPreset}
+                  </p>
+                </div>
+              </div>
+              <TogglePill
+                checked={prefs.eqEnabled}
+                onChange={() => toggleEq(!prefs.eqEnabled)}
+                label="Toggle Equalizer"
+              />
+            </div>
+
+            {/* Segmented Control: Graph | Bands | AutoEQ */}
+            <div className="grid grid-cols-3 gap-1 rounded-full bg-[#111113] border border-white/[0.06] p-1">
+              {(
+                [
+                  { id: "graph", label: "Graph" },
+                  { id: "bands", label: "Bands" },
+                  { id: "autoeq", label: "AutoEQ" },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setEqTab(tab.id)}
+                  className={`py-2 rounded-full text-xs font-semibold transition-colors ${
+                    eqTab === tab.id
+                      ? "bg-white text-black"
+                      : "text-[#A1A1AA] hover:text-white"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            {/* PRESETS Header + Horizontal Scrollable Pills */}
+            {eqTab !== "autoeq" && (
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between px-1">
+                  <span className="font-mono-tech text-[10px] uppercase tracking-[0.16em] text-[#71717A]">
+                    PRESETS
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => applyPreset(EQ_PRESETS[0])}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#A1A1AA] hover:text-white transition-colors"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Reset
+                  </button>
+                </div>
+
+                <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
+                  {EQ_PRESETS.map((preset) => {
+                    const active =
+                      prefs.eqEnabled && prefs.eqPreset === preset.name;
+                    return (
+                      <button
+                        key={preset.name}
+                        type="button"
+                        onClick={() => applyPreset(preset)}
+                        className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                          active
+                            ? "bg-white text-black border-white font-semibold"
+                            : "bg-[#18181A] text-[#A1A1AA] border-white/[0.06] hover:text-white"
+                        }`}
+                      >
+                        {preset.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* TAB 1: GRAPH EDITOR */}
+            {eqTab === "graph" && (
+              <div className="space-y-3.5">
+                <p className="font-mono-tech text-[10px] uppercase tracking-[0.16em] text-[#71717A] px-1">
+                  GRAPH EDITOR
+                </p>
+
+                <div className="rounded-[22px] bg-[#18181A] border border-white/[0.06] p-4 space-y-2">
+                  <div className="flex items-center justify-between px-1">
+                    <span className="font-mono-tech text-[10px] uppercase tracking-[0.16em] text-[#71717A]">
+                      FREQUENCY RESPONSE
+                    </span>
+                    <span
+                      className="font-mono-tech text-xs font-semibold"
+                      style={{ color: selectedBand.color }}
+                    >
+                      {selectedBand.label} {selectedBandDb > 0 ? "+" : ""}
+                      {selectedBandDb.toFixed(1)} dB
+                    </span>
+                  </div>
+
+                  <svg
+                    viewBox="0 0 600 186"
+                    className={`w-full h-44 sm:h-52 select-none transition-opacity ${
+                      prefs.eqEnabled ? "opacity-100" : "opacity-55"
+                    }`}
+                  >
+                    <defs>
+                      <linearGradient
+                        id="mochyEqAreaGrad"
+                        x1="0"
+                        y1="0"
+                        x2="0"
+                        y2="1"
+                      >
+                        <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.18" />
+                        <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.0" />
+                      </linearGradient>
+                    </defs>
+
+                    {/* Horizontal dB Grid */}
+                    {[12, 6, 0, -6, -12].map((db) => {
+                      const y =
+                        curveGeometry.padT +
+                        ((12 - db) / 24) * curveGeometry.h;
+                      return (
+                        <g key={db}>
+                          <line
+                            x1={curveGeometry.padL}
+                            y1={y}
+                            x2={600 - curveGeometry.padR}
+                            y2={y}
+                            stroke={
+                              db === 0
+                                ? "rgba(255,255,255,0.16)"
+                                : "rgba(255,255,255,0.05)"
+                            }
+                            strokeWidth="1"
+                          />
+                          <text
+                            x={curveGeometry.padL - 6}
+                            y={y + 3}
+                            textAnchor="end"
+                            className="fill-[#71717A] text-[9px] font-mono"
+                          >
+                            {db > 0 ? `+${db}` : db}
+                          </text>
+                        </g>
+                      );
+                    })}
+
+                    {/* Vertical Frequency Grid */}
+                    {[
+                      { hz: 20, label: "20" },
+                      { hz: 50, label: "50" },
+                      { hz: 100, label: "100" },
+                      { hz: 200, label: "200" },
+                      { hz: 500, label: "500" },
+                      { hz: 1000, label: "1k" },
+                      { hz: 2000, label: "2k" },
+                      { hz: 5000, label: "5k" },
+                      { hz: 10000, label: "10k" },
+                      { hz: 20000, label: "20k" },
+                    ].map((g) => {
+                      const t =
+                        (Math.log10(g.hz) - Math.log10(20)) /
+                        (Math.log10(20000) - Math.log10(20));
+                      const x = curveGeometry.padL + t * curveGeometry.w;
+                      return (
+                        <g key={g.hz}>
+                          <line
+                            x1={x}
+                            y1={curveGeometry.padT}
+                            x2={x}
+                            y2={curveGeometry.padT + curveGeometry.h}
+                            stroke="rgba(255,255,255,0.04)"
+                            strokeWidth="1"
+                          />
+                          <text
+                            x={x}
+                            y={178}
+                            textAnchor="middle"
+                            className="fill-[#71717A] text-[9px] font-mono"
+                          >
+                            {g.label}
+                          </text>
+                        </g>
+                      );
+                    })}
+
+                    {/* Smooth Curve */}
+                    <path
+                      d={curveGeometry.areaPath}
+                      fill="url(#mochyEqAreaGrad)"
+                    />
+                    <path
+                      d={curveGeometry.linePath}
+                      fill="none"
+                      stroke="#FFFFFF"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                    />
+
+                    {/* 10 Colorful Glowing Nodes */}
+                    {curveGeometry.pts.map((pt) => {
+                      const selected = pt.idx === selectedTenBandIdx;
+                      return (
+                        <g
+                          key={pt.idx}
+                          className="cursor-pointer"
+                          onClick={() => setSelectedTenBandIdx(pt.idx)}
+                        >
+                          <circle cx={pt.x} cy={pt.y} r="14" fill="transparent" />
+                          <circle
+                            cx={pt.x}
+                            cy={pt.y}
+                            r={selected ? 11 : 7}
+                            fill={pt.color}
+                            fillOpacity={selected ? 0.25 : 0.14}
+                          />
+                          {selected && (
+                            <circle
+                              cx={pt.x}
+                              cy={pt.y}
+                              r={8.5}
+                              fill="none"
+                              stroke={pt.color}
+                              strokeWidth="1.5"
+                            />
+                          )}
+                          <circle
+                            cx={pt.x}
+                            cy={pt.y}
+                            r={selected ? 5.2 : 4.2}
+                            fill={pt.color}
+                            stroke="#18181A"
+                            strokeWidth="1.2"
+                          />
+                        </g>
+                      );
+                    })}
+                  </svg>
+
+                  <p className="text-[11px] text-[#71717A] px-1">
+                    Select a node to shape the sound
+                  </p>
+                </div>
+
+                {/* Colorful Dot Frequency Pills */}
+                <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
+                  {UI_TEN_BANDS.map((band, idx) => {
+                    const selected = idx === selectedTenBandIdx;
+                    return (
+                      <button
+                        key={band.label}
+                        type="button"
+                        onClick={() => setSelectedTenBandIdx(idx)}
+                        className={`shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                          selected
+                            ? "bg-white text-black border-white font-semibold"
+                            : "bg-[#18181A] text-[#E4E4E7] border-white/[0.06] hover:border-white/[0.16]"
+                        }`}
+                      >
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: band.color }}
+                        />
+                        <span>{band.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Selected Node GAIN Card */}
+                <div className="rounded-[22px] bg-[#18181A] border border-white/[0.06] p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2.5">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: selectedBand.color }}
+                      />
+                      <div>
+                        <p className="text-sm font-semibold text-white">
+                          {selectedBand.label} node
+                        </p>
+                        <p className="text-[11px] text-[#71717A]">
+                          peak · {selectedBandDb > 0 ? "+" : ""}
+                          {selectedBandDb.toFixed(1)} dB
+                        </p>
+                      </div>
+                    </div>
+                    <span className="font-mono-tech text-xs text-white">
+                      {selectedBandDb > 0 ? "+" : ""}
+                      {selectedBandDb.toFixed(1)} dB
+                    </span>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono-tech text-[10px] uppercase tracking-[0.14em] text-[#71717A]">
+                        GAIN
+                      </span>
+                      <span className="font-mono-tech text-xs text-[#E4E4E7]">
+                        {selectedBandDb > 0 ? "+" : ""}
+                        {selectedBandDb.toFixed(1)} dB
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={-12}
+                      max={12}
+                      step={0.5}
+                      value={selectedBandDb}
+                      onChange={(e) =>
+                        updateTenBand(
+                          selectedBand.dspIndex,
+                          Number(e.target.value),
+                        )
+                      }
+                      className="w-full accent-white cursor-pointer"
+                    />
+                  </div>
+                </div>
+
+                {/* OUTPUT Preamp Card */}
+                <div className="space-y-2">
+                  <p className="font-mono-tech text-[10px] uppercase tracking-[0.16em] text-[#71717A] px-1">
+                    OUTPUT
+                  </p>
+                  <div className="rounded-[22px] bg-[#18181A] border border-white/[0.06] p-4 space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-white">Preamp</span>
+                      <span className="font-mono-tech text-white">
+                        {prefs.preampDb > 0 ? "+" : ""}
+                        {prefs.preampDb.toFixed(1)} dB
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={-12}
+                      max={6}
+                      step={0.5}
+                      value={prefs.preampDb}
+                      onChange={(e) => updatePreamp(Number(e.target.value))}
+                      className="w-full accent-white cursor-pointer"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 2: BANDS (10 Vertical Slider Columns) */}
+            {eqTab === "bands" && (
+              <div className="space-y-3.5">
+                <p className="font-mono-tech text-[10px] uppercase tracking-[0.16em] text-[#71717A] px-1">
+                  BANDS
+                </p>
+
+                <div
+                  className={`rounded-[22px] bg-[#18181A] border border-white/[0.06] p-4 transition-opacity ${
+                    prefs.eqEnabled ? "opacity-100" : "opacity-55"
+                  }`}
+                >
+                  <div className="grid grid-cols-5 sm:grid-cols-10 gap-y-4 gap-x-1">
+                    {UI_TEN_BANDS.map((band) => {
+                      const val = prefs.eqBands[band.dspIndex] ?? 0;
+                      const pct = ((val + 12) / 24) * 100;
+                      return (
+                        <div
+                          key={band.label}
+                          className="flex flex-col items-center gap-2 py-1"
+                        >
+                          <span className="font-mono-tech text-[11px] text-[#E4E4E7]">
+                            {val > 0
+                              ? `+${Number.isInteger(val) ? val : val.toFixed(1)}`
+                              : Number.isInteger(val)
+                                ? val
+                                : val.toFixed(1)}
+                          </span>
+
+                          {/* Vertical Track + Pill Thumb */}
+                          <div className="relative h-36 w-7 flex items-center justify-center">
+                            <div className="h-32 w-1 rounded-full bg-[#222225] overflow-hidden relative">
+                              <div
+                                className="absolute bottom-0 left-0 right-0 rounded-full transition-all"
+                                style={{
+                                  height: `${pct}%`,
+                                  backgroundColor:
+                                    val === 0
+                                      ? "rgba(255,255,255,0.22)"
+                                      : band.color,
+                                }}
+                              />
+                            </div>
+                            <div
+                              className="pointer-events-none absolute w-5 h-2 rounded-full bg-white shadow"
+                              style={{
+                                bottom: `calc(${pct}% * 0.88 + 4px)`,
+                              }}
+                            />
+                            <input
+                              type="range"
+                              min={-12}
+                              max={12}
+                              step={0.5}
+                              value={val}
+                              aria-label={`${band.label} band`}
+                              onChange={(e) =>
+                                updateTenBand(
+                                  band.dspIndex,
+                                  Number(e.target.value),
+                                )
+                              }
+                              className="absolute w-32 h-7 -rotate-90 opacity-0 cursor-pointer"
+                            />
+                          </div>
+
+                          <span className="font-mono-tech text-[10px] text-[#71717A] whitespace-nowrap">
+                            {band.shortLabel}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* OUTPUT Preamp Card */}
+                <div className="space-y-2">
+                  <p className="font-mono-tech text-[10px] uppercase tracking-[0.16em] text-[#71717A] px-1">
+                    OUTPUT
+                  </p>
+                  <div className="rounded-[22px] bg-[#18181A] border border-white/[0.06] p-4 space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-white">Preamp</span>
+                      <span className="font-mono-tech text-white">
+                        {prefs.preampDb > 0 ? "+" : ""}
+                        {prefs.preampDb.toFixed(1)} dB
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={-12}
+                      max={6}
+                      step={0.5}
+                      value={prefs.preampDb}
+                      onChange={(e) => updatePreamp(Number(e.target.value))}
+                      className="w-full accent-white cursor-pointer"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 3: AUTOEQ HEADPHONE CORRECTION */}
+            {eqTab === "autoeq" && (
+              <div className="space-y-4">
+                <p className="font-mono-tech text-[10px] uppercase tracking-[0.16em] text-[#71717A] px-1">
+                  HEADPHONE CORRECTION
+                </p>
+
+                {/* Headphone Correction Graph */}
+                <div className="rounded-[22px] bg-[#18181A] border border-white/[0.06] p-4 space-y-2">
+                  <div className="flex items-center justify-between gap-2 px-1">
+                    <span className="font-mono-tech text-[10px] uppercase tracking-[0.14em] text-[#71717A]">
+                      FREQUENCY RESPONSE
+                    </span>
+                    <div className="flex items-center gap-3 text-[10px] text-[#A1A1AA]">
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#60A5FA]" />
+                        Original
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#A1A1AA]" />
+                        Target
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#F43F5E]" />
+                        Corrected
+                      </span>
+                    </div>
+                  </div>
+
+                  <svg viewBox="0 0 600 176" className="w-full h-40 select-none">
+                    {[15, 10, 5, 0, -5, -10, -15].map((db) => {
+                      const y =
+                        autoEqGeometry.padT +
+                        ((15 - db) / 30) * autoEqGeometry.h;
+                      return (
+                        <g key={db}>
+                          <line
+                            x1={autoEqGeometry.padL}
+                            y1={y}
+                            x2={600 - autoEqGeometry.padR}
+                            y2={y}
+                            stroke={
+                              db === 0
+                                ? "rgba(255,255,255,0.16)"
+                                : "rgba(255,255,255,0.05)"
+                            }
+                            strokeWidth="1"
+                          />
+                          <text
+                            x={autoEqGeometry.padL - 6}
+                            y={y + 3}
+                            textAnchor="end"
+                            className="fill-[#71717A] text-[9px] font-mono"
+                          >
+                            {db}
+                          </text>
+                        </g>
+                      );
+                    })}
+                    {[
+                      { hz: 20, label: "20" },
+                      { hz: 50, label: "50" },
+                      { hz: 100, label: "100" },
+                      { hz: 200, label: "200" },
+                      { hz: 500, label: "500" },
+                      { hz: 1000, label: "1k" },
+                      { hz: 2000, label: "2k" },
+                      { hz: 5000, label: "5k" },
+                      { hz: 10000, label: "10k" },
+                      { hz: 20000, label: "20k" },
+                    ].map((g) => {
+                      const t =
+                        (Math.log10(g.hz) - Math.log10(20)) /
+                        (Math.log10(20000) - Math.log10(20));
+                      const x = autoEqGeometry.padL + t * autoEqGeometry.w;
+                      return (
+                        <g key={g.hz}>
+                          <line
+                            x1={x}
+                            y1={autoEqGeometry.padT}
+                            x2={x}
+                            y2={autoEqGeometry.padT + autoEqGeometry.h}
+                            stroke="rgba(255,255,255,0.04)"
+                            strokeWidth="1"
+                          />
+                          <text
+                            x={x}
+                            y={168}
+                            textAnchor="middle"
+                            className="fill-[#71717A] text-[9px] font-mono"
+                          >
+                            {g.label}
+                          </text>
+                        </g>
+                      );
+                    })}
+                    <path
+                      d={autoEqGeometry.linePath}
+                      fill="none"
+                      stroke="#F43F5E"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+
+                  <p className="text-[11px] text-[#71717A] px-1">
+                    {prefs.eqEnabled &&
+                    AUTOEQ_PROFILES.some((p) => p.model === prefs.eqPreset)
+                      ? `Active profile: ${prefs.eqPreset}`
+                      : "Pick your headphones below"}
+                  </p>
+                </div>
+
+                {/* Searchable Database Card */}
+                <div className="rounded-[22px] bg-[#18181A] border border-white/[0.06] p-4 space-y-3">
+                  <div className="flex items-center justify-between px-1">
+                    <div>
+                      <p className="text-sm font-semibold text-white">
+                        Database
+                      </p>
+                      <p className="text-[11px] text-[#71717A]">
+                        AutoEQ · measured by reviewers
+                      </p>
+                    </div>
+                    <span className="font-mono-tech text-xs text-[#A1A1AA]">
+                      {AUTOEQ_PROFILES.length} models
+                    </span>
+                  </div>
+
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-[#71717A] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={autoEqQuery}
+                      onChange={(e) => setAutoEqQuery(e.target.value)}
+                      placeholder="Search model (e.g. HD 600)"
+                      className="w-full rounded-full bg-[#111113] border border-white/[0.06] pl-10 pr-4 py-2 text-xs text-white placeholder-[#71717A] focus:outline-none focus:border-white/[0.2]"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
+                    {filteredAutoEq.map((profile) => {
+                      const active =
+                        prefs.eqEnabled && prefs.eqPreset === profile.model;
+                      return (
+                        <button
+                          key={profile.model}
+                          type="button"
+                          onClick={() =>
+                            applyPreset({
+                              name: profile.model,
+                              bands: profile.bands,
+                            })
+                          }
+                          className={`w-full text-left rounded-2xl px-3.5 py-2.5 border flex items-center justify-between gap-3 transition-colors ${
+                            active
+                              ? "bg-[#222225] border-white/[0.2]"
+                              : "bg-[#111113] border-white/[0.04] hover:border-white/[0.12]"
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-white truncate">
+                              {profile.model}
+                            </p>
+                            <p className="text-[11px] text-[#71717A] truncate">
+                              {profile.source}
+                            </p>
+                          </div>
+                          {active && (
+                            <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                          )}
+                        </button>
+                      );
+                    })}
+                    {filteredAutoEq.length === 0 && (
+                      <p className="text-xs text-[#71717A] text-center py-4">
+                        No matching headphone profiles
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
             )}
           </div>
         )}
-      </div>
 
-      {/* BENTO HUB CARDS (Mochy v10 style) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        {/* 1. Equalizer Hub Card */}
-        <button
-          type="button"
-          onClick={() => setActiveModule("equalizer")}
-          className={`group relative overflow-hidden text-left rounded-2xl p-4 border transition-all ${
-            activeModule === "equalizer"
-              ? "bg-[#161618] border-white/[0.22]"
-              : "bg-[#161618]/80 border-white/[0.07] hover:border-white/[0.15]"
-          }`}
-        >
-          <div className="relative z-10 space-y-2.5">
-            <div className="flex items-center gap-1.5">
-              <span
-                className={`w-1.5 h-1.5 rounded-full ${
-                  prefs.eqEnabled ? "bg-emerald-400" : "bg-[#52525B]"
-                }`}
-              />
-              <span className="font-mono-tech text-[10px] uppercase tracking-[0.14em] text-[#A1A1AA] truncate">
-                {prefs.eqEnabled ? prefs.eqPreset.toUpperCase() : "BYPASSED"}
-              </span>
-            </div>
-            <p className="text-base font-semibold text-[#FAFAFA]">Equalizer</p>
-          </div>
-          {/* Subtle Fader Watermark SVG */}
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 80 80"
-            className="pointer-events-none absolute -right-2 -bottom-2 h-20 w-20 text-white/[0.07] group-hover:text-white/[0.11] transition-colors"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-          >
-            <rect x="14" y="14" width="52" height="52" rx="12" transform="rotate(-12 40 40)" />
-            <line x1="28" y1="22" x2="28" y2="58" />
-            <line x1="40" y1="22" x2="40" y2="58" />
-            <line x1="52" y1="22" x2="52" y2="58" />
-            <circle cx="28" cy="44" r="4" fill="#161618" />
-            <circle cx="40" cy="32" r="4" fill="#161618" />
-            <circle cx="52" cy="48" r="4" fill="#161618" />
-          </svg>
-        </button>
+        {/* ======================== SUB-PAGE 2: AUDIO FX ======================== */}
+        {activeView === "fx" && (
+          <div className="space-y-4">
+            <BackToHubButton onBack={() => setActiveView("hub")} />
 
-        {/* 2. Audio Effect Hub Card */}
-        <button
-          type="button"
-          onClick={() => setActiveModule("fx")}
-          className={`group relative overflow-hidden text-left rounded-2xl p-4 border transition-all ${
-            activeModule === "fx"
-              ? "bg-[#161618] border-white/[0.22]"
-              : "bg-[#161618]/80 border-white/[0.07] hover:border-white/[0.15]"
-          }`}
-        >
-          <div className="relative z-10 space-y-2.5">
-            <div className="flex items-center gap-1.5">
-              <span
-                className={`w-1.5 h-1.5 rounded-full ${
-                  activeFxList.length > 0 ? "bg-emerald-400" : "bg-[#52525B]"
-                }`}
-              />
-              <span className="font-mono-tech text-[10px] uppercase tracking-[0.14em] text-[#A1A1AA] truncate">
-                {fxSummaryText}
-              </span>
-            </div>
-            <p className="text-base font-semibold text-[#FAFAFA]">Audio Effect</p>
-          </div>
-          {/* Subtle FX Outline Watermark */}
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 90 64"
-            className="pointer-events-none absolute -right-1 bottom-0 h-16 w-24 text-white/[0.07] group-hover:text-white/[0.11] transition-colors"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-          >
-            <path d="M16 54 L16 14 L42 14 M16 33 L36 33" />
-            <path d="M50 14 L78 54 M78 14 L50 54" />
-          </svg>
-        </button>
-
-        {/* 3. Transition Hub Card */}
-        <button
-          type="button"
-          onClick={() => setActiveModule("transition")}
-          className={`group relative overflow-hidden text-left rounded-2xl p-4 border transition-all ${
-            activeModule === "transition"
-              ? "bg-[#161618] border-white/[0.22]"
-              : "bg-[#161618]/80 border-white/[0.07] hover:border-white/[0.15]"
-          }`}
-        >
-          <div className="relative z-10 space-y-2.5">
-            <div className="flex items-center gap-1.5">
-              <span
-                className={`w-1.5 h-1.5 rounded-full ${
-                  transitionMode !== "off" ? "bg-emerald-400" : "bg-[#52525B]"
-                }`}
-              />
-              <span className="font-mono-tech text-[10px] uppercase tracking-[0.14em] text-[#A1A1AA] truncate">
-                {transitionLabel}
-              </span>
-            </div>
-            <p className="text-base font-semibold text-[#FAFAFA]">Transition</p>
-          </div>
-          {/* Subtle Crossfade X Watermark */}
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 64 64"
-            className="pointer-events-none absolute right-2 bottom-1 h-14 w-14 text-white/[0.07] group-hover:text-white/[0.11] transition-colors"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-          >
-            <path d="M10 14 C28 14, 36 50, 54 50" />
-            <path d="M10 50 C28 50, 36 14, 54 14" />
-          </svg>
-        </button>
-
-        {/* 4. Audio Quality Hub Card */}
-        <button
-          type="button"
-          onClick={() => setActiveModule("quality")}
-          className={`group relative overflow-hidden text-left rounded-2xl p-4 border transition-all ${
-            activeModule === "quality"
-              ? "bg-[#161618] border-white/[0.22]"
-              : "bg-[#161618]/80 border-white/[0.07] hover:border-white/[0.15]"
-          }`}
-        >
-          <div className="relative z-10 space-y-2.5">
-            <div className="flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-              <span className="font-mono-tech text-[10px] uppercase tracking-[0.14em] text-[#A1A1AA] truncate">
-                STREAM · {qualitySummary}
-              </span>
-            </div>
-            <p className="text-base font-semibold text-[#FAFAFA]">Audio Quality</p>
-          </div>
-          {/* Subtle Waveform Watermark */}
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 80 48"
-            className="pointer-events-none absolute right-2 bottom-2 h-12 w-20 text-white/[0.08] group-hover:text-white/[0.12] transition-colors"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-          >
-            {[16, 28, 38, 22, 14, 32, 42, 24, 18, 30, 20].map((h, i) => (
-              <line
-                key={i}
-                x1={8 + i * 6.5}
-                y1={24 - h / 2}
-                x2={8 + i * 6.5}
-                y2={24 + h / 2}
-              />
-            ))}
-          </svg>
-        </button>
-      </div>
-
-      {/* MODULE 1: EQUALIZER */}
-      {activeModule === "equalizer" && (
-        <section className="rounded-2xl bg-[#161618] border border-white/[0.08] p-5 sm:p-6 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#09090B] border border-white/[0.08] text-[#FAFAFA]">
-                <Sliders className="w-4 h-4" />
-              </span>
+            {/* Header with subtle stacked card preview on right */}
+            <div className="flex items-center justify-between gap-4">
               <div>
-                <h2 className="type-heading text-lg font-semibold text-[#FAFAFA]">
-                  Equalizer
-                </h2>
-                <p className="text-xs text-[#A1A1AA]">
-                  {EQ_PRESETS.find((p) => p.name === prefs.eqPreset)?.subtitle ??
-                    "Custom frequency response curve"}
+                <p className="text-xl font-bold text-[#A1A1AA] leading-none">
+                  Audio
                 </p>
+                <h1 className="text-4xl font-extrabold tracking-tight text-white leading-none mt-0.5">
+                  FX
+                </h1>
+              </div>
+
+              <div className="relative h-14 w-32 hidden sm:flex items-center justify-end">
+                <div className="absolute right-6 top-1 h-12 w-20 rounded-xl bg-[#18181A] border border-white/[0.06] rotate-[-6deg] flex items-center justify-center">
+                  <span className="font-mono-tech text-[9px] text-[#71717A]">
+                    REVERB
+                  </span>
+                </div>
+                <div className="relative h-12 w-20 rounded-xl bg-[#222225] border border-white/[0.1] rotate-[4deg] flex flex-col items-center justify-center">
+                  <span className="font-mono-tech text-[8px] text-emerald-400">
+                    {activeFxNames.length} ACTIVE
+                  </span>
+                  <span className="font-mono-tech text-[10px] font-bold text-white">
+                    SPATIAL
+                  </span>
+                </div>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => applyPreset(EQ_PRESETS[0])}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs text-[#A1A1AA] hover:text-[#FAFAFA] bg-[#09090B] border border-white/[0.08]"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                Reset
-              </button>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={prefs.eqEnabled}
-                onClick={() => toggleEq(!prefs.eqEnabled)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
-                  prefs.eqEnabled
-                    ? "bg-[#FAFAFA] text-[#09090B] border-[#FAFAFA]"
-                    : "bg-[#09090B] text-[#A1A1AA] border-white/[0.08] hover:text-[#FAFAFA]"
-                }`}
-              >
-                {prefs.eqEnabled ? "EQ Active" : "Bypassed"}
-              </button>
-            </div>
-          </div>
-
-          {/* Graph / Bands / AutoEQ Segmented Control */}
-          <div className="inline-flex items-center gap-1 rounded-full bg-[#09090B] border border-white/[0.08] p-1">
-            {(
-              [
-                { id: "graph", label: "Graph" },
-                { id: "bands", label: "Bands" },
-                { id: "autoeq", label: "AutoEQ" },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setEqTab(tab.id)}
-                className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors ${
-                  eqTab === tab.id
-                    ? "bg-[#FAFAFA] text-[#09090B]"
-                    : "text-[#A1A1AA] hover:text-[#FAFAFA]"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Horizontal Scrollable Presets Strip */}
-          <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
-            {EQ_PRESETS.filter((p) => p.category === "Listening").map((preset) => {
-              const active = prefs.eqEnabled && prefs.eqPreset === preset.name;
-              return (
-                <button
-                  key={preset.name}
-                  type="button"
-                  onClick={() => applyPreset(preset)}
-                  className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors ${
-                    active
-                      ? "bg-[#FAFAFA] text-[#09090B] border-[#FAFAFA]"
-                      : "bg-[#09090B] text-[#A1A1AA] border-white/[0.08] hover:text-[#FAFAFA] hover:border-white/[0.16]"
-                  }`}
-                >
-                  {preset.name}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* TAB 1: INTERACTIVE SVG FREQUENCY RESPONSE CURVE */}
-          {eqTab === "graph" && (
-            <div className="space-y-3">
-              <div className="rounded-2xl bg-[#09090B] border border-white/[0.08] p-3 sm:p-4">
-                <div className="flex items-center justify-between mb-2 px-1">
-                  <span className="font-mono-tech text-[10px] uppercase tracking-[0.16em] text-[#71717A]">
-                    Frequency Response
-                  </span>
-                  <span className="font-mono-tech text-[11px] text-[#A1A1AA]">
-                    {DSP_FREQS_HZ[selectedNodeIdx] >= 1000
-                      ? `${DSP_FREQS_HZ[selectedNodeIdx] / 1000} kHz`
-                      : `${DSP_FREQS_HZ[selectedNodeIdx]} Hz`}{" "}
-                    · {(prefs.eqBands[selectedNodeIdx] ?? 0) > 0 ? "+" : ""}
-                    {(prefs.eqBands[selectedNodeIdx] ?? 0).toFixed(1)} dB
-                  </span>
-                </div>
-
-                <svg
-                  viewBox="0 0 600 180"
-                  className={`w-full h-44 sm:h-52 select-none transition-opacity ${
-                    prefs.eqEnabled ? "opacity-100" : "opacity-50"
-                  }`}
-                >
-                  <defs>
-                    <linearGradient id="eqAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#FAFAFA" stopOpacity="0.22" />
-                      <stop offset="100%" stopColor="#FAFAFA" stopOpacity="0.0" />
-                    </linearGradient>
-                  </defs>
-
-                  {/* Horizontal dB Grid */}
-                  {[12, 6, 0, -6, -12].map((db) => {
-                    const y =
-                      curveGeometry.padT +
-                      ((12 - db) / 24) * curveGeometry.h;
-                    return (
-                      <g key={db}>
-                        <line
-                          x1={curveGeometry.padL}
-                          y1={y}
-                          x2={600 - curveGeometry.padR}
-                          y2={y}
-                          stroke={
-                            db === 0
-                              ? "rgba(255,255,255,0.16)"
-                              : "rgba(255,255,255,0.06)"
-                          }
-                          strokeWidth="1"
-                        />
-                        <text
-                          x={curveGeometry.padL - 6}
-                          y={y + 3}
-                          textAnchor="end"
-                          className="fill-[#71717A] text-[9px] font-mono"
-                        >
-                          {db > 0 ? `+${db}` : db}
-                        </text>
-                      </g>
-                    );
-                  })}
-
-                  {/* Vertical Frequency Grid */}
-                  {[
-                    { hz: 32, label: "32" },
-                    { hz: 64, label: "64" },
-                    { hz: 125, label: "125" },
-                    { hz: 250, label: "250" },
-                    { hz: 500, label: "500" },
-                    { hz: 1000, label: "1k" },
-                    { hz: 2000, label: "2k" },
-                    { hz: 4000, label: "4k" },
-                    { hz: 8000, label: "8k" },
-                    { hz: 16000, label: "16k" },
-                  ].map((g) => {
-                    const t =
-                      (Math.log10(g.hz) - Math.log10(20)) /
-                      (Math.log10(20000) - Math.log10(20));
-                    const x = curveGeometry.padL + t * curveGeometry.w;
-                    return (
-                      <g key={g.hz}>
-                        <line
-                          x1={x}
-                          y1={curveGeometry.padT}
-                          x2={x}
-                          y2={curveGeometry.padT + curveGeometry.h}
-                          stroke="rgba(255,255,255,0.05)"
-                          strokeWidth="1"
-                        />
-                        <text
-                          x={x}
-                          y={172}
-                          textAnchor="middle"
-                          className="fill-[#71717A] text-[9px] font-mono"
-                        >
-                          {g.label}
-                        </text>
-                      </g>
-                    );
-                  })}
-
-                  {/* Curve Fill & Stroke */}
-                  <path d={curveGeometry.areaPath} fill="url(#eqAreaGrad)" />
+            {/* 1. REVERB CARD */}
+            <div className="rounded-[22px] bg-[#18181A] border border-white/[0.06] p-4 space-y-4">
+              {/* Acoustic Arc SVG Box */}
+              <div className="rounded-2xl bg-[#111113] border border-white/[0.05] h-20 flex items-center justify-center">
+                <svg viewBox="0 0 220 64" className="h-14 w-52">
                   <path
-                    d={curveGeometry.linePath}
+                    d="M28 24 L36 24 L44 17 L44 47 L36 40 L28 40 Z"
                     fill="none"
-                    stroke="#FAFAFA"
-                    strokeWidth="2.2"
+                    stroke="#A1A1AA"
+                    strokeWidth="1.8"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M74 16 C86 24, 86 40, 74 48"
+                    fill="none"
+                    stroke="rgba(255,255,255,0.4)"
+                    strokeWidth="1.6"
                     strokeLinecap="round"
                   />
-
-                  {/* Interactive Band Nodes */}
-                  {curveGeometry.pts.map((pt) => {
-                    const selected = pt.idx === selectedNodeIdx;
-                    return (
-                      <g
-                        key={pt.idx}
-                        className="cursor-pointer"
-                        onClick={() => setSelectedNodeIdx(pt.idx)}
-                      >
-                        <circle cx={pt.x} cy={pt.y} r="10" fill="transparent" />
-                        <circle
-                          cx={pt.x}
-                          cy={pt.y}
-                          r={selected ? 5.5 : 3.5}
-                          fill={selected ? "#FAFAFA" : "#161618"}
-                          stroke="#FAFAFA"
-                          strokeWidth={selected ? 2 : 1.5}
-                        />
-                      </g>
-                    );
-                  })}
+                  <path
+                    d="M116 12 C132 22, 132 42, 116 52"
+                    fill="none"
+                    stroke="rgba(255,255,255,0.22)"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                  />
+                  <line
+                    x1="158"
+                    y1="10"
+                    x2="158"
+                    y2="54"
+                    stroke="#FFFFFF"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                  />
                 </svg>
               </div>
 
-              {/* Selected Node Fine-Tuning + Preamp */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="rounded-2xl bg-[#09090B] border border-white/[0.08] p-4 space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-[#A1A1AA]">
-                      Selected Node (
-                      {DSP_FREQS_HZ[selectedNodeIdx] >= 1000
-                        ? `${DSP_FREQS_HZ[selectedNodeIdx] / 1000} kHz`
-                        : `${DSP_FREQS_HZ[selectedNodeIdx]} Hz`}
-                      )
-                    </span>
-                    <span className="font-mono-tech text-[#FAFAFA]">
-                      {(prefs.eqBands[selectedNodeIdx] ?? 0) > 0 ? "+" : ""}
-                      {(prefs.eqBands[selectedNodeIdx] ?? 0).toFixed(1)} dB
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={-12}
-                    max={12}
-                    step={0.5}
-                    value={prefs.eqBands[selectedNodeIdx] ?? 0}
-                    onChange={(e) =>
-                      updateDspBand(selectedNodeIdx, Number(e.target.value))
-                    }
-                    className="w-full accent-[#FAFAFA] cursor-pointer"
-                  />
-                </div>
-
-                <div className="rounded-2xl bg-[#09090B] border border-white/[0.08] p-4 space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-[#A1A1AA]">Preamp Gain</span>
-                    <span className="font-mono-tech text-[#FAFAFA]">
-                      {prefs.preampDb > 0 ? "+" : ""}
-                      {prefs.preampDb.toFixed(1)} dB
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={-12}
-                    max={6}
-                    step={0.5}
-                    value={prefs.preampDb}
-                    onChange={(e) => updatePreamp(Number(e.target.value))}
-                    className="w-full accent-[#FAFAFA] cursor-pointer"
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 2: 10-BAND VERTICAL SLIDERS */}
-          {eqTab === "bands" && (
-            <div
-              className={`rounded-2xl bg-[#09090B] border border-white/[0.08] p-4 transition-opacity ${
-                prefs.eqEnabled ? "opacity-100" : "opacity-55"
-              }`}
-            >
-              <div className="grid grid-cols-5 sm:grid-cols-10 gap-y-4 gap-x-1">
-                {UI_TEN_BANDS.map((band) => {
-                  const val = prefs.eqBands[band.dspIndex] ?? 0;
-                  return (
-                    <div
-                      key={band.label}
-                      className="flex flex-col items-center gap-2 py-1"
-                    >
-                      <span className="font-mono-tech text-[10px] text-[#FAFAFA]">
-                        {val > 0 ? `+${val.toFixed(1)}` : val.toFixed(1)}
-                      </span>
-                      <div className="h-28 sm:h-32 flex items-center justify-center">
-                        <input
-                          type="range"
-                          min={-12}
-                          max={12}
-                          step={0.5}
-                          value={val}
-                          aria-label={`${band.label} band`}
-                          onChange={(e) =>
-                            updateTenBand(band.dspIndex, Number(e.target.value))
-                          }
-                          className="w-24 sm:w-28 -rotate-90 accent-[#FAFAFA] cursor-pointer"
-                        />
-                      </div>
-                      <span className="font-mono-tech text-[10px] text-[#71717A] whitespace-nowrap">
-                        {band.label}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* TAB 3: AUTOEQ TARGET CURVES */}
-          {eqTab === "autoeq" && (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              {autoEqPresets.map((preset) => {
-                const active = prefs.eqEnabled && prefs.eqPreset === preset.name;
-                return (
-                  <button
-                    key={preset.name}
-                    type="button"
-                    onClick={() => applyPreset(preset)}
-                    className={`text-left p-4 rounded-2xl border transition-all ${
-                      active
-                        ? "bg-[#1F1F23] border-[#FAFAFA]/40"
-                        : "bg-[#09090B] border-white/[0.08] hover:border-white/[0.16]"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-semibold text-[#FAFAFA]">
-                        {preset.name}
-                      </span>
-                      {active && <Check className="w-4 h-4 text-[#FAFAFA]" />}
-                    </div>
-                    <p className="text-xs text-[#A1A1AA] mt-1.5 leading-relaxed">
-                      {preset.subtitle}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* MODULE 2: AUDIO FX */}
-      {activeModule === "fx" && (
-        <section className="space-y-4">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {/* REVERB CARD */}
-            <div className="rounded-2xl bg-[#161618] border border-white/[0.08] p-5 space-y-4">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#09090B] border border-white/[0.08] text-[#FAFAFA]">
-                    <Sparkles className="w-4 h-4" />
-                  </span>
-                  <div>
-                    <h3 className="text-base font-semibold text-[#FAFAFA]">
-                      Reverb
-                    </h3>
-                    <p className="text-xs text-[#A1A1AA]">
-                      Acoustic room &amp; hall reflections
-                    </p>
-                  </div>
-                </div>
+              <div className="flex items-center justify-between">
+                <h2 className="text-base font-bold text-white">Reverb</h2>
                 <TogglePill
                   checked={prefs.reverbEnabled}
                   onChange={() =>
@@ -1183,8 +1635,8 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
                 />
               </div>
 
-              {/* Reverb Presets */}
-              <div className="flex flex-wrap gap-1.5">
+              {/* Reverb Preset Pills */}
+              <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-none">
                 {REVERB_PRESETS.map((rp) => {
                   const active =
                     prefs.reverbEnabled &&
@@ -1203,10 +1655,10 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
                           reverbDampPct: rp.damp,
                         })
                       }
-                      className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
+                      className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors ${
                         active
-                          ? "bg-[#FAFAFA] text-[#09090B] border-[#FAFAFA]"
-                          : "bg-[#09090B] text-[#A1A1AA] border-white/[0.08] hover:text-[#FAFAFA]"
+                          ? "bg-white text-black border-white font-semibold"
+                          : "bg-[#111113] text-[#A1A1AA] border-white/[0.06] hover:text-white"
                       }`}
                     >
                       {rp.name}
@@ -1215,32 +1667,35 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
                 })}
               </div>
 
-              {/* Mix / Room Size / Damping Sliders */}
-              <div className="space-y-3 pt-1">
+              {/* Mix / Room size / Damping Sliders */}
+              <div className="space-y-3">
                 {[
                   {
                     label: "Mix",
                     value: prefs.reverbMixPct,
                     max: 80,
-                    onChange: (v: number) => updateSpatial({ reverbMixPct: v }),
+                    onChange: (v: number) =>
+                      updateSpatial({ reverbEnabled: true, reverbMixPct: v }),
                   },
                   {
-                    label: "Room Size",
+                    label: "Room size",
                     value: prefs.reverbRoomPct,
                     max: 100,
-                    onChange: (v: number) => updateSpatial({ reverbRoomPct: v }),
+                    onChange: (v: number) =>
+                      updateSpatial({ reverbEnabled: true, reverbRoomPct: v }),
                   },
                   {
                     label: "Damping",
                     value: prefs.reverbDampPct,
                     max: 100,
-                    onChange: (v: number) => updateSpatial({ reverbDampPct: v }),
+                    onChange: (v: number) =>
+                      updateSpatial({ reverbEnabled: true, reverbDampPct: v }),
                   },
                 ].map((s) => (
                   <div key={s.label} className="space-y-1">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="text-[#A1A1AA]">{s.label}</span>
-                      <span className="font-mono-tech text-[#FAFAFA]">
+                      <span className="text-[#E4E4E7]">{s.label}</span>
+                      <span className="font-mono-tech text-[#A1A1AA]">
                         {s.value}%
                       </span>
                     </div>
@@ -1249,30 +1704,22 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
                       min={0}
                       max={s.max}
                       value={s.value}
-                      disabled={!prefs.reverbEnabled}
                       onChange={(e) => s.onChange(Number(e.target.value))}
-                      className="w-full accent-[#FAFAFA] disabled:opacity-40 cursor-pointer"
+                      className="w-full accent-white cursor-pointer"
                     />
                   </div>
                 ))}
               </div>
             </div>
 
-            {/* 8D AUDIO CARD */}
-            <div className="rounded-2xl bg-[#161618] border border-white/[0.08] p-5 space-y-4">
+            {/* 2. 8D AUDIO CARD */}
+            <div className="rounded-[22px] bg-[#18181A] border border-white/[0.06] p-4 space-y-4">
               <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#09090B] border border-white/[0.08] text-[#FAFAFA]">
-                    <Headphones className="w-4 h-4" />
-                  </span>
-                  <div>
-                    <h3 className="text-base font-semibold text-[#FAFAFA]">
-                      8D Audio
-                    </h3>
-                    <p className="text-xs text-[#A1A1AA]">
-                      360° circular orbit panning
-                    </p>
-                  </div>
+                <div>
+                  <h2 className="text-base font-bold text-white">8D Audio</h2>
+                  <p className="text-xs text-[#A1A1AA]">
+                    Rotating spatial sound that moves around you
+                  </p>
                 </div>
                 <TogglePill
                   checked={prefs.eightDEnabled}
@@ -1283,46 +1730,54 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
                 />
               </div>
 
-              {/* Circular Radar / Headphone SVG Visual */}
-              <div className="flex items-center justify-center py-2 rounded-xl bg-[#09090B] border border-white/[0.06]">
-                <svg viewBox="0 0 180 96" className="h-24 w-44">
+              {/* Circular Radar / Headphone SVG */}
+              <div className="rounded-2xl bg-[#111113] border border-white/[0.05] py-3 flex items-center justify-center">
+                <svg viewBox="0 0 180 100" className="h-24 w-44">
                   <circle
                     cx="90"
-                    cy="48"
-                    r="38"
+                    cy="50"
+                    r="40"
                     fill="none"
-                    stroke="rgba(255,255,255,0.07)"
+                    stroke="rgba(255,255,255,0.06)"
+                  />
+                  <circle
+                    cx="90"
+                    cy="50"
+                    r="26"
+                    fill="none"
+                    stroke="rgba(255,255,255,0.1)"
                     strokeDasharray="3 3"
                   />
-                  <circle
-                    cx="90"
-                    cy="48"
-                    r="24"
+                  {/* Headphone glyph */}
+                  <path
+                    d="M82 54 V48 A8 8 0 0 1 98 48 V54"
                     fill="none"
-                    stroke="rgba(255,255,255,0.12)"
+                    stroke="#FFFFFF"
+                    strokeWidth="2"
+                    strokeLinecap="round"
                   />
-                  {/* Listener Head */}
+                  <rect x="79" y="51" width="4" height="8" rx="2" fill="#FFFFFF" />
+                  <rect x="97" y="51" width="4" height="8" rx="2" fill="#FFFFFF" />
+                  {/* Orbiting Dot */}
                   <circle
-                    cx="90"
-                    cy="48"
-                    r="11"
-                    fill="#161618"
-                    stroke="#FAFAFA"
-                    strokeWidth="1.5"
-                  />
-                  <path d="M86 38 L90 32 L94 38" fill="none" stroke="#FAFAFA" strokeWidth="1.5" />
-                  {/* Orbiting Sound Source */}
-                  <circle
-                    cx={90 + Math.cos(prefs.eightDSpeedHz * 8) * (18 + prefs.eightDDepthPct * 0.2)}
-                    cy={48 + Math.sin(prefs.eightDSpeedHz * 8) * (18 + prefs.eightDDepthPct * 0.2)}
+                    cx={
+                      90 +
+                      Math.cos(prefs.eightDSpeedHz * 12) *
+                        (18 + prefs.eightDDepthPct * 0.22)
+                    }
+                    cy={
+                      50 +
+                      Math.sin(prefs.eightDSpeedHz * 12) *
+                        (18 + prefs.eightDDepthPct * 0.22)
+                    }
                     r="4.5"
-                    fill={prefs.eightDEnabled ? "#34D399" : "#52525B"}
+                    fill={prefs.eightDEnabled ? "#FFFFFF" : "#71717A"}
                   />
                 </svg>
               </div>
 
-              {/* Chill / Balanced / Extreme Presets */}
-              <div className="flex flex-wrap gap-1.5">
+              {/* Chill / Balanced / Extreme Pills */}
+              <div className="grid grid-cols-3 gap-2">
                 {EIGHT_D_PRESETS.map((p) => {
                   const active =
                     prefs.eightDEnabled &&
@@ -1339,10 +1794,10 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
                           eightDDepthPct: p.depthPct,
                         })
                       }
-                      className={`px-3.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                      className={`py-1.5 rounded-full text-xs font-medium border transition-colors ${
                         active
-                          ? "bg-[#FAFAFA] text-[#09090B] border-[#FAFAFA]"
-                          : "bg-[#09090B] text-[#A1A1AA] border-white/[0.08] hover:text-[#FAFAFA]"
+                          ? "bg-white text-black border-white font-semibold"
+                          : "bg-[#111113] text-[#A1A1AA] border-white/[0.06] hover:text-white"
                       }`}
                     >
                       {p.name}
@@ -1351,13 +1806,15 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
                 })}
               </div>
 
-              {/* Speed & Depth Sliders */}
-              <div className="space-y-3 pt-1">
+              {/* Rotation speed & Spatial depth Sliders */}
+              <div className="space-y-3">
                 <div className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-[#A1A1AA]">Orbit Speed</span>
-                    <span className="font-mono-tech text-[#FAFAFA]">
-                      {prefs.eightDSpeedHz.toFixed(2)} Hz
+                    <span className="text-[#E4E4E7]">Rotation speed</span>
+                    <span className="font-mono-tech text-[#A1A1AA]">
+                      {prefs.eightDSpeedHz.toFixed(2)} Hz (~
+                      {(1 / Math.max(0.05, prefs.eightDSpeedHz)).toFixed(1)}
+                      s/round)
                     </span>
                   </div>
                   <input
@@ -1366,17 +1823,20 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
                     max={0.5}
                     step={0.01}
                     value={prefs.eightDSpeedHz}
-                    disabled={!prefs.eightDEnabled}
                     onChange={(e) =>
-                      updateSpatial({ eightDSpeedHz: Number(e.target.value) })
+                      updateSpatial({
+                        eightDEnabled: true,
+                        eightDSpeedHz: Number(e.target.value),
+                      })
                     }
-                    className="w-full accent-[#FAFAFA] disabled:opacity-40 cursor-pointer"
+                    className="w-full accent-white cursor-pointer"
                   />
                 </div>
+
                 <div className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-[#A1A1AA]">Depth</span>
-                    <span className="font-mono-tech text-[#FAFAFA]">
+                    <span className="text-[#E4E4E7]">Spatial depth</span>
+                    <span className="font-mono-tech text-[#A1A1AA]">
                       {prefs.eightDDepthPct}%
                     </span>
                   </div>
@@ -1385,29 +1845,51 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
                     min={10}
                     max={100}
                     value={prefs.eightDDepthPct}
-                    disabled={!prefs.eightDEnabled}
                     onChange={(e) =>
-                      updateSpatial({ eightDDepthPct: Number(e.target.value) })
+                      updateSpatial({
+                        eightDEnabled: true,
+                        eightDDepthPct: Number(e.target.value),
+                      })
                     }
-                    className="w-full accent-[#FAFAFA] disabled:opacity-40 cursor-pointer"
+                    className="w-full accent-white cursor-pointer"
                   />
                 </div>
               </div>
             </div>
-          </div>
 
-          {/* 3D SPATIAL / CROSSFEED + MONO */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="rounded-2xl bg-[#161618] border border-white/[0.08] p-5 space-y-4">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <h3 className="text-base font-semibold text-[#FAFAFA]">
-                    3D Spatial &amp; Crossfeed
-                  </h3>
-                  <p className="text-xs text-[#A1A1AA]">
-                    Widens stereo soundstage around your headphones
-                  </p>
-                </div>
+            {/* 3. 3D SPATIAL & CROSSFEED CARD */}
+            <div className="rounded-[22px] bg-[#18181A] border border-white/[0.06] p-4 space-y-4">
+              <div className="rounded-2xl bg-[#111113] border border-white/[0.05] h-20 flex items-center justify-center">
+                <svg viewBox="0 0 180 72" className="h-16 w-44">
+                  <circle cx="66" cy="38" r="3.5" fill="#60A5FA" />
+                  <circle cx="114" cy="38" r="3.5" fill="#F472B6" />
+                  <path
+                    d="M66 38 Q90 12 114 38"
+                    fill="none"
+                    stroke="rgba(255,255,255,0.22)"
+                    strokeDasharray="3 3"
+                  />
+                  <circle
+                    cx="90"
+                    cy="40"
+                    r="11"
+                    fill="#18181A"
+                    stroke="#FFFFFF"
+                    strokeWidth="1.6"
+                  />
+                  <path
+                    d="M86 30 L90 24 L94 30"
+                    fill="none"
+                    stroke="#FFFFFF"
+                    strokeWidth="1.6"
+                  />
+                </svg>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <h2 className="text-base font-bold text-white">
+                  3D Spatial &amp; Crossfeed
+                </h2>
                 <TogglePill
                   checked={prefs.wideningEnabled}
                   onChange={() =>
@@ -1417,32 +1899,36 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
                 />
               </div>
 
-              <div className="flex items-center justify-center py-2 rounded-xl bg-[#09090B] border border-white/[0.06]">
-                <svg viewBox="0 0 180 72" className="h-16 w-44">
-                  <circle cx="64" cy="36" r="3.5" fill="#60A5FA" />
-                  <circle cx="116" cy="36" r="3.5" fill="#F472B6" />
-                  <path
-                    d="M64 36 Q90 12 116 36"
-                    fill="none"
-                    stroke="rgba(255,255,255,0.22)"
-                    strokeDasharray="3 3"
-                  />
-                  <circle
-                    cx="90"
-                    cy="38"
-                    r="11"
-                    fill="#161618"
-                    stroke="#FAFAFA"
-                    strokeWidth="1.5"
-                  />
-                  <path d="M86 28 L90 22 L94 28" fill="none" stroke="#FAFAFA" strokeWidth="1.5" />
-                </svg>
+              <div className="grid grid-cols-3 gap-2">
+                {SPATIAL_PRESETS.map((sp) => {
+                  const active =
+                    prefs.wideningEnabled && prefs.widening3dPct === sp.pct;
+                  return (
+                    <button
+                      key={sp.name}
+                      type="button"
+                      onClick={() =>
+                        updateSpatial({
+                          wideningEnabled: true,
+                          widening3dPct: sp.pct,
+                        })
+                      }
+                      className={`py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                        active
+                          ? "bg-white text-black border-white font-semibold"
+                          : "bg-[#111113] text-[#A1A1AA] border-white/[0.06] hover:text-white"
+                      }`}
+                    >
+                      {sp.name}
+                    </button>
+                  );
+                })}
               </div>
 
               <div className="space-y-1">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-[#A1A1AA]">Soundstage Width</span>
-                  <span className="font-mono-tech text-[#FAFAFA]">
+                  <span className="text-[#E4E4E7]">Amount</span>
+                  <span className="font-mono-tech text-[#A1A1AA]">
                     {prefs.widening3dPct}%
                   </span>
                 </div>
@@ -1451,235 +1937,283 @@ export function SoundLabView({ formatReport, onShowToast }: SoundLabViewProps) {
                   min={0}
                   max={100}
                   value={prefs.widening3dPct}
-                  disabled={!prefs.wideningEnabled}
                   onChange={(e) =>
-                    updateSpatial({ widening3dPct: Number(e.target.value) })
+                    updateSpatial({
+                      wideningEnabled: true,
+                      widening3dPct: Number(e.target.value),
+                    })
                   }
-                  className="w-full accent-[#FAFAFA] disabled:opacity-40 cursor-pointer"
+                  className="w-full accent-white cursor-pointer"
                 />
               </div>
             </div>
 
-            <div className="rounded-2xl bg-[#161618] border border-white/[0.08] p-5 flex items-center justify-between gap-4">
+            {/* 4. MONO AUDIO CARD */}
+            <div className="rounded-[22px] bg-[#18181A] border border-white/[0.06] px-4 py-3.5 flex items-center justify-between gap-4">
               <div className="flex items-center gap-3 min-w-0">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#09090B] border border-white/[0.08] text-[#FAFAFA]">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#222225] text-white">
                   <Volume2 className="w-4 h-4" />
                 </span>
                 <div className="min-w-0">
-                  <h3 className="text-base font-semibold text-[#FAFAFA]">
-                    Mono Audio
-                  </h3>
-                  <p className="text-xs text-[#A1A1AA] mt-0.5">
-                    Sum left and right channels for single-ear listening
+                  <p className="text-sm font-semibold text-white">Mono audio</p>
+                  <p className="text-xs text-[#A1A1AA] truncate">
+                    Combine left &amp; right channels into one
                   </p>
                 </div>
               </div>
               <TogglePill
                 checked={prefs.monoEnabled}
-                onChange={() => updateSpatial({ monoEnabled: !prefs.monoEnabled })}
+                onChange={() =>
+                  updateSpatial({ monoEnabled: !prefs.monoEnabled })
+                }
                 label="Toggle Mono Audio"
               />
             </div>
           </div>
-        </section>
-      )}
+        )}
 
-      {/* MODULE 3: TRANSITION (CROSSMIX) */}
-      {activeModule === "transition" && (
-        <section className="rounded-2xl bg-[#161618] border border-white/[0.08] p-5 sm:p-6 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="type-heading text-lg font-semibold text-[#FAFAFA]">
-                Transition &amp; CrossMix
-              </h2>
-              <p className="text-xs text-[#A1A1AA]">
-                Choose how tracks blend or flow seamlessly from one to the next
+        {/* ======================== SUB-PAGE 3: AUDIO QUALITY ======================== */}
+        {activeView === "quality" && (
+          <div className="space-y-4">
+            <BackToHubButton onBack={() => setActiveView("hub")} />
+
+            <div className="space-y-1">
+              <h1 className="text-4xl font-extrabold tracking-tight text-white leading-none">
+                Audio
+                <br />
+                Quality
+              </h1>
+              <p className="font-mono-tech text-[10px] uppercase tracking-[0.14em] text-[#71717A] pt-1">
+                STREAMING · {qualityCard.title.toUpperCase()}
               </p>
             </div>
 
-            {/* Off / CrossMix / Gapless Pills */}
-            <div className="inline-flex items-center gap-1 rounded-full bg-[#09090B] border border-white/[0.08] p-1">
-              {(
-                [
-                  { id: "off", label: "Off" },
-                  { id: "crossmix", label: "CrossMix" },
-                  { id: "gapless", label: "Gapless" },
-                ] as const
-              ).map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => {
-                    if (m.id === "off") updateMix(false, 0);
-                    else if (m.id === "gapless") updateMix(true, 0);
-                    else updateMix(true, prefs.crossfadeSec > 0 ? prefs.crossfadeSec : 6);
-                  }}
-                  className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors ${
-                    transitionMode === m.id
-                      ? "bg-[#FAFAFA] text-[#09090B]"
-                      : "text-[#A1A1AA] hover:text-[#FAFAFA]"
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
-          </div>
+            <div className="space-y-2">
+              <p className="text-sm font-semibold text-white px-1">
+                Streaming
+              </p>
 
-          {/* Dual-Waveform SVG Visual */}
-          <div className="rounded-2xl bg-[#09090B] border border-white/[0.08] p-4">
-            <svg viewBox="0 0 560 110" className="w-full h-28">
-              {/* Track A & Track B bars */}
-              {Array.from({ length: 44 }).map((_, i) => {
-                const x = 18 + i * 12;
-                const amp = 14 + Math.abs(Math.sin(i * 0.65)) * 28;
-                const inCross = i >= 14 && i <= 29;
-                return (
-                  <line
-                    key={i}
-                    x1={x}
-                    y1={55 - amp}
-                    x2={x}
-                    y2={55 + amp}
-                    stroke={
-                      inCross && transitionMode === "crossmix"
-                        ? "#FAFAFA"
-                        : "rgba(255,255,255,0.35)"
-                    }
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                  />
-                );
-              })}
-              {/* Crossfade Envelope Curves */}
-              <path
-                d="M 18 18 L 190 18 C 250 18, 310 92, 370 92 L 542 92"
-                fill="none"
-                stroke="#FAFAFA"
-                strokeWidth="1.8"
-                strokeOpacity={transitionMode === "off" ? 0.25 : 0.85}
-              />
-              <path
-                d="M 18 92 L 190 92 C 250 92, 310 18, 370 18 L 542 18"
-                fill="none"
-                stroke="#A1A1AA"
-                strokeWidth="1.8"
-                strokeOpacity={transitionMode === "off" ? 0.25 : 0.85}
-              />
-            </svg>
-          </div>
-
-          {/* Short / Medium / Long Length Pills + Fine Slider */}
-          <div className="rounded-2xl bg-[#09090B] border border-white/[0.08] p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="text-xs font-medium text-[#FAFAFA]">
-                CrossMix Length
-              </span>
-              <div className="flex items-center gap-1.5">
-                {[
-                  { label: "Short", sec: 3 },
-                  { label: "Medium", sec: 6 },
-                  { label: "Long", sec: 10 },
-                ].map((opt) => {
-                  const active =
-                    transitionMode === "crossmix" &&
-                    prefs.crossfadeSec === opt.sec;
+              <div className="rounded-[22px] bg-[#18181A] border border-white/[0.06] p-3 space-y-2">
+                {QUALITY_CARDS.map((card) => {
+                  const selected = prefs.qualityMode === card.id;
                   return (
                     <button
-                      key={opt.label}
+                      key={card.id}
                       type="button"
-                      onClick={() => updateMix(true, opt.sec)}
-                      className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
-                        active
-                          ? "bg-[#FAFAFA] text-[#09090B] border-[#FAFAFA]"
-                          : "bg-[#161618] text-[#A1A1AA] border-white/[0.08] hover:text-[#FAFAFA]"
+                      onClick={() => updateQuality(card.id)}
+                      className={`w-full text-left rounded-2xl px-4 py-3.5 border flex items-center justify-between gap-3 transition-colors ${
+                        selected
+                          ? "bg-[#222225] border-white/[0.14]"
+                          : "bg-[#111113] border-white/[0.04] hover:border-white/[0.12]"
                       }`}
                     >
-                      {opt.label} ({opt.sec}s)
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-semibold text-white">
+                            {card.title}
+                          </span>
+                          <span className="font-mono-tech text-[11px] text-[#A1A1AA]">
+                            ({card.spec})
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#71717A] mt-0.5">
+                          {card.description}
+                        </p>
+                      </div>
+                      {selected && (
+                        <Check className="w-4 h-4 text-white shrink-0" />
+                      )}
                     </button>
                   );
                 })}
               </div>
             </div>
-
-            <div className="flex items-center gap-3">
-              <input
-                type="range"
-                min={0}
-                max={12}
-                step={1}
-                value={prefs.crossfadeSec}
-                onChange={(e) => updateMix(prefs.gapless, Number(e.target.value))}
-                className="flex-1 accent-[#FAFAFA] cursor-pointer"
-              />
-              <span className="font-mono-tech text-xs text-[#FAFAFA] w-10 text-right">
-                {prefs.crossfadeSec === 0 ? "0s" : `${prefs.crossfadeSec}s`}
-              </span>
-            </div>
           </div>
-        </section>
-      )}
+        )}
 
-      {/* MODULE 4: AUDIO QUALITY */}
-      {activeModule === "quality" && (
-        <section className="rounded-2xl bg-[#161618] border border-white/[0.08] p-5 sm:p-6 space-y-4">
-          <div className="flex items-center gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#09090B] border border-white/[0.08] text-[#FAFAFA]">
-              <AudioLines className="w-4 h-4" />
-            </span>
-            <div>
-              <h2 className="type-heading text-lg font-semibold text-[#FAFAFA]">
-                Audio Quality
-              </h2>
-              <p className="text-xs text-[#A1A1AA]">
-                Select preferred streaming bitrate tier
-              </p>
+        {/* ======================== SUB-PAGE 4: TRANSITION ======================== */}
+        {activeView === "transition" && (
+          <div className="space-y-4">
+            <BackToHubButton onBack={() => setActiveView("hub")} />
+
+            <div className="space-y-1">
+              <h1 className="text-4xl font-extrabold tracking-tight text-white leading-none">
+                Transition
+              </h1>
+              <p className="text-xs text-[#A1A1AA]">Music transitions</p>
             </div>
-          </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            {QUALITY_CARDS.map((card) => {
-              const selected = prefs.qualityMode === card.id;
-              return (
+            {/* Off / Gapless / CrossMix Cards */}
+            <div className="space-y-2.5">
+              <div className="rounded-[22px] bg-[#18181A] border border-white/[0.06] px-4 py-3.5 flex items-center justify-between">
+                <span className="text-sm font-semibold text-white">Off</span>
+                <TogglePill
+                  checked={transitionMode === "off"}
+                  onChange={() => {
+                    if (transitionMode === "off") updateMix(true, 0);
+                    else updateMix(false, 0);
+                  }}
+                  label="Toggle Transitions Off"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
                 <button
-                  key={card.id}
                   type="button"
-                  onClick={() => updateQuality(card.id)}
-                  className={`text-left p-4 rounded-2xl border transition-all ${
-                    selected
-                      ? "bg-[#1F1F23] border-[#FAFAFA]/40"
-                      : "bg-[#09090B] border-white/[0.08] hover:border-white/[0.16]"
+                  onClick={() => updateMix(true, 0)}
+                  className={`rounded-[22px] p-4 text-left border transition-colors ${
+                    transitionMode === "gapless"
+                      ? "bg-[#222225] border-white/[0.2]"
+                      : "bg-[#18181A] border-white/[0.06] hover:border-white/[0.14]"
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-[#FAFAFA]">
-                      {card.title}
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-semibold text-white">
+                      Gapless
                     </span>
-                    <span
-                      className={`font-mono-tech px-2.5 py-0.5 rounded-full text-[11px] ${
-                        selected
-                          ? "bg-[#FAFAFA] text-[#09090B] font-semibold"
-                          : "bg-[#161618] text-[#A1A1AA] border border-white/[0.08]"
-                      }`}
-                    >
-                      {card.spec}
-                    </span>
+                    {transitionMode === "gapless" && (
+                      <Check className="w-4 h-4 text-white" />
+                    )}
                   </div>
-                  <p className="text-xs text-[#A1A1AA] mt-2 leading-relaxed">
-                    {card.description}
+                  <p className="text-[11px] text-[#71717A] mt-1">
+                    Zero-gap album playback
                   </p>
-                  {selected && (
-                    <div className="flex items-center gap-1 text-[11px] font-medium text-[#FAFAFA] mt-3">
-                      <Check className="w-3.5 h-3.5" />
-                      Active
-                    </div>
-                  )}
                 </button>
-              );
-            })}
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateMix(
+                      true,
+                      prefs.crossfadeSec > 0 ? prefs.crossfadeSec : 6,
+                    )
+                  }
+                  className={`rounded-[22px] p-4 text-left border transition-colors ${
+                    transitionMode === "crossmix"
+                      ? "bg-[#222225] border-white/[0.2]"
+                      : "bg-[#18181A] border-white/[0.06] hover:border-white/[0.14]"
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-semibold text-white">
+                      CrossMix
+                    </span>
+                    {transitionMode === "crossmix" && (
+                      <Check className="w-4 h-4 text-white" />
+                    )}
+                  </div>
+                  <p className="text-[11px] text-[#71717A] mt-1">
+                    Smooth track blending
+                  </p>
+                </button>
+              </div>
+            </div>
+
+            {/* CrossMix Waveform & Length Card */}
+            <div className="rounded-[22px] bg-[#18181A] border border-white/[0.06] p-4 space-y-4">
+              <div className="flex items-center justify-between">
+                <span className="text-base font-bold text-white">CrossMix</span>
+                <span className="font-mono-tech text-[10px] uppercase tracking-[0.14em] text-[#A1A1AA]">
+                  {transitionMode === "crossmix"
+                    ? "SELECTED"
+                    : transitionMode.toUpperCase()}
+                </span>
+              </div>
+
+              {/* Dual Overlapping Sine-Waveform SVG */}
+              <div className="rounded-2xl bg-[#111113] border border-white/[0.05] p-3">
+                <svg viewBox="0 0 560 110" className="w-full h-28">
+                  {Array.from({ length: 44 }).map((_, i) => {
+                    const x = 18 + i * 12;
+                    const amp = 12 + Math.abs(Math.sin(i * 0.65)) * 28;
+                    const inCross = i >= 14 && i <= 29;
+                    return (
+                      <line
+                        key={i}
+                        x1={x}
+                        y1={55 - amp}
+                        x2={x}
+                        y2={55 + amp}
+                        stroke={
+                          inCross && transitionMode === "crossmix"
+                            ? "#FFFFFF"
+                            : "rgba(255,255,255,0.32)"
+                        }
+                        strokeWidth="2.4"
+                        strokeLinecap="round"
+                      />
+                    );
+                  })}
+                  <path
+                    d="M 18 18 L 190 18 C 250 18, 310 92, 370 92 L 542 92"
+                    fill="none"
+                    stroke="#FFFFFF"
+                    strokeWidth="1.8"
+                    strokeOpacity={transitionMode === "off" ? 0.25 : 0.85}
+                  />
+                  <path
+                    d="M 18 92 L 190 92 C 250 92, 310 18, 370 18 L 542 18"
+                    fill="none"
+                    stroke="#A1A1AA"
+                    strokeWidth="1.8"
+                    strokeOpacity={transitionMode === "off" ? 0.25 : 0.85}
+                  />
+                </svg>
+              </div>
+
+              {/* Length Pills + Slider */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-white">
+                    Length
+                  </span>
+                  <span className="font-mono-tech text-xs text-[#A1A1AA]">
+                    {prefs.crossfadeSec}s
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { label: "Short", sec: 3 },
+                    { label: "Medium", sec: 6 },
+                    { label: "Long", sec: 10 },
+                  ].map((opt) => {
+                    const active =
+                      transitionMode === "crossmix" &&
+                      prefs.crossfadeSec === opt.sec;
+                    return (
+                      <button
+                        key={opt.label}
+                        type="button"
+                        onClick={() => updateMix(true, opt.sec)}
+                        className={`py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                          active
+                            ? "bg-white text-black border-white font-semibold"
+                            : "bg-[#111113] text-[#A1A1AA] border-white/[0.06] hover:text-white"
+                        }`}
+                      >
+                        {opt.label} ({opt.sec}s)
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <input
+                  type="range"
+                  min={0}
+                  max={12}
+                  step={1}
+                  value={prefs.crossfadeSec}
+                  onChange={(e) =>
+                    updateMix(prefs.gapless, Number(e.target.value))
+                  }
+                  className="w-full accent-white cursor-pointer"
+                />
+              </div>
+            </div>
           </div>
-        </section>
-      )}
+        )}
+      </div>
     </div>
   );
 }

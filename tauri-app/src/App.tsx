@@ -385,11 +385,21 @@ export default function App() {
   }, [snap]);
 
   return (
-    <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-[var(--sf-bg-base)] text-[var(--sf-text-primary)] select-none">
+    <div
+      className={`relative flex h-screen w-screen flex-col overflow-hidden text-[var(--sf-text-primary)] select-none ${
+        liquidGlass ? "bg-[var(--sf-bg-base)]" : "bg-[#000000]"
+      }`}
+    >
       {/* Main Workspace: Desktop Sidebar + Content Column */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* Desktop Left Sidebar */}
-        <aside className="hidden w-[220px] shrink-0 flex-col justify-between border-r border-[var(--sf-border-subtle)] bg-[var(--sf-surface-sidebar)] px-3 py-4 md:flex">
+        <aside
+          className={`hidden w-[220px] shrink-0 flex-col justify-between border-r px-3 py-4 md:flex ${
+            liquidGlass
+              ? "border-[var(--sf-border-subtle)] bg-[var(--sf-surface-sidebar)]"
+              : "border-white/[0.06] bg-[#121214]"
+          }`}
+        >
           <div className="space-y-6">
             <button
               type="button"
@@ -483,7 +493,13 @@ export default function App() {
 
         {/* Right Column: Top Header + Scrollable Canvas */}
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          <header className="sf-glass-chrome z-20 shrink-0 border-b border-[var(--sf-border-subtle)] bg-[var(--sf-bg-base)] px-4 py-2.5 sm:px-6">
+          <header
+            className={`sf-glass-chrome z-20 shrink-0 border-b px-4 py-2.5 sm:px-6 ${
+              liquidGlass
+                ? "border-[var(--sf-border-subtle)] bg-[var(--sf-bg-base)]"
+                : "border-white/[0.06] bg-[#000000]"
+            }`}
+          >
             <div className="mx-auto flex max-w-[1140px] items-center justify-between gap-3">
               {/* Brand on mobile / Search shortcut on desktop */}
               <button
@@ -742,36 +758,39 @@ export default function App() {
           onOpenArtist={openArtist}
         />
 
-        <nav
-          aria-label="Primary"
-          className="sf-glass-chrome grid w-full grid-cols-4 border-t border-[var(--sf-border-subtle)] bg-[var(--sf-surface-playerbar)] px-2 py-1.5 md:hidden"
-        >
-          {navItems.map(({ id, label, icon: Icon }) => {
-            const isActive = !artistRoute && !albumRoute && activeTab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => {
-                  setNotifPopoverOpen(false);
-                  setArtistRoute(null);
-                  setAlbumRoute(null);
-                  if (id !== "library") setSelectedPlaylistId(null);
-                  if (id === "settings") setSettingsSection("general");
-                  setActiveTab(id);
-                }}
-                className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium transition-colors ${
-                  isActive
-                    ? "bg-[var(--sf-bg-accent-soft)] text-[var(--sf-accent)]"
-                    : "text-[var(--sf-text-secondary)] hover:bg-[var(--sf-bg-surface)] hover:text-[var(--sf-text-primary)]"
-                }`}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span>{label}</span>
-              </button>
-            );
-          })}
-        </nav>
+        <div className="flex justify-center px-4 pb-3 pt-1.5 md:hidden">
+          <nav
+            aria-label="Primary"
+            className="sf-glass-chrome inline-flex items-center gap-1 rounded-full bg-[#161618]/95 border border-white/[0.08] px-2 py-1.5 shadow-2xl backdrop-blur-xl"
+          >
+            {navItems.map(({ id, label, icon: Icon }) => {
+              const isActive = !artistRoute && !albumRoute && activeTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    setNotifPopoverOpen(false);
+                    setArtistRoute(null);
+                    setAlbumRoute(null);
+                    if (id !== "library") setSelectedPlaylistId(null);
+                    if (id === "settings") setSettingsSection("general");
+                    setActiveTab(id);
+                  }}
+                  aria-label={label}
+                  className={`flex items-center justify-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium transition-all duration-200 ${
+                    isActive
+                      ? "bg-[#2C2C30] text-white shadow-sm"
+                      : "text-white/55 hover:bg-white/[0.05] hover:text-white"
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span className="hidden xs:inline sm:inline">{label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
       </div>
 
       {/* Full-Screen Immersive Now Playing Stage */}

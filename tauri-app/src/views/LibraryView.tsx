@@ -76,7 +76,7 @@ interface AggregatedArtist {
 const IMPORT_BANNER_DISMISSED_KEY = "softify_library_import_dismissed_v1";
 
 const TABS: { id: LibraryTab; label: string }[] = [
-  { id: "overview", label: "Overview" },
+  { id: "overview", label: "All" },
   { id: "liked", label: "Liked Songs" },
   { id: "recent", label: "Recently Played" },
   { id: "playlists", label: "Playlists" },
@@ -391,73 +391,81 @@ export function LibraryView({
     }
   };
 
-  // Helper to render up to 2 subtle rounded artwork thumbnails on the right of bento stat cards
+  // Helper to render overlapping/tilted artwork thumbnails at the bottom-right of bento cards
   const renderBentoThumbs = (
     items: Array<{ url?: string | null; title: string }>,
     fallbackIcon: React.ReactNode,
+    isCircular = false,
   ) => {
     const valid = items.slice(0, 2);
+    const shapeClass = isCircular ? "rounded-full" : "rounded-xl";
     if (valid.length === 0) {
       return (
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.04] text-[#71717A]">
+        <div
+          className={`flex h-12 w-12 shrink-0 items-center justify-center ${shapeClass} border border-white/[0.08] bg-[#27272A] text-white/40`}
+        >
           {fallbackIcon}
         </div>
       );
     }
     return (
-      <div className="flex shrink-0 items-center -space-x-3">
-        {valid.map((item, i) => (
-          <div
-            key={`${item.title}-${i}`}
-            className={`relative overflow-hidden rounded-xl border border-white/[0.12] bg-[#09090B] shadow-md transition-transform duration-200 group-hover:scale-105 ${
-              i === 0 ? "z-10" : "z-0 opacity-80"
-            }`}
-          >
-            <Artwork
-              url={item.url}
-              title={item.title}
-              sizeClass="w-11 h-11 sm:w-12 sm:h-12"
-              roundedClass="rounded-xl"
-            />
-          </div>
-        ))}
+      <div className="flex shrink-0 items-center -space-x-4 pr-0.5">
+        {valid.map((item, i) => {
+          const tiltClass =
+            valid.length === 1
+              ? "rotate-3"
+              : i === 0
+                ? "-rotate-6 translate-y-0.5 z-10"
+                : "rotate-6 opacity-90 z-0";
+          return (
+            <div
+              key={`${item.title}-${i}`}
+              className={`relative overflow-hidden ${shapeClass} border border-white/[0.14] bg-[#000000] shadow-lg transition-transform duration-200 group-hover:scale-105 ${tiltClass}`}
+            >
+              <Artwork
+                url={item.url}
+                title={item.title}
+                sizeClass="w-11 h-11 sm:w-12 sm:h-12"
+                roundedClass={shapeClass}
+              />
+            </div>
+          );
+        })}
       </div>
     );
   };
 
   return (
-    <div className="sf-view-enter mx-auto max-w-6xl space-y-6 px-4 sm:px-6 py-6 sm:py-7 pb-16">
-      {/* Clean Library Display Header + Search Pill + Filter Chips */}
+    <div className="sf-view-enter min-h-full bg-[#000000] mx-auto max-w-6xl space-y-5 px-4 sm:px-6 py-6 sm:py-7 pb-20">
+      {/* Large Bold Library Header + Full-Width Search Pill + Filter Chips */}
       <div className="space-y-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h1 className="type-heading text-3xl sm:text-4xl font-bold tracking-tight text-[#FAFAFA]">
-            Library
-          </h1>
+        <h1 className="text-4xl font-extrabold tracking-tight text-white">
+          Library
+        </h1>
 
-          <div className="relative w-full sm:w-72 md:w-80">
-            <Search className="w-4 h-4 text-[#71717A] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={libraryQuery}
-              onChange={(e) => setLibraryQuery(e.target.value)}
-              placeholder="Search your library"
-              aria-label="Search your library"
-              className="w-full pl-10 pr-9 py-2.5 rounded-full bg-[#161618] border border-white/[0.08] text-sm text-[#FAFAFA] placeholder:text-[#71717A] transition-all duration-200 focus:outline-none focus:border-white/[0.22] focus:bg-[#1C1C1F]"
-            />
-            {libraryQuery && (
-              <button
-                type="button"
-                onClick={() => setLibraryQuery("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-full text-[#71717A] hover:text-[#FAFAFA] transition-colors"
-                aria-label="Clear library search"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
+        <div className="relative w-full">
+          <Search className="w-4 h-4 text-white/45 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={libraryQuery}
+            onChange={(e) => setLibraryQuery(e.target.value)}
+            placeholder="Search your library"
+            aria-label="Search your library"
+            className="w-full pl-11 pr-10 py-3 rounded-full bg-[#18181A] border border-white/[0.06] text-sm text-white placeholder:text-white/45 transition-all duration-200 focus:outline-none focus:border-white/[0.18] focus:bg-[#202024]"
+          />
+          {libraryQuery && (
+            <button
+              type="button"
+              onClick={() => setLibraryQuery("")}
+              className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 rounded-full text-white/50 hover:text-white transition-colors"
+              aria-label="Clear library search"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
-        {/* Clean Filter Chips */}
+        {/* Clean Horizontal Filter Chips */}
         <div className="flex flex-wrap items-center gap-2">
           {TABS.map((tab) => {
             const active = activeTab === tab.id;
@@ -466,10 +474,10 @@ export function LibraryView({
                 key={tab.id}
                 type="button"
                 onClick={() => handleTabChange(tab.id)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all duration-200 border ${
+                className={`px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all duration-200 border ${
                   active
-                    ? "bg-[#FAFAFA] text-[#09090B] border-[#FAFAFA] shadow-sm"
-                    : "bg-[#161618] text-[#A1A1AA] border-white/[0.08] hover:border-white/[0.16] hover:bg-[#1C1C1F] hover:text-[#FAFAFA]"
+                    ? "bg-[#2C2C30] text-white border-white/[0.14] shadow-sm"
+                    : "bg-[#18181A] text-white/60 border-white/[0.06] hover:border-white/[0.14] hover:bg-[#222226] hover:text-white"
                 }`}
               >
                 {tab.label}
@@ -481,167 +489,165 @@ export function LibraryView({
 
       {/* TAB 1: OVERVIEW */}
       {activeTab === "overview" && (
-        <div className="space-y-7">
+        <div className="space-y-6">
           {/* Dismissible "Import your music here!" Bento Card */}
           {!importBannerDismissed && (
-            <div className="relative rounded-2xl bg-[#161618] border border-white/[0.08] p-4 sm:p-5 transition-all duration-200 hover:border-white/[0.16]">
+            <div className="relative rounded-[22px] bg-[#18181A] border border-white/[0.06] transition-all duration-200 hover:border-white/[0.14] hover:bg-[#1E1E22]">
               <button
                 type="button"
                 onClick={dismissImportBanner}
                 aria-label="Dismiss import card"
-                className="absolute right-3.5 top-3.5 flex h-7 w-7 items-center justify-center rounded-full text-[#71717A] hover:bg-white/[0.06] hover:text-[#FAFAFA] transition-colors"
+                className="absolute right-3.5 top-3.5 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-white/[0.08] text-white/70 hover:bg-white/[0.16] hover:text-white transition-colors"
               >
-                <X className="h-4 w-4" />
+                <X className="h-3.5 w-3.5" />
               </button>
 
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between pr-8">
-                <div className="space-y-1">
-                  <h2 className="type-heading text-base sm:text-lg font-semibold text-[#FAFAFA]">
-                    Import your music here!
-                  </h2>
-                  <p className="type-body text-xs sm:text-sm text-[#A1A1AA]">
-                    Bring your playlists and saved tracks from Spotify, YouTube Music, or any playlist link.
-                  </p>
+              <button
+                type="button"
+                onClick={onOpenSpotifyImport}
+                className="flex w-full flex-col gap-4 p-5 text-left"
+              >
+                <div className="flex items-center gap-3 pr-8">
+                  {/* Spotify Badge */}
+                  <span
+                    title="Spotify"
+                    className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#1DB954] text-black shadow-md"
+                  >
+                    <svg viewBox="0 0 24 24" className="h-6 w-6 fill-current" aria-hidden="true">
+                      <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.59 14.42a.62.62 0 0 1-.86.21c-2.36-1.44-5.33-1.77-8.83-.97a.62.62 0 1 1-.28-1.21c3.83-.88 7.11-.5 9.76 1.12.29.18.38.56.21.85zm1.22-2.72a.78.78 0 0 1-1.07.26c-2.7-1.66-6.82-2.14-10.01-1.17a.78.78 0 0 1-.46-1.49c3.65-1.11 8.18-.57 11.28 1.33.36.22.48.7.26 1.07zm.11-2.83c-3.24-1.92-8.58-2.1-11.67-1.16a.93.93 0 1 1-.54-1.78c3.55-1.08 9.45-.87 13.18 1.34a.93.93 0 0 1-.97 1.6z" />
+                    </svg>
+                  </span>
+                  {/* YouTube Music Badge */}
+                  <span
+                    title="YouTube Music"
+                    className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#FF0000] text-white shadow-md"
+                  >
+                    <svg viewBox="0 0 24 24" className="h-6 w-6 fill-current" aria-hidden="true">
+                      <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 14.5a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9zm-1.5-6.6v4.2l3.6-2.1-3.6-2.1z" />
+                    </svg>
+                  </span>
+                  {/* Playlist Link Badge */}
+                  <span
+                    title="Playlist Link"
+                    className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#27272A] border border-white/[0.08] text-white shadow-md"
+                  >
+                    <Link2 className="h-5 w-5" />
+                  </span>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={onOpenSpotifyImport}
-                  className="inline-flex w-fit items-center gap-2.5 rounded-xl border border-white/[0.08] bg-[#09090B]/70 px-3.5 py-2 text-xs font-medium text-[#FAFAFA] hover:border-white/[0.18] hover:bg-[#1C1C1F] transition-all duration-200"
-                >
-                  <span className="flex items-center gap-1.5">
-                    {/* Spotify Badge */}
-                    <span
-                      title="Spotify"
-                      className="flex h-6 w-6 items-center justify-center rounded-full bg-[#1DB954]/15 text-[#1DB954]"
-                    >
-                      <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 fill-current" aria-hidden="true">
-                        <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.59 14.42a.62.62 0 0 1-.86.21c-2.36-1.44-5.33-1.77-8.83-.97a.62.62 0 1 1-.28-1.21c3.83-.88 7.11-.5 9.76 1.12.29.18.38.56.21.85zm1.22-2.72a.78.78 0 0 1-1.07.26c-2.7-1.66-6.82-2.14-10.01-1.17a.78.78 0 0 1-.46-1.49c3.65-1.11 8.18-.57 11.28 1.33.36.22.48.7.26 1.07zm.11-2.83c-3.24-1.92-8.58-2.1-11.67-1.16a.93.93 0 1 1-.54-1.78c3.55-1.08 9.45-.87 13.18 1.34a.93.93 0 0 1-.97 1.6z" />
-                      </svg>
-                    </span>
-                    {/* YouTube Music Badge */}
-                    <span
-                      title="YouTube Music"
-                      className="flex h-6 w-6 items-center justify-center rounded-full bg-[#FF0000]/15 text-[#FF4E45]"
-                    >
-                      <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 fill-current" aria-hidden="true">
-                        <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 14.5a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9zm-1.5-6.6v4.2l3.6-2.1-3.6-2.1z" />
-                      </svg>
-                    </span>
-                    {/* Playlist Link Badge */}
-                    <span
-                      title="Playlist Link"
-                      className="flex h-6 w-6 items-center justify-center rounded-full bg-white/[0.08] text-[#FAFAFA]"
-                    >
-                      <Link2 className="h-3.5 w-3.5" />
-                    </span>
-                  </span>
-                  <span>Import</span>
-                </button>
-              </div>
+                <div>
+                  <h2 className="text-lg font-bold tracking-tight text-white">
+                    Import your music here!
+                  </h2>
+                  <p className="text-xs text-white/55 mt-0.5">
+                    Bring playlists and saved tracks from Spotify, YouTube Music, or any playlist link.
+                  </p>
+                </div>
+              </button>
             </div>
           )}
 
           {/* 2-Column Bento Stats / Navigation Grid */}
-          <div className="grid grid-cols-2 gap-3 sm:gap-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-3.5">
             {/* Songs / Liked */}
             <button
               type="button"
               onClick={() => handleTabChange("liked")}
-              className="group flex items-center justify-between gap-3 rounded-2xl bg-[#161618] border border-white/[0.08] p-4 sm:p-5 text-left transition-all duration-200 hover:border-white/[0.16] hover:bg-[#1C1C1F]"
+              className="group flex min-h-[116px] flex-col justify-between overflow-hidden rounded-[22px] bg-[#18181A] border border-white/[0.06] p-4 sm:p-5 text-left transition-all duration-200 hover:border-white/[0.14] hover:bg-[#1E1E22]"
             >
-              <div className="min-w-0">
-                <p className="type-heading text-2xl sm:text-3xl font-bold tracking-tight text-[#FAFAFA]">
+              <p className="text-sm sm:text-base font-bold text-white truncate">
+                Songs / Liked
+              </p>
+              <div className="mt-3 flex items-end justify-between gap-2">
+                <p className="text-2xl font-bold tracking-tight text-white">
                   {favorites.length}
                 </p>
-                <p className="type-body text-xs sm:text-sm font-medium text-[#A1A1AA] mt-0.5 truncate">
-                  Songs / Liked
-                </p>
+                {renderBentoThumbs(
+                  favorites.slice(0, 2).map((t) => ({ url: t.artwork_url, title: t.title })),
+                  <Heart className="h-5 w-5" />,
+                )}
               </div>
-              {renderBentoThumbs(
-                favorites.slice(0, 2).map((t) => ({ url: t.artwork_url, title: t.title })),
-                <Heart className="h-5 w-5" />,
-              )}
             </button>
 
             {/* Playlists */}
             <button
               type="button"
               onClick={() => handleTabChange("playlists")}
-              className="group flex items-center justify-between gap-3 rounded-2xl bg-[#161618] border border-white/[0.08] p-4 sm:p-5 text-left transition-all duration-200 hover:border-white/[0.16] hover:bg-[#1C1C1F]"
+              className="group flex min-h-[116px] flex-col justify-between overflow-hidden rounded-[22px] bg-[#18181A] border border-white/[0.06] p-4 sm:p-5 text-left transition-all duration-200 hover:border-white/[0.14] hover:bg-[#1E1E22]"
             >
-              <div className="min-w-0">
-                <p className="type-heading text-2xl sm:text-3xl font-bold tracking-tight text-[#FAFAFA]">
+              <p className="text-sm sm:text-base font-bold text-white truncate">
+                Playlists
+              </p>
+              <div className="mt-3 flex items-end justify-between gap-2">
+                <p className="text-2xl font-bold tracking-tight text-white">
                   {playlists.length}
                 </p>
-                <p className="type-body text-xs sm:text-sm font-medium text-[#A1A1AA] mt-0.5 truncate">
-                  Playlists
-                </p>
+                {renderBentoThumbs(
+                  playlists.slice(0, 2).map((p) => ({ url: p.artwork_url, title: p.name })),
+                  <ListMusic className="h-5 w-5" />,
+                )}
               </div>
-              {renderBentoThumbs(
-                playlists.slice(0, 2).map((p) => ({ url: p.artwork_url, title: p.name })),
-                <ListMusic className="h-5 w-5" />,
-              )}
             </button>
 
             {/* Albums */}
             <button
               type="button"
               onClick={() => handleTabChange("albums")}
-              className="group flex items-center justify-between gap-3 rounded-2xl bg-[#161618] border border-white/[0.08] p-4 sm:p-5 text-left transition-all duration-200 hover:border-white/[0.16] hover:bg-[#1C1C1F]"
+              className="group flex min-h-[116px] flex-col justify-between overflow-hidden rounded-[22px] bg-[#18181A] border border-white/[0.06] p-4 sm:p-5 text-left transition-all duration-200 hover:border-white/[0.14] hover:bg-[#1E1E22]"
             >
-              <div className="min-w-0">
-                <p className="type-heading text-2xl sm:text-3xl font-bold tracking-tight text-[#FAFAFA]">
+              <p className="text-sm sm:text-base font-bold text-white truncate">
+                Albums
+              </p>
+              <div className="mt-3 flex items-end justify-between gap-2">
+                <p className="text-2xl font-bold tracking-tight text-white">
                   {aggregatedAlbums.length}
                 </p>
-                <p className="type-body text-xs sm:text-sm font-medium text-[#A1A1AA] mt-0.5 truncate">
-                  Albums
-                </p>
+                {renderBentoThumbs(
+                  aggregatedAlbums.slice(0, 2).map((a) => ({ url: a.artworkUrl, title: a.title })),
+                  <Disc3 className="h-5 w-5" />,
+                )}
               </div>
-              {renderBentoThumbs(
-                aggregatedAlbums.slice(0, 2).map((a) => ({ url: a.artworkUrl, title: a.title })),
-                <Disc3 className="h-5 w-5" />,
-              )}
             </button>
 
             {/* Artists */}
             <button
               type="button"
               onClick={() => handleTabChange("artists")}
-              className="group flex items-center justify-between gap-3 rounded-2xl bg-[#161618] border border-white/[0.08] p-4 sm:p-5 text-left transition-all duration-200 hover:border-white/[0.16] hover:bg-[#1C1C1F]"
+              className="group flex min-h-[116px] flex-col justify-between overflow-hidden rounded-[22px] bg-[#18181A] border border-white/[0.06] p-4 sm:p-5 text-left transition-all duration-200 hover:border-white/[0.14] hover:bg-[#1E1E22]"
             >
-              <div className="min-w-0">
-                <p className="type-heading text-2xl sm:text-3xl font-bold tracking-tight text-[#FAFAFA]">
+              <p className="text-sm sm:text-base font-bold text-white truncate">
+                Artists
+              </p>
+              <div className="mt-3 flex items-end justify-between gap-2">
+                <p className="text-2xl font-bold tracking-tight text-white">
                   {aggregatedArtists.length}
                 </p>
-                <p className="type-body text-xs sm:text-sm font-medium text-[#A1A1AA] mt-0.5 truncate">
-                  Artists
-                </p>
+                {renderBentoThumbs(
+                  aggregatedArtists.slice(0, 2).map((a) => ({ url: a.artworkUrl, title: a.name })),
+                  <User className="h-5 w-5" />,
+                  true,
+                )}
               </div>
-              {renderBentoThumbs(
-                aggregatedArtists.slice(0, 2).map((a) => ({ url: a.artworkUrl, title: a.name })),
-                <User className="h-5 w-5" />,
-              )}
             </button>
 
             {/* Recently played */}
             <button
               type="button"
               onClick={() => handleTabChange("recent")}
-              className="group col-span-2 flex items-center justify-between gap-3 rounded-2xl bg-[#161618] border border-white/[0.08] p-4 sm:p-5 text-left transition-all duration-200 hover:border-white/[0.16] hover:bg-[#1C1C1F]"
+              className="group col-span-2 flex min-h-[116px] flex-col justify-between overflow-hidden rounded-[22px] bg-[#18181A] border border-white/[0.06] p-4 sm:p-5 text-left transition-all duration-200 hover:border-white/[0.14] hover:bg-[#1E1E22]"
             >
-              <div className="min-w-0">
-                <p className="type-heading text-2xl sm:text-3xl font-bold tracking-tight text-[#FAFAFA]">
+              <p className="text-sm sm:text-base font-bold text-white truncate">
+                Recently played
+              </p>
+              <div className="mt-3 flex items-end justify-between gap-2">
+                <p className="text-2xl font-bold tracking-tight text-white">
                   {history.length}
                 </p>
-                <p className="type-body text-xs sm:text-sm font-medium text-[#A1A1AA] mt-0.5 truncate">
-                  Recently played
-                </p>
+                {renderBentoThumbs(
+                  history.slice(0, 2).map((t) => ({ url: t.artwork_url, title: t.title })),
+                  <Clock3 className="h-5 w-5" />,
+                )}
               </div>
-              {renderBentoThumbs(
-                history.slice(0, 2).map((t) => ({ url: t.artwork_url, title: t.title })),
-                <Clock3 className="h-5 w-5" />,
-              )}
             </button>
           </div>
 
