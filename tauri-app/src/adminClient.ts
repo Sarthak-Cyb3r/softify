@@ -37,10 +37,49 @@ export interface ClientStatePayload {
 }
 
 const ADMIN_URL_KEY = "softify.admin.apiUrl.v1";
-const LAST_SEEN_KEY = "softify.admin.lastNotifTs.v1";
+const INBOX_KEY = "softify.notifications.inbox.v1";
+const UNREAD_KEY = "softify.notifications.unread.v1";
 const DEFAULT_ADMIN_API_URL =
   (import.meta.env.VITE_ADMIN_API_URL as string | undefined) ||
-  "http://127.0.0.1:4310";
+  "https://softify-admin.vercel.app";
+
+export function loadStoredNotifications(): RemoteNotification[] {
+  try {
+    const raw = localStorage.getItem(INBOX_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveStoredNotifications(items: RemoteNotification[]): void {
+  try {
+    localStorage.setItem(INBOX_KEY, JSON.stringify(items.slice(0, 100)));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadUnreadIds(): Set<string> {
+  try {
+    const raw = localStorage.getItem(UNREAD_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return new Set(Array.isArray(parsed) ? parsed : []);
+  } catch {
+    return new Set();
+  }
+}
+
+export function saveUnreadIds(ids: Set<string>): void {
+  try {
+    localStorage.setItem(UNREAD_KEY, JSON.stringify(Array.from(ids)));
+  } catch {
+    // ignore
+  }
+}
 
 export function getAdminApiUrl(): string {
   try {
@@ -76,25 +115,11 @@ export async function registerDeviceWithAdmin(displayName: string): Promise<void
 export async function pollAdminClientState(): Promise<ClientStatePayload | null> {
   const base = getAdminApiUrl();
   const deviceId = getOrCreateDeviceId();
-  let since = "";
-  try {
-    since = localStorage.getItem(LAST_SEEN_KEY) || "";
-  } catch {
-    since = "";
-  }
   try {
     const qs = new URLSearchParams({ deviceId });
-    if (since) qs.set("since", since);
     const res = await fetch(`${base}/api/client/state?${qs.toString()}`);
     if (!res.ok) return null;
     const payload = (await res.json()) as ClientStatePayload;
-    if (payload.serverTime) {
-      try {
-        localStorage.setItem(LAST_SEEN_KEY, payload.serverTime);
-      } catch {
-        // ignore
-      }
-    }
     const prefs = loadNotificationPreferences();
     payload.notifications = (payload.notifications || []).filter((n) => {
       if (n.category === "newReleases") return prefs.newReleases;

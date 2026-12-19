@@ -17,10 +17,16 @@ import {
   type TrackMeta,
 } from "./api";
 import {
+  loadStoredNotifications,
+  loadUnreadIds,
   pollAdminClientState,
   registerDeviceWithAdmin,
+  saveStoredNotifications,
+  saveUnreadIds,
   type RemoteConfig,
+  type RemoteNotification,
 } from "./adminClient";
+import { NotificationsView } from "./views/NotificationsView";
 import { applySoftifyTheme, SOFTIFY_WARM_DARK } from "./theme";
 import {
   getNotificationDeviceState,
@@ -44,7 +50,7 @@ import { SettingsView, type SettingsSection } from "./views/SettingsView";
 import { syncStoredSoundLabToEngine } from "./views/SoundLabView";
 import { AlbumView, ArtistView } from "./views/ArtistAlbumViews";
 
-type NavTab = "home" | "search" | "library" | "settings";
+type NavTab = "home" | "search" | "library" | "settings" | "notifications";
 
 interface AlbumRoute {
   title: string;
@@ -119,6 +125,12 @@ export default function App() {
   );
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [remoteConfig, setRemoteConfig] = useState<RemoteConfig | null>(null);
+  const [adminNotifications, setAdminNotifications] = useState<RemoteNotification[]>(() =>
+    loadStoredNotifications()
+  );
+  const [unreadNotifIds, setUnreadNotifIds] = useState<Set<string>>(() =>
+    loadUnreadIds()
+  );
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -135,25 +147,41 @@ export default function App() {
     syncStoredSoundLabToEngine();
   }, []);
 
+  const runAdminPoll = useCallback(async () => {
+    const payload = await pollAdminClientState();
+    if (!payload) return;
+    setRemoteConfig(payload.config);
+    if (payload.config.maintenanceMode) {
+      api.pause().catch(() => {});
+    }
+    const incoming = payload.notifications || [];
+    if (incoming.length > 0) {
+      setAdminNotifications((prev) => {
+        const seen = new Set(prev.map((n) => n.id));
+        const fresh = incoming.filter((n) => !seen.has(n.id));
+        if (fresh.length === 0) return prev;
+        const merged = [...fresh, ...prev].slice(0, 100);
+        saveStoredNotifications(merged);
+        setUnreadNotifIds((oldUnread) => {
+          const next = new Set(oldUnread);
+          for (const n of fresh) next.add(n.id);
+          saveUnreadIds(next);
+          return next;
+        });
+        showToast(`${fresh[0].title}: ${fresh[0].body}`);
+        return merged;
+      });
+    }
+  }, [showToast]);
+
   useEffect(() => {
-    let active = true;
     registerDeviceWithAdmin(displayName).catch(() => {});
-    const poll = async () => {
-      const payload = await pollAdminClientState();
-      if (!active || !payload) return;
-      setRemoteConfig(payload.config);
-      if (payload.notifications.length > 0) {
-        const latest = payload.notifications[0];
-        showToast(`${latest.title}: ${latest.body}`);
-      }
-    };
-    poll();
-    const timer = window.setInterval(poll, 20000);
+    runAdminPoll();
+    const timer = window.setInterval(runAdminPoll, 15000);
     return () => {
-      active = false;
       window.clearInterval(timer);
     };
-  }, [displayName, showToast]);
+  }, [displayName, runAdminPoll]);
 
   useEffect(() => {
     const body = document.body;
@@ -577,11 +605,19 @@ export default function App() {
 
                 <button
                   type="button"
-                  onClick={() => setNotifPopoverOpen((v) => !v)}
+                  onClick={() => {
+                    setArtistRoute(null);
+                    setAlbumRoute(null);
+                    setNotifPopoverOpen(false);
+                    setActiveTab("notifications");
+                  }}
                   aria-label="Notifications"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--sf-border-subtle)] bg-[var(--sf-bg-elevated)] text-[var(--sf-text-secondary)] hover:border-[var(--sf-border-strong)] hover:text-[var(--sf-text-primary)]"
+                  className="relative flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--sf-border-subtle)] bg-[var(--sf-bg-elevated)] text-[var(--sf-text-secondary)] hover:border-[var(--sf-border-strong)] hover:text-[var(--sf-text-primary)]"
                 >
                   <Bell className="h-4 w-4" />
+                  {unreadNotifIds.size > 0 && (
+                    <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-amber-300 ring-2 ring-[#0C0C10]" />
+                  )}
                 </button>
 
                 <button
@@ -712,6 +748,32 @@ export default function App() {
               onToggleFavorite={handleToggleFavorite}
               onAddToPlaylist={(t) => setAddToPlaylistTrack(t)}
               onOpenArtist={openArtist}
+            />
+          ) : activeTab === "notifications" ? (
+            <NotificationsView
+              notifications={adminNotifications}
+              unreadIds={unreadNotifIds}
+              onBack={() => setActiveTab("home")}
+              onRefresh={runAdminPoll}
+              onMarkAllRead={() => {
+                const empty = new Set<string>();
+                setUnreadNotifIds(empty);
+                saveUnreadIds(empty);
+              }}
+              onClearAll={() => {
+                setAdminNotifications([]);
+                saveStoredNotifications([]);
+                const empty = new Set<string>();
+                setUnreadNotifIds(empty);
+                saveUnreadIds(empty);
+              }}
+              onNavigateDeepLink={(target) => {
+                if (target.route === "artist") {
+                  openArtist(target.artistName);
+                } else {
+                  setActiveTab(target.route);
+                }
+              }}
             />
           ) : activeTab === "library" ? (
             <LibraryView
@@ -954,6 +1016,40 @@ export default function App() {
       {toastMsg && (
         <div className="sf-sheet-up pointer-events-none fixed left-1/2 top-20 z-50 -translate-x-1/2 rounded-full border border-[var(--sf-border-strong)] bg-[var(--sf-bg-elevated)] px-4 py-2 text-xs font-medium text-[var(--sf-text-primary)] shadow-xl">
           {toastMsg}
+        </div>
+      )}
+
+      {/* Full-Screen Blocking Maintenance Mode Lock */}
+      {remoteConfig?.maintenanceMode && (
+        <div
+          className="fixed inset-0 z-[999] flex items-center justify-center bg-[#09090D]/95 p-6 backdrop-blur-md"
+          role="alertdialog"
+          aria-modal="true"
+          aria-label="Maintenance Mode"
+        >
+          <div className="w-full max-w-md rounded-[28px] border border-white/[0.1] bg-[#14141B] p-8 text-center shadow-2xl">
+            <div className="mx-auto mb-5 flex justify-center">
+              <SoftifyLogo size={56} />
+            </div>
+            <span className="inline-flex items-center gap-2 rounded-full border border-red-400/25 bg-red-400/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-red-300">
+              <span className="h-1.5 w-1.5 rounded-full bg-red-400" />
+              Maintenance Mode
+            </span>
+            <h2 className="mt-4 text-2xl font-extrabold tracking-tight text-[#F5F5F7]">
+              We&apos;ll be right back
+            </h2>
+            <p className="mt-2.5 text-sm leading-relaxed text-[#A6A6B2]">
+              {remoteConfig.maintenanceMessage ||
+                "Softify is temporarily paused for maintenance. Please check back shortly."}
+            </p>
+            <button
+              type="button"
+              onClick={runAdminPoll}
+              className="mt-6 inline-flex items-center justify-center rounded-full bg-[#F3D2B3] px-6 py-2.5 text-xs font-bold text-[#111116] hover:bg-[#f7dec6]"
+            >
+              Check Again
+            </button>
+          </div>
         </div>
       )}
     </div>
