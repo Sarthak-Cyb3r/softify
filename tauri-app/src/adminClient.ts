@@ -41,7 +41,7 @@ const INBOX_KEY = "softify.notifications.inbox.v1";
 const UNREAD_KEY = "softify.notifications.unread.v1";
 const DEFAULT_ADMIN_API_URL =
   (import.meta.env.VITE_ADMIN_API_URL as string | undefined) ||
-  "https://softify-admin.vercel.app";
+  "https://softify-admin-theta.vercel.app";
 
 export function loadStoredNotifications(): RemoteNotification[] {
   try {
