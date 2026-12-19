@@ -38,3 +38,10 @@ tauri-app/node_modules/
 tauri-app/dist/
 tauri-app/src-tauri/target/
 tauri-app/src-tauri/gen/
+
+# Secrets / Local Env / Admin Runtime Data (NEVER commit)
+.env
+**/.env
+.env.*
+!.env.example
+admin-dashboard/data/
