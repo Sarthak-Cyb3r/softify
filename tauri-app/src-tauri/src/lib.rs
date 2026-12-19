@@ -181,7 +181,7 @@ fn open_spotify_login(app: AppHandle) -> Result<(), String> {
     }
     let parsed: tauri::Url = "https://open.spotify.com/"
         .parse()
-        .map_err(|e: tauri::url::ParseError| e.to_string())?;
+        .map_err(|e| format!("Invalid Spotify URL: {e}"))?;
     tauri::WebviewWindowBuilder::new(&app, "spotify-login", tauri::WebviewUrl::External(parsed))
         .title("Sign in to Spotify — Softify Web Client")
         .inner_size(980.0, 720.0)
