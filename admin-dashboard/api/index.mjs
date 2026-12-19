@@ -4,6 +4,8 @@ import crypto from "node:crypto";
 
 const STATE_PATH = "/tmp/softify-admin-state.json";
 const ADMIN_PASSWORD = process.env.SOFTIFY_ADMIN_PASSWORD || "";
+const FIREBASE_DB_URL = (process.env.FIREBASE_DATABASE_URL || "").replace(/\/+$/, "");
+const FIREBASE_AUTH_SECRET = process.env.FIREBASE_AUTH_SECRET || "";
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 
 const DEFAULT_STATE = {
@@ -35,27 +37,61 @@ const DEFAULT_STATE = {
   logs: [],
 };
 
-function loadState() {
+function firebaseEndpoint() {
+  if (!FIREBASE_DB_URL) return null;
+  const auth = FIREBASE_AUTH_SECRET ? `?auth=${encodeURIComponent(FIREBASE_AUTH_SECRET)}` : "";
+  return `${FIREBASE_DB_URL}/softify_admin_state.json${auth}`;
+}
+
+function normalizeState(parsed) {
+  return {
+    devices: parsed?.devices && typeof parsed.devices === "object" ? parsed.devices : {},
+    notifications: Array.isArray(parsed?.notifications) ? parsed.notifications : [],
+    config: { ...DEFAULT_STATE.config, ...(parsed?.config || {}) },
+    otaManifest: { ...DEFAULT_STATE.otaManifest, ...(parsed?.otaManifest || {}) },
+    logs: Array.isArray(parsed?.logs) ? parsed.logs : [],
+  };
+}
+
+async function loadState() {
+  const fbUrl = firebaseEndpoint();
+  if (fbUrl) {
+    try {
+      const resp = await fetch(fbUrl);
+      if (resp.ok) {
+        const parsed = await resp.json();
+        if (parsed && typeof parsed === "object") return normalizeState(parsed);
+        return structuredClone(DEFAULT_STATE);
+      }
+    } catch {
+      // fall through to /tmp fallback
+    }
+  }
   try {
     if (!fs.existsSync(STATE_PATH)) return structuredClone(DEFAULT_STATE);
-    const parsed = JSON.parse(fs.readFileSync(STATE_PATH, "utf8"));
-    return {
-      devices: parsed.devices && typeof parsed.devices === "object" ? parsed.devices : {},
-      notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
-      config: { ...DEFAULT_STATE.config, ...(parsed.config || {}) },
-      otaManifest: { ...DEFAULT_STATE.otaManifest, ...(parsed.otaManifest || {}) },
-      logs: Array.isArray(parsed.logs) ? parsed.logs : [],
-    };
+    return normalizeState(JSON.parse(fs.readFileSync(STATE_PATH, "utf8")));
   } catch {
     return structuredClone(DEFAULT_STATE);
   }
 }
 
-function saveState(state) {
+async function saveState(state) {
   try {
     fs.writeFileSync(STATE_PATH, JSON.stringify(state));
   } catch {
     // ignore read-only fs errors
+  }
+  const fbUrl = firebaseEndpoint();
+  if (fbUrl) {
+    try {
+      await fetch(fbUrl, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(state),
+      });
+    } catch {
+      // ignore transient network errors
+    }
   }
 }
 
@@ -140,10 +176,15 @@ export default async function handler(req, res) {
   }
 
   if (method === "GET" && pathname === "/api/health") {
-    return sendJson(res, 200, { ok: true, service: "softify-admin", ts: new Date().toISOString() });
+    return sendJson(res, 200, {
+      ok: true,
+      service: "softify-admin",
+      storage: FIREBASE_DB_URL ? "firebase" : "tmp",
+      ts: new Date().toISOString(),
+    });
   }
 
-  const state = loadState();
+  const state = await loadState();
 
   // Client endpoints (no admin credentials)
   if (method === "POST" && pathname === "/api/client/register") {
@@ -162,7 +203,7 @@ export default async function handler(req, res) {
         lastSeenAt: new Date().toISOString(),
       };
       if (!prev) addLog(state, "device", `Registered: ${state.devices[deviceId].displayName}`);
-      saveState(state);
+      await saveState(state);
       return sendJson(res, 200, { ok: true, deviceId });
     } catch (e) {
       return sendJson(res, 400, { error: e.message });
@@ -174,7 +215,7 @@ export default async function handler(req, res) {
     const since = (url.searchParams.get("since") || "").trim();
     if (deviceId && state.devices[deviceId]) {
       state.devices[deviceId].lastSeenAt = new Date().toISOString();
-      saveState(state);
+      await saveState(state);
     }
     const sinceMs = since ? Date.parse(since) || 0 : 0;
     const notifications = state.notifications
@@ -202,11 +243,11 @@ export default async function handler(req, res) {
       const body = await readBody(req);
       if (!safeEqualPassword(body.password)) {
         addLog(state, "auth", "Failed admin login attempt");
-        saveState(state);
+        await saveState(state);
         return sendJson(res, 401, { error: "Invalid passcode" });
       }
       addLog(state, "auth", "Admin signed in");
-      saveState(state);
+      await saveState(state);
       return sendJson(res, 200, { token: signToken() });
     } catch (e) {
       return sendJson(res, 400, { error: e.message });
@@ -253,7 +294,7 @@ export default async function handler(req, res) {
         state.notifications.unshift(notif);
         if (state.notifications.length > 200) state.notifications.length = 200;
         addLog(state, "push", `Sent "${title}" (${notif.targetDeviceId ? `target ${notif.targetDeviceId.slice(0, 8)}` : "broadcast"})`);
-        saveState(state);
+        await saveState(state);
         return sendJson(res, 201, { notification: notif });
       } catch (e) {
         return sendJson(res, 400, { error: e.message });
@@ -264,7 +305,7 @@ export default async function handler(req, res) {
       const id = decodeURIComponent(pathname.slice("/api/admin/notifications/".length));
       state.notifications = state.notifications.filter((n) => n.id !== id);
       addLog(state, "push", `Removed notification ${id.slice(0, 8)}`);
-      saveState(state);
+      await saveState(state);
       return sendJson(res, 200, { ok: true });
     }
 
@@ -295,7 +336,7 @@ export default async function handler(req, res) {
         }
         state.config = next;
         addLog(state, "config", `Config updated (theme=${next.activeTheme}, maintenance=${next.maintenanceMode})`);
-        saveState(state);
+        await saveState(state);
         return sendJson(res, 200, { config: state.config });
       } catch (e) {
         return sendJson(res, 400, { error: e.message });
@@ -314,7 +355,7 @@ export default async function handler(req, res) {
           publishedAt: new Date().toISOString(),
         };
         addLog(state, "ota", `Published OTA v${state.otaManifest.version}`);
-        saveState(state);
+        await saveState(state);
         return sendJson(res, 200, { otaManifest: state.otaManifest });
       } catch (e) {
         return sendJson(res, 400, { error: e.message });
@@ -325,13 +366,13 @@ export default async function handler(req, res) {
       const id = decodeURIComponent(pathname.slice("/api/admin/devices/".length));
       delete state.devices[id];
       addLog(state, "device", `Removed device ${id.slice(0, 8)}`);
-      saveState(state);
+      await saveState(state);
       return sendJson(res, 200, { ok: true });
     }
 
     if (method === "DELETE" && pathname === "/api/admin/logs") {
       state.logs = [];
-      saveState(state);
+      await saveState(state);
       return sendJson(res, 200, { ok: true });
     }
   }
