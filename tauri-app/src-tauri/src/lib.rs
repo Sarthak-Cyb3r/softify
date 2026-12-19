@@ -156,6 +156,180 @@ fn set_spatial_config(
     );
 }
 
+#[derive(serde::Serialize, Clone)]
+struct SpotifyWebPlaylistDto {
+    id: String,
+    name: String,
+    owner: String,
+    track_count: u64,
+    image_url: Option<String>,
+    url: String,
+}
+
+#[derive(serde::Serialize, Clone)]
+struct SpotifyWebSessionDto {
+    display_name: String,
+    access_token: String,
+    playlists: Vec<SpotifyWebPlaylistDto>,
+}
+
+#[tauri::command]
+fn open_spotify_login(app: AppHandle) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("spotify-login") {
+        let _ = win.set_focus();
+        return Ok(());
+    }
+    let parsed: tauri::Url = "https://open.spotify.com/"
+        .parse()
+        .map_err(|e: tauri::url::ParseError| e.to_string())?;
+    tauri::WebviewWindowBuilder::new(&app, "spotify-login", tauri::WebviewUrl::External(parsed))
+        .title("Sign in to Spotify — Softify Web Client")
+        .inner_size(980.0, 720.0)
+        .center()
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn close_spotify_login(app: AppHandle) {
+    if let Some(win) = app.get_webview_window("spotify-login") {
+        let _ = win.close();
+    }
+}
+
+#[tauri::command]
+async fn fetch_spotify_web_playlists(input: String) -> Result<SpotifyWebSessionDto, String> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return Err("Please enter a Spotify access token or sp_dc cookie.".to_string());
+    }
+
+    let client = reqwest::Client::builder()
+        .user_agent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36")
+        .timeout(std::time::Duration::from_secs(20))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    // If the user pasted an sp_dc cookie value (or "sp_dc=..."), exchange it for a web-player token.
+    let access_token = if trimmed.starts_with("BQ") || trimmed.starts_with("ey") {
+        trimmed.to_string()
+    } else {
+        let cookie_val = trimmed
+            .strip_prefix("sp_dc=")
+            .unwrap_or(trimmed)
+            .split(';')
+            .next()
+            .unwrap_or(trimmed)
+            .trim();
+        let resp = client
+            .get("https://open.spotify.com/get_access_token?reason=transport&productType=web_player")
+            .header("Cookie", format!("sp_dc={cookie_val}"))
+            .header("App-Platform", "WebPlayer")
+            .send()
+            .await
+            .map_err(|e| format!("Failed to reach Spotify Web Client: {e}"))?;
+        if !resp.status().is_success() {
+            return Err(format!("Spotify Web Client returned HTTP {}", resp.status()));
+        }
+        let body: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+        if body
+            .get("isAnonymous")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true)
+        {
+            return Err("Session is not signed in. Please sign in on open.spotify.com and try again.".to_string());
+        }
+        body.get("accessToken")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string())
+            .ok_or_else(|| "Spotify response did not contain an accessToken.".to_string())?
+    };
+
+    let me_resp = client
+        .get("https://api.spotify.com/v1/me")
+        .bearer_auth(&access_token)
+        .send()
+        .await
+        .map_err(|e| format!("Failed to load Spotify profile: {e}"))?;
+    if !me_resp.status().is_success() {
+        return Err(format!(
+            "Spotify token rejected (HTTP {}).",
+            me_resp.status()
+        ));
+    }
+    let me_json: serde_json::Value = me_resp.json().await.map_err(|e| e.to_string())?;
+    let display_name = me_json
+        .get("display_name")
+        .and_then(|v| v.as_str())
+        .or_else(|| me_json.get("id").and_then(|v| v.as_str()))
+        .unwrap_or("Spotify User")
+        .to_string();
+
+    let mut playlists = Vec::new();
+    let mut next_url = Some("https://api.spotify.com/v1/me/playlists?limit=50".to_string());
+    let mut pages = 0usize;
+    while let Some(url) = next_url.take() {
+        if pages >= 10 {
+            break;
+        }
+        pages += 1;
+        let resp = client
+            .get(&url)
+            .bearer_auth(&access_token)
+            .send()
+            .await
+            .map_err(|e| format!("Failed to load Spotify playlists: {e}"))?;
+        if !resp.status().is_success() {
+            break;
+        }
+        let page: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+        if let Some(items) = page.get("items").and_then(|v| v.as_array()) {
+            for item in items {
+                let Some(id) = item.get("id").and_then(|v| v.as_str()) else {
+                    continue;
+                };
+                let name = item
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Untitled")
+                    .to_string();
+                let owner = item
+                    .pointer("/owner/display_name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let track_count = item
+                    .pointer("/tracks/total")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0);
+                let image_url = item
+                    .pointer("/images/0/url")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string());
+                playlists.push(SpotifyWebPlaylistDto {
+                    id: id.to_string(),
+                    name,
+                    owner,
+                    track_count,
+                    image_url,
+                    url: format!("https://open.spotify.com/playlist/{id}"),
+                });
+            }
+        }
+        next_url = page
+            .get("next")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
+    }
+
+    Ok(SpotifyWebSessionDto {
+        display_name,
+        access_token,
+        playlists,
+    })
+}
+
 #[tauri::command]
 async fn import_spotify_playlist(
     app: AppHandle,
@@ -541,6 +715,9 @@ pub fn run() {
             set_mix_config,
             set_spatial_config,
             import_spotify_playlist,
+            open_spotify_login,
+            close_spotify_login,
+            fetch_spotify_web_playlists,
             toggle_favorite,
             create_playlist,
             add_to_playlist,

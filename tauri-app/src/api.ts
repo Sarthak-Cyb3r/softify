@@ -56,6 +56,21 @@ export interface ArtistProfileDto {
   albums: ArtistAlbumDto[];
 }
 
+export interface SpotifyWebPlaylistDto {
+  id: string;
+  name: string;
+  owner: string;
+  track_count: number;
+  image_url: string | null;
+  url: string;
+}
+
+export interface SpotifyWebSessionDto {
+  display_name: string;
+  access_token: string;
+  playlists: SpotifyWebPlaylistDto[];
+}
+
 export interface ImportSummaryDto {
   playlist_id: string;
   playlist_name: string;
@@ -155,6 +170,10 @@ export const api = {
   }) => invoke<void>("set_spatial_config", params),
   importSpotifyPlaylist: (input: string, name?: string) =>
     invoke<ImportSummaryDto>("import_spotify_playlist", { input, name: name ?? null }),
+  openSpotifyLogin: () => invoke<void>("open_spotify_login"),
+  closeSpotifyLogin: () => invoke<void>("close_spotify_login"),
+  fetchSpotifyWebPlaylists: (input: string) =>
+    invoke<SpotifyWebSessionDto>("fetch_spotify_web_playlists", { input }),
   onImportProgress: (
     cb: (progress: { done: number; total: number }) => void
   ): Promise<UnlistenFn> =>

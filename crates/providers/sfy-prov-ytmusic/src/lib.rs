@@ -555,7 +555,7 @@ impl MusicProvider for YtMusicProvider {
     ) -> Result<Vec<StreamCandidate>, ProviderError> {
         if let Ok(cache) = self.stream_cache.lock() {
             if let Some((ts, cands)) = cache.get(&id.0) {
-                if ts.elapsed().as_secs() < 900 {
+                if ts.elapsed().as_secs() < 60 {
                     return Ok(cands.clone());
                 }
             }

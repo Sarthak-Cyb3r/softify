@@ -51,8 +51,8 @@ impl ReqwestRangeFetcher {
     fn client(&self) -> &reqwest::blocking::Client {
         self.client.get_or_init(|| {
             reqwest::blocking::Client::builder()
-                .user_agent("Softify/0.1")
-                .connect_timeout(Duration::from_secs(10))
+                .user_agent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36")
+                .connect_timeout(Duration::from_secs(12))
                 .timeout(Duration::from_secs(30))
                 .build()
                 .expect("blocking reqwest client")
@@ -194,7 +194,7 @@ impl RecoverableRangeSource {
             refresher,
             pos: 0,
             total_len: None,
-            chunk_size: 1024 * 1024,
+            chunk_size: 512 * 1024,
             max_retries: 5,
             cache_start: 0,
             cache_buf: Vec::new(),
@@ -206,13 +206,17 @@ impl RecoverableRangeSource {
     }
 
     fn probe_length(&mut self) -> Result<(), std::io::Error> {
+        let mut refreshes = 0usize;
         for attempt in 0..=self.max_retries {
             match self.fetcher.content_length(&self.url, &self.headers) {
                 Ok(len) => {
                     self.total_len = len;
                     return Ok(());
                 }
-                Err(FetchError::ExpiredOrForbidden(_)) if self.try_refresh() => continue,
+                Err(FetchError::ExpiredOrForbidden(_)) if refreshes < 3 && self.try_refresh() => {
+                    refreshes += 1;
+                    continue;
+                }
                 Err(FetchError::Transient(_)) if attempt < self.max_retries => {
                     self.retry_count += 1;
                     std::thread::sleep(Duration::from_millis(100 * (1 << attempt)));
@@ -249,6 +253,7 @@ impl RecoverableRangeSource {
             None => offset + self.chunk_size as u64 - 1,
         };
 
+        let mut refreshes = 0usize;
         for attempt in 0..=self.max_retries {
             match self
                 .fetcher
@@ -256,11 +261,29 @@ impl RecoverableRangeSource {
             {
                 Ok(bytes) => {
                     let n = bytes.len();
+                    if n == 0 && self.total_len.is_some_and(|len| offset < len) {
+                        if attempt < self.max_retries {
+                            self.retry_count += 1;
+                            if refreshes < 3 {
+                                let _ = self.try_refresh();
+                                refreshes += 1;
+                            }
+                            std::thread::sleep(Duration::from_millis(120 * (1 << attempt)));
+                            continue;
+                        }
+                        return Err(std::io::Error::new(
+                            std::io::ErrorKind::UnexpectedEof,
+                            "range returned empty before end of stream",
+                        ));
+                    }
                     self.cache_start = offset;
                     self.cache_buf = bytes;
                     return Ok(n);
                 }
-                Err(FetchError::ExpiredOrForbidden(_)) if self.try_refresh() => continue,
+                Err(FetchError::ExpiredOrForbidden(_)) if refreshes < 3 && self.try_refresh() => {
+                    refreshes += 1;
+                    continue;
+                }
                 Err(FetchError::Transient(_)) if attempt < self.max_retries => {
                     self.retry_count += 1;
                     std::thread::sleep(Duration::from_millis(100 * (1 << attempt)));

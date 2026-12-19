@@ -396,6 +396,8 @@ pub struct SpatialEngine {
     phase_8d: f32,
     lp_back_l: f32,
     lp_back_r: f32,
+    ap_8d_l: f32,
+    ap_8d_r: f32,
     itd_buf_l: Vec<f32>,
     itd_buf_r: Vec<f32>,
     itd_idx: usize,
@@ -437,6 +439,8 @@ impl SpatialEngine {
             phase_8d: std::f32::consts::FRAC_PI_2,
             lp_back_l: 0.0,
             lp_back_r: 0.0,
+            ap_8d_l: 0.0,
+            ap_8d_r: 0.0,
             itd_buf_l: vec![0.0; itd_len],
             itd_buf_r: vec![0.0; itd_len],
             itd_idx: 0,
@@ -499,7 +503,7 @@ impl SpatialEngine {
         let phase_step = (2.0 * PI * self.eight_d_speed_hz) / (self.sample_rate as f32);
         let feedback = 0.68 + self.reverb_room * 0.20;
         let damp = 0.12 + self.reverb_damp * 0.52;
-        let max_itd_samples = 0.00068 * (self.sample_rate as f32);
+        let _max_itd_samples = 0.00068 * (self.sample_rate as f32);
         let itd_len = self.itd_buf_l.len();
         // ~130 Hz 1-pole high-pass coeff for keeping sub-bass drops out of reverb tank
         let hp_rc = 1.0 / (2.0 * PI * 130.0);
@@ -529,10 +533,15 @@ impl SpatialEngine {
                 r = mid - wide_side;
             }
 
-            // 2. True Binaural 8D Orbital Auto-Panner (ITD + ILD + Rear Air Absorption)
+            // 2. True Cranial 8D Orbital Auto-Panner (travels around & through the skull)
             if self.eight_d_enabled {
-                let pan = self.phase_8d.sin() * self.eight_d_depth;
-                let back = ((-self.phase_8d.cos()) * 0.5 + 0.5) * self.eight_d_depth;
+                let raw_sin = self.phase_8d.sin();
+                let raw_cos = self.phase_8d.cos();
+                let pan = raw_sin * self.eight_d_depth;
+                // back = 0 in front of face, 1 deep inside / behind the skull crossing
+                let back = ((-raw_cos) * 0.5 + 0.5) * self.eight_d_depth;
+                // center_cross peaks (1.0) right as the sound passes through the brain L <-> R
+                let center_cross = (1.0 - raw_sin.abs()).powf(1.6) * self.eight_d_depth;
                 self.phase_8d += phase_step;
                 if self.phase_8d >= 2.0 * PI {
                     self.phase_8d -= 2.0 * PI;
@@ -551,33 +560,45 @@ impl SpatialEngine {
                     buf[idx0] * (1.0 - frac) + buf[idx1] * frac
                 };
 
-                // Farther ear arrives up to 0.68ms later (true binaural localization)
-                let delay_l = if pan > 0.0 {
-                    pan * max_itd_samples
-                } else {
-                    0.0
-                };
-                let delay_r = if pan < 0.0 {
-                    (-pan) * max_itd_samples
-                } else {
-                    0.0
-                };
+                // Stronger ITD (up to 0.85ms) for deep lateralization
+                let cranial_itd = (0.00085 * self.sample_rate as f32).min((itd_len - 3) as f32);
+                let delay_l = if pan > 0.0 { pan * cranial_itd } else { 0.0 };
+                let delay_r = if pan < 0.0 { (-pan) * cranial_itd } else { 0.0 };
                 let del_l = read_delayed(&self.itd_buf_l, self.itd_idx, delay_l);
                 let del_r = read_delayed(&self.itd_buf_r, self.itd_idx, delay_r);
                 self.itd_idx = (self.itd_idx + 1) % itd_len;
 
-                // Deep ILD curve + subtle center cross-feed
-                let gain_l = ((1.0 - pan) * 0.5).clamp(0.015, 1.0).powf(1.45) * 1.16;
-                let gain_r = ((1.0 + pan) * 0.5).clamp(0.015, 1.0).powf(1.45) * 1.16;
-                let raw_l = del_l * gain_l + del_r * (0.04 * (1.0 - pan.abs()));
-                let raw_r = del_r * gain_r + del_l * (0.04 * (1.0 - pan.abs()));
+                // Deep ILD contrast (near-total isolation at each ear peak)
+                let gain_l = ((1.0 - pan) * 0.5).clamp(0.01, 1.0).powf(1.55) * 1.18;
+                let gain_r = ((1.0 + pan) * 0.5).clamp(0.01, 1.0).powf(1.55) * 1.18;
+                let raw_l = del_l * gain_l;
+                let raw_r = del_r * gain_r;
 
-                self.lp_back_l = self.lp_back_l * 0.78 + raw_l * 0.22;
-                self.lp_back_r = self.lp_back_r * 0.78 + raw_r * 0.22;
-                let air = back * 0.64;
-                let dist = 1.0 - back * 0.14;
-                l = (raw_l * (1.0 - air) + self.lp_back_l * air) * dist;
-                r = (raw_r * (1.0 - air) + self.lp_back_r * air) * dist;
+                // Cranial head-absorption low-pass (tucks highs inside the skull when crossing)
+                let lp_mix = (back * 0.55 + center_cross * back * 0.35).clamp(0.0, 0.82);
+                let lp_a = 0.86;
+                self.lp_back_l = self.lp_back_l * lp_a + raw_l * (1.0 - lp_a);
+                self.lp_back_r = self.lp_back_r * lp_a + raw_r * (1.0 - lp_a);
+                let mut ox_l = raw_l * (1.0 - lp_mix) + self.lp_back_l * lp_mix;
+                let mut ox_r = raw_r * (1.0 - lp_mix) + self.lp_back_r * lp_mix;
+
+                // Opposing-phase allpass swirl during rear/center crossing -> inside-the-head feel
+                let ap_coeff = 0.55;
+                let next_ap_l = -ap_coeff * ox_l + self.ap_8d_l;
+                self.ap_8d_l = ox_l + ap_coeff * next_ap_l;
+                let next_ap_r = -ap_coeff * ox_r + self.ap_8d_r;
+                self.ap_8d_r = ox_r + ap_coeff * next_ap_r;
+                let swirl = (back * center_cross * 0.45).clamp(0.0, 0.5);
+                ox_l = ox_l * (1.0 - swirl) + next_ap_l * swirl;
+                ox_r = ox_r * (1.0 - swirl) - next_ap_r * (swirl * 0.65);
+
+                // Collapse into phantom center-skull point on back crossing, explode wide at ears
+                let mid_c = 0.5 * (ox_l + ox_r);
+                let side_c = 0.5 * (ox_l - ox_r);
+                let width = (1.0 - back * center_cross * 0.38) + pan.abs() * 0.25;
+                let dist = 1.0 - back * 0.08;
+                l = (mid_c + side_c * width) * dist;
+                r = (mid_c - side_c * width) * dist;
             }
 
             // 3. Studio Reverb (Bass-clean 130Hz HPF + Freeverb parallel combs + series allpass)

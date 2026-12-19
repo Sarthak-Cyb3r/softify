@@ -16,6 +16,7 @@ import {
   trackKey,
   type ImportSummaryDto,
   type PlaylistSummaryDto,
+  type SpotifyWebSessionDto,
   type TrackMeta,
 } from "../api";
 import { Artwork } from "./Artwork";
@@ -339,8 +340,13 @@ export function SpotifyImportDialog({
   onClose,
   onImported,
 }: SpotifyImportDialogProps) {
+  const [mode, setMode] = useState<"web" | "link">("web");
   const [url, setUrl] = useState("");
   const [name, setName] = useState("");
+  const [tokenInput, setTokenInput] = useState("");
+  const [webSession, setWebSession] = useState<SpotifyWebSessionDto | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [fetchingWeb, setFetchingWeb] = useState(false);
   const [loading, setLoading] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -350,8 +356,13 @@ export function SpotifyImportDialog({
 
   useEffect(() => {
     if (open) {
+      setMode("web");
       setUrl("");
       setName("");
+      setTokenInput("");
+      setWebSession(null);
+      setSelectedIds([]);
+      setFetchingWeb(false);
       setLoading(false);
       setProgress(null);
       setError(null);
@@ -376,6 +387,75 @@ export function SpotifyImportDialog({
   }, [loading]);
 
   if (!open) return null;
+
+  const handleOpenWebClient = async () => {
+    setError(null);
+    try {
+      await api.openSpotifyLogin();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleLoadWebPlaylists = async () => {
+    if (!tokenInput.trim() || fetchingWeb) return;
+    setFetchingWeb(true);
+    setError(null);
+    try {
+      const session = await api.fetchSpotifyWebPlaylists(tokenInput.trim());
+      setWebSession(session);
+      setSelectedIds(session.playlists.map((p) => p.id));
+      api.closeSpotifyLogin().catch(() => {});
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setFetchingWeb(false);
+    }
+  };
+
+  const handleTogglePlaylistId = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const handleImportSelected = async () => {
+    if (!webSession || selectedIds.length === 0 || loading) return;
+    setLoading(true);
+    setError(null);
+    let totalMatched = 0;
+    let totalReview = 0;
+    let totalTracks = 0;
+    let lastRes: ImportSummaryDto | null = null;
+    try {
+      const picked = webSession.playlists.filter((p) => selectedIds.includes(p.id));
+      for (const pl of picked) {
+        setProgress({ done: 0, total: pl.track_count });
+        const res = await api.importSpotifyPlaylist(pl.url, pl.name);
+        totalMatched += res.matched;
+        totalReview += res.needs_review;
+        totalTracks += res.total;
+        lastRes = res;
+      }
+      const combined: ImportSummaryDto = {
+        playlist_id: lastRes?.playlist_id ?? "",
+        playlist_name:
+          picked.length === 1
+            ? picked[0].name
+            : `${picked.length} Spotify playlists`,
+        matched: totalMatched,
+        needs_review: totalReview,
+        failed: Math.max(0, totalTracks - totalMatched - totalReview),
+        total: totalTracks,
+      };
+      setSummary(combined);
+      onImported(combined);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleImport = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -474,11 +554,213 @@ export function SpotifyImportDialog({
             </div>
           </div>
         ) : (
-          <form onSubmit={handleImport} className="mt-4 space-y-4">
-            <p className="type-meta text-xs text-[#71717A]">
-              Paste a public Spotify playlist URL or URI. Softify will match
-              tracks locally into a new playlist.
-            </p>
+          <div className="mt-4 space-y-4">
+            <div className="grid grid-cols-2 gap-1 rounded-full bg-[#09090B] p-1 border border-white/[0.08]">
+              <button
+                type="button"
+                onClick={() => { setMode("web"); setError(null); }}
+                className={`rounded-full py-1.5 text-xs font-medium transition-colors ${
+                  mode === "web"
+                    ? "bg-[#222226] text-[#FAFAFA]"
+                    : "text-[#8E8E93] hover:text-[#FAFAFA]"
+                }`}
+              >
+                Web Client Login
+              </button>
+              <button
+                type="button"
+                onClick={() => { setMode("link"); setError(null); }}
+                className={`rounded-full py-1.5 text-xs font-medium transition-colors ${
+                  mode === "link"
+                    ? "bg-[#222226] text-[#FAFAFA]"
+                    : "text-[#8E8E93] hover:text-[#FAFAFA]"
+                }`}
+              >
+                Playlist Link
+              </button>
+            </div>
+
+            {mode === "web" ? (
+              webSession ? (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-semibold text-[#FAFAFA]">What to import</p>
+                      <p className="text-[11px] text-[#8E8E93]">
+                        Signed in as {webSession.display_name}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedIds((prev) =>
+                          prev.length === webSession.playlists.length
+                            ? []
+                            : webSession.playlists.map((p) => p.id)
+                        )
+                      }
+                      className="text-xs font-medium text-[#FAFAFA] hover:underline"
+                    >
+                      {selectedIds.length === webSession.playlists.length
+                        ? "Deselect all"
+                        : "Select all"}
+                    </button>
+                  </div>
+
+                  <div className="max-h-60 overflow-y-auto space-y-1.5 pr-1">
+                    {webSession.playlists.map((pl) => {
+                      const checked = selectedIds.includes(pl.id);
+                      return (
+                        <button
+                          key={pl.id}
+                          type="button"
+                          onClick={() => handleTogglePlaylistId(pl.id)}
+                          className={`flex w-full items-center gap-3 rounded-xl border p-2 text-left transition-colors ${
+                            checked
+                              ? "border-emerald-500/50 bg-emerald-500/10"
+                              : "border-white/[0.08] bg-[#09090B] hover:border-white/[0.16]"
+                          }`}
+                        >
+                          <Artwork
+                            url={pl.image_url}
+                            title={pl.name}
+                            sizeClass="h-10 w-10"
+                            roundedClass="rounded-lg"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-xs font-semibold text-[#FAFAFA]">
+                              {pl.name}
+                            </p>
+                            <p className="text-[11px] text-[#8E8E93]">
+                              {pl.track_count} tracks{pl.owner ? ` · ${pl.owner}` : ""}
+                            </p>
+                          </div>
+                          <span
+                            className={`h-4 w-4 shrink-0 rounded-full border flex items-center justify-center ${
+                              checked
+                                ? "border-emerald-400 bg-emerald-400 text-[#09090B]"
+                                : "border-white/[0.25]"
+                            }`}
+                          >
+                            {checked && <CheckCircle2 className="h-3 w-3" />}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {error && (
+                    <p className="rounded-xl bg-red-500/10 border border-red-500/20 px-3.5 py-2 text-xs text-red-400">
+                      {error}
+                    </p>
+                  )}
+
+                  {loading && (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs text-[#A1A1AA]">
+                        <span className="flex items-center gap-2">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin text-[#FAFAFA]" />
+                          <span>
+                            {progress && progress.total > 0
+                              ? `Matching tracks (${progress.done}/${progress.total})...`
+                              : "Importing selected playlists..."}
+                          </span>
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
+                        <div
+                          className="h-full rounded-full bg-emerald-400 transition-all duration-150"
+                          style={{
+                            width:
+                              progress && progress.total > 0
+                                ? `${Math.min(100, Math.round((progress.done / progress.total) * 100))}%`
+                                : "20%",
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex justify-end gap-2.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setWebSession(null)}
+                      disabled={loading}
+                      className="rounded-full px-4 py-2 text-xs font-medium text-[#A1A1AA] hover:bg-white/[0.06] hover:text-[#FAFAFA]"
+                    >
+                      Back
+                    </button>
+                    <button
+                      type="button"
+                      disabled={selectedIds.length === 0 || loading}
+                      onClick={handleImportSelected}
+                      className="flex items-center gap-1.5 rounded-full bg-[#1DB954] px-5 py-2 text-xs font-semibold text-[#09090B] hover:bg-[#1ed760] disabled:opacity-45"
+                    >
+                      {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      <span>
+                        {loading
+                          ? "Importing..."
+                          : `Import ${selectedIds.length} playlist${selectedIds.length === 1 ? "" : "s"}`}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3.5">
+                  <p className="text-xs text-[#A1A1AA] leading-relaxed">
+                    Sign in on Spotify&apos;s own web player. Softify never sees your password.
+                    Then paste your <code className="text-[#FAFAFA]">sp_dc</code> cookie or access token to load all your playlists.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleOpenWebClient}
+                    className="flex w-full items-center justify-center gap-2 rounded-full bg-[#1DB954] px-4 py-2.5 text-xs font-semibold text-[#09090B] hover:bg-[#1ed760]"
+                  >
+                    Open Spotify Web Client
+                  </button>
+                  <div>
+                    <label className="type-meta mb-1.5 block text-xs text-[#A1A1AA]">
+                      Session Cookie (<code className="text-[#FAFAFA]">sp_dc</code>) or Access Token
+                    </label>
+                    <input
+                      type="password"
+                      value={tokenInput}
+                      onChange={(e) => setTokenInput(e.target.value)}
+                      placeholder="Paste sp_dc value or access token..."
+                      className="w-full rounded-xl bg-[#09090B] border border-white/[0.08] px-4 py-2.5 text-sm text-[#FAFAFA] placeholder:text-[#71717A] focus:outline-none focus:border-white/[0.28]"
+                    />
+                  </div>
+                  {error && (
+                    <p className="rounded-xl bg-red-500/10 border border-red-500/20 px-3.5 py-2 text-xs text-red-400">
+                      {error}
+                    </p>
+                  )}
+                  <div className="flex justify-end gap-2.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      className="rounded-full px-4 py-2 text-xs font-medium text-[#A1A1AA] hover:bg-white/[0.06] hover:text-[#FAFAFA]"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!tokenInput.trim() || fetchingWeb}
+                      onClick={handleLoadWebPlaylists}
+                      className="flex items-center gap-1.5 rounded-full bg-[#FAFAFA] px-5 py-2 text-xs font-semibold text-[#09090B] hover:bg-white disabled:opacity-45"
+                    >
+                      {fetchingWeb && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      <span>{fetchingWeb ? "Loading..." : "Load Playlists"}</span>
+                    </button>
+                  </div>
+                </div>
+              )
+            ) : (
+              <form onSubmit={handleImport} className="space-y-4">
+                <p className="type-meta text-xs text-[#71717A]">
+                  Paste a public Spotify playlist URL or URI. Softify will match
+                  tracks locally into a new playlist.
+                </p>
 
             <div className="space-y-3">
               <div>
@@ -563,7 +845,9 @@ export function SpotifyImportDialog({
                 <span>{loading ? "Importing..." : "Import"}</span>
               </button>
             </div>
-          </form>
+              </form>
+            )}
+          </div>
         )}
       </div>
     </div>

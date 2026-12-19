@@ -114,7 +114,7 @@ impl RecommendationEngine {
     /// 4. Featured/collaborating artist on seed, or most recent session artist
     fn build_retrieval_queries(
         seed: &TrackMeta,
-        session_history: &[TrackMeta],
+        _session_history: &[TrackMeta],
         _favorites: &[TrackMeta],
     ) -> Vec<String> {
         let mut queries = Vec::new();
@@ -155,15 +155,6 @@ impl RecommendationEngine {
         {
             if seen_q.insert(normalize_text(collab)) {
                 queries.push(collab.to_string());
-            }
-        } else if let Some(prev_artist) = session_history
-            .first()
-            .and_then(|h| h.artists.first())
-            .map(|a| a.name.trim())
-            .filter(|s| !s.is_empty())
-        {
-            if seen_q.insert(normalize_text(prev_artist)) {
-                queries.push(prev_artist.to_string());
             }
         }
 
@@ -233,14 +224,14 @@ impl RecommendationEngine {
             }
 
             let mut score: i32 = if is_radio {
-                // Provider collaborative-filtering radio rank
-                (85 - (rank as i32 * 2)).max(40)
+                // Provider collaborative-filtering radio rank (highest priority so each song has its own queue)
+                (95 - (rank as i32 * 2)).max(45)
             } else {
                 match rank {
-                    0 => 50,
-                    1 => 40,
-                    2 => 35,
-                    _ => 25,
+                    0 => 55,
+                    1 => 42,
+                    2 => 34,
+                    _ => 24,
                 }
             };
 
@@ -251,13 +242,13 @@ impl RecommendationEngine {
                 .collect();
 
             if cand_artists.iter().any(|a| seed_artists.contains(a)) {
-                score += 15;
+                score += 20;
             }
             if cand_artists.iter().any(|a| session_artists.contains(a)) {
-                score += 12;
+                score += 5;
             }
             if cand_artists.iter().any(|a| fav_artists.contains(a)) {
-                score += 15;
+                score += 6;
             }
             if let (Some(sd), Some(cd)) = (seed.duration_ms, cand.duration_ms) {
                 let diff_sec = sd.abs_diff(cd) / 1000;
@@ -269,7 +260,7 @@ impl RecommendationEngine {
             }
             for a in &cand_artists {
                 if let Some(&comp) = feedback.completed_artists.get(a) {
-                    score += 18 * comp.min(3);
+                    score += 6 * comp.min(2);
                 }
                 if let Some(&skip) = feedback.skipped_artists.get(a) {
                     score -= 35 * skip.min(3);
