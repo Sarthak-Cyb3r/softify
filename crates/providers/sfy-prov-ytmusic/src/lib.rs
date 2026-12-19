@@ -658,8 +658,6 @@ async fn resolve_via_ytdlp(video_id: &str) -> Result<Vec<StreamCandidate>, Provi
             .args([
                 "-f",
                 "140/251/bestaudio[ext=m4a]/bestaudio[acodec=opus]/bestaudio",
-                "--extractor-args",
-                "youtube:player_client=android_vr,web_music,mweb",
                 "--print",
                 "%(ext)s\t%(acodec)s\t%(abr)s\t%(asr)s\t%(url)s",
                 "--no-playlist",

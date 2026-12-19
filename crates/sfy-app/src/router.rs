@@ -66,13 +66,55 @@ fn variant_tags(title: &str) -> HashSet<&'static str> {
         .collect()
 }
 
+/// Strips soundtrack/noise suffixes like `(From "Badlapur")`, `[Official Audio]`,
+/// `(feat. X)`, or `- Remastered` so cross-provider matching finds the original track.
+pub fn clean_match_title(title: &str) -> String {
+    let mut s = title.to_string();
+    for (open, close) in [('(', ')'), ('[', ']')] {
+        let mut out = String::with_capacity(s.len());
+        let mut depth = 0usize;
+        for ch in s.chars() {
+            if ch == open {
+                depth += 1;
+                continue;
+            }
+            if ch == close && depth > 0 {
+                depth -= 1;
+                continue;
+            }
+            if depth == 0 {
+                out.push(ch);
+            }
+        }
+        if !out.trim().is_empty() {
+            s = out;
+        }
+    }
+    if let Some((head, _)) = s.split_once(" - ") {
+        if !head.trim().is_empty() {
+            s = head.to_string();
+        }
+    }
+    if let Some((head, _)) = s.split_once(" | ") {
+        if !head.trim().is_empty() {
+            s = head.to_string();
+        }
+    }
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// Confident match (`PLAN.md` Section 4.2):
 /// normalized title + artist agree AND duration within ~3s,
 /// AND never silently play a different version (live, remix, karaoke, slowed/sped up)
 /// unless the requested track also has that version tag.
 pub fn is_confident_match(target: &TrackMeta, candidate: &TrackMeta) -> bool {
-    let t_title = normalize_text(&target.title);
-    let c_title = normalize_text(&candidate.title);
+    let t_clean = clean_match_title(&target.title);
+    let c_clean = clean_match_title(&candidate.title);
+    let t_title = normalize_text(&t_clean);
+    let c_title = normalize_text(&c_clean);
+    if t_title.is_empty() || c_title.is_empty() {
+        return false;
+    }
     if !(c_title.contains(&t_title) || t_title.contains(&c_title)) {
         return false;
     }
@@ -388,28 +430,39 @@ impl ProviderRouter {
                     }
                 }
             } else {
+                let clean_title = clean_match_title(&track.title);
                 let artist_q = track.artists.first().map(|a| a.name.as_str()).unwrap_or("");
-                let q_text = format!("{} {}", track.title, artist_q).trim().to_string();
-                let page = match p
-                    .search(&SearchQuery {
-                        text: q_text,
-                        limit: 5,
-                        cursor: Cursor(None),
-                    })
-                    .await
-                {
-                    Ok(page) => page,
-                    Err(e) => {
-                        fallback_notes.push(format!("{pid} search failed: {e}"));
-                        last_err.get_or_insert(e);
+                let q_text = format!("{clean_title} {artist_q}").trim().to_string();
+                let mut matched = None;
+                for q in [q_text, clean_title] {
+                    if q.trim().is_empty() {
                         continue;
                     }
-                };
-                let Some(m) = page
-                    .items
-                    .into_iter()
-                    .find(|c| is_confident_match(track, c))
-                else {
+                    let page = match p
+                        .search(&SearchQuery {
+                            text: q,
+                            limit: 8,
+                            cursor: Cursor(None),
+                        })
+                        .await
+                    {
+                        Ok(page) => page,
+                        Err(e) => {
+                            fallback_notes.push(format!("{pid} search failed: {e}"));
+                            last_err.get_or_insert(e);
+                            continue;
+                        }
+                    };
+                    if let Some(m) = page
+                        .items
+                        .into_iter()
+                        .find(|c| is_confident_match(track, c))
+                    {
+                        matched = Some(m);
+                        break;
+                    }
+                }
+                let Some(m) = matched else {
                     fallback_notes.push(format!("{pid} no confident match for '{}'", track.title));
                     continue;
                 };
