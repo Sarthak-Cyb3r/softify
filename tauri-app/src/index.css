@@ -1,39 +1,39 @@
 @import "tailwindcss";
 
 :root {
-  --sf-bg-base: #09090B;
-  --sf-bg-elevated: #111114;
-  --sf-bg-surface: #18181C;
-  --sf-bg-surface-hover: #222228;
-  --sf-bg-accent-soft: rgba(255, 255, 255, 0.10);
-  --sf-border-subtle: rgba(255, 255, 255, 0.08);
-  --sf-border-strong: rgba(255, 255, 255, 0.16);
-  --sf-text-primary: #FAFAFA;
-  --sf-text-secondary: #A1A1AA;
-  --sf-text-muted: #71717A;
-  --sf-accent: #FAFAFA;
-  --sf-accent-hover: #E4E4E7;
-  --sf-accent-contrast: #09090B;
+  --sf-bg-base: #0C0C10;
+  --sf-bg-elevated: #141419;
+  --sf-bg-surface: #1A1A21;
+  --sf-bg-surface-hover: #23232C;
+  --sf-bg-accent-soft: rgba(255, 248, 240, 0.11);
+  --sf-border-subtle: rgba(255, 255, 255, 0.07);
+  --sf-border-strong: rgba(255, 255, 255, 0.14);
+  --sf-text-primary: #F5F5F7;
+  --sf-text-secondary: #A6A6B2;
+  --sf-text-muted: #767683;
+  --sf-accent: #F5F5F7;
+  --sf-accent-hover: #E5E5EA;
+  --sf-accent-contrast: #0C0C10;
   --sf-success: #34D399;
   --sf-danger: #F87171;
-  --sf-surface-sidebar: #0C0C0F;
-  --sf-surface-playerbar: #111114;
-  --sf-surface-card: #111114;
-  --sf-surface-card-hover: #18181C;
-  --sf-surface-pill: #18181C;
-  --sf-surface-input: #111114;
-  --sf-radius-sm: 10px;
-  --sf-radius-md: 14px;
-  --sf-radius-lg: 18px;
-  --sf-radius-xl: 24px;
+  --sf-surface-sidebar: #0F0F14;
+  --sf-surface-playerbar: #131318;
+  --sf-surface-card: #15151B;
+  --sf-surface-card-hover: #1C1C24;
+  --sf-surface-pill: #1C1C24;
+  --sf-surface-input: #14141A;
+  --sf-radius-sm: 12px;
+  --sf-radius-md: 16px;
+  --sf-radius-lg: 22px;
+  --sf-radius-xl: 26px;
   --sf-radius-pill: 9999px;
   --sf-font-editorial: "Plus Jakarta Sans", "Inter", sans-serif;
   --sf-font-display: "Plus Jakarta Sans", "Inter", sans-serif;
   --sf-font-sans: "Inter", -apple-system, sans-serif;
   --sf-font-mono: "JetBrains Mono", monospace;
-  --sf-grad-hero: linear-gradient(135deg, rgba(255, 255, 255, 0.04) 0%, rgba(17, 17, 20, 0.96) 55%, rgba(9, 9, 11, 1) 100%);
-  --sf-grad-artist: linear-gradient(135deg, #18181C 0%, #111114 55%, #09090B 100%);
-  --sf-grad-artwork-fallback: linear-gradient(145deg, #18181C 0%, #111114 55%, #09090B 100%);
+  --sf-grad-hero: linear-gradient(135deg, rgba(255, 232, 200, 0.05) 0%, rgba(21, 21, 27, 0.96) 55%, rgba(12, 12, 16, 1) 100%);
+  --sf-grad-artist: linear-gradient(135deg, #1C1C24 0%, #141419 55%, #0C0C10 100%);
+  --sf-grad-artwork-fallback: linear-gradient(145deg, #1E1E26 0%, #141419 55%, #0C0C10 100%);
   --sf-seasonal-tint: transparent;
 }
 
@@ -41,6 +41,9 @@
   body {
     font-family: var(--sf-font-sans);
     background-color: var(--sf-bg-base);
+    background-image:
+      radial-gradient(ellipse at 18% 0%, rgba(251, 191, 146, 0.055) 0%, transparent 50%),
+      radial-gradient(ellipse at 85% 95%, rgba(129, 140, 248, 0.05) 0%, transparent 52%);
     color: var(--sf-text-primary);
     overflow: hidden;
     -webkit-font-smoothing: antialiased;

@@ -375,7 +375,14 @@ pub fn parse_player_response(v: &Value) -> Result<Vec<StreamCandidate>, Provider
             },
             sample_rate_hz,
             bit_depth: None,
-            headers: vec![],
+            headers: vec![
+                (
+                    "User-Agent".into(),
+                    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36".into(),
+                ),
+                ("Referer".into(), "https://music.youtube.com/".into()),
+                ("Origin".into(), "https://music.youtube.com".into()),
+            ],
             needs_refresh: true,
         });
     }
@@ -555,7 +562,7 @@ impl MusicProvider for YtMusicProvider {
     ) -> Result<Vec<StreamCandidate>, ProviderError> {
         if let Ok(cache) = self.stream_cache.lock() {
             if let Some((ts, cands)) = cache.get(&id.0) {
-                if ts.elapsed().as_secs() < 60 {
+                if ts.elapsed().as_secs() < 15 {
                     return Ok(cands.clone());
                 }
             }
@@ -650,7 +657,9 @@ async fn resolve_via_ytdlp(video_id: &str) -> Result<Vec<StreamCandidate>, Provi
         let output = std::process::Command::new("yt-dlp")
             .args([
                 "-f",
-                "251/bestaudio[acodec=opus]/bestaudio[ext=webm]/bestaudio",
+                "140/251/bestaudio[ext=m4a]/bestaudio[acodec=opus]/bestaudio",
+                "--extractor-args",
+                "youtube:player_client=android_vr,web_music,mweb",
                 "--print",
                 "%(ext)s\t%(acodec)s\t%(abr)s\t%(asr)s\t%(url)s",
                 "--no-playlist",
@@ -702,7 +711,14 @@ async fn resolve_via_ytdlp(video_id: &str) -> Result<Vec<StreamCandidate>, Provi
             },
             sample_rate_hz,
             bit_depth: None,
-            headers: vec![],
+            headers: vec![
+                (
+                    "User-Agent".into(),
+                    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36".into(),
+                ),
+                ("Referer".into(), "https://music.youtube.com/".into()),
+                ("Origin".into(), "https://music.youtube.com".into()),
+            ],
             needs_refresh: true,
         }])
     })

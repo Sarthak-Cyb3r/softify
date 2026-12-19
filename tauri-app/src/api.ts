@@ -174,6 +174,12 @@ export const api = {
   closeSpotifyLogin: () => invoke<void>("close_spotify_login"),
   fetchSpotifyWebPlaylists: (input: string) =>
     invoke<SpotifyWebSessionDto>("fetch_spotify_web_playlists", { input }),
+  onSpotifySession: (
+    cb: (session: SpotifyWebSessionDto) => void
+  ): Promise<UnlistenFn> =>
+    listen<SpotifyWebSessionDto>("softify://spotify-session", (e) =>
+      cb(e.payload)
+    ),
   onImportProgress: (
     cb: (progress: { done: number; total: number }) => void
   ): Promise<UnlistenFn> =>

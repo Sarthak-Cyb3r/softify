@@ -501,8 +501,8 @@ impl SpatialEngine {
         }
 
         let phase_step = (2.0 * PI * self.eight_d_speed_hz) / (self.sample_rate as f32);
-        let feedback = 0.68 + self.reverb_room * 0.20;
-        let damp = 0.12 + self.reverb_damp * 0.52;
+        let feedback = 0.72 + self.reverb_room * 0.22;
+        let damp = 0.10 + self.reverb_damp * 0.48;
         let _max_itd_samples = 0.00068 * (self.sample_rate as f32);
         let itd_len = self.itd_buf_l.len();
         // ~130 Hz 1-pole high-pass coeff for keeping sub-bass drops out of reverb tank
@@ -608,7 +608,7 @@ impl SpatialEngine {
                 self.rev_hp_x1 = raw_mono;
                 self.rev_hp_y1 = hp_out;
 
-                let tank_in = hp_out * 0.065;
+                let tank_in = hp_out * 0.14;
                 let mut wet_l = 0.0;
                 let mut wet_r = 0.0;
                 for c in &mut self.combs_l {
@@ -623,8 +623,8 @@ impl SpatialEngine {
                 for a in &mut self.allpass_r {
                     wet_r = a.process(wet_r);
                 }
-                let dry = (1.0 - self.reverb_mix * 0.36).max(0.50);
-                let wet = self.reverb_mix * 0.58;
+                let dry = (1.0 - self.reverb_mix * 0.35).max(0.45);
+                let wet = self.reverb_mix * 1.15;
                 l = l * dry + wet_l * wet;
                 r = r * dry + wet_r * wet;
             }

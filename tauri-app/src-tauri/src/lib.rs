@@ -182,12 +182,51 @@ fn open_spotify_login(app: AppHandle) -> Result<(), String> {
     let parsed: tauri::Url = "https://open.spotify.com/"
         .parse()
         .map_err(|e| format!("Invalid Spotify URL: {e}"))?;
-    tauri::WebviewWindowBuilder::new(&app, "spotify-login", tauri::WebviewUrl::External(parsed))
-        .title("Sign in to Spotify — Softify Web Client")
-        .inner_size(980.0, 720.0)
-        .center()
-        .build()
-        .map_err(|e| e.to_string())?;
+    let login_win = tauri::WebviewWindowBuilder::new(
+        &app,
+        "spotify-login",
+        tauri::WebviewUrl::External(parsed.clone()),
+    )
+    .title("Sign in to Spotify — Softify Web Client")
+    .inner_size(980.0, 720.0)
+    .center()
+    .build()
+    .map_err(|e| e.to_string())?;
+
+    // Auto-extract the sp_dc session cookie once the user signs in on open.spotify.com.
+    let app_handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let mut last_sp_dc: Option<String> = None;
+        for _ in 0..240 {
+            tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+            let Some(win) = app_handle.get_webview_window("spotify-login") else {
+                break;
+            };
+            let sp_dc_opt = win
+                .cookies_for_url(parsed.clone())
+                .ok()
+                .and_then(|cookies| {
+                    cookies
+                        .into_iter()
+                        .find(|c| c.name() == "sp_dc")
+                        .map(|c| c.value().to_string())
+                })
+                .filter(|v| !v.is_empty());
+
+            if let Some(sp_dc) = sp_dc_opt {
+                if last_sp_dc.as_deref() == Some(sp_dc.as_str()) {
+                    continue;
+                }
+                last_sp_dc = Some(sp_dc.clone());
+                if let Ok(session) = fetch_spotify_web_playlists(sp_dc).await {
+                    let _ = app_handle.emit("softify://spotify-session", session);
+                    let _ = win.close();
+                    break;
+                }
+            }
+        }
+        let _ = login_win;
+    });
     Ok(())
 }
 

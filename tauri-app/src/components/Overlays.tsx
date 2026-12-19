@@ -371,6 +371,29 @@ export function SpotifyImportDialog({
   }, [open]);
 
   useEffect(() => {
+    if (!open) return;
+    let active = true;
+    let unlisten: (() => void) | null = null;
+    api
+      .onSpotifySession((session) => {
+        if (!active) return;
+        setWebSession(session);
+        setSelectedIds(session.playlists.map((p) => p.id));
+        setError(null);
+        setFetchingWeb(false);
+      })
+      .then((fn) => {
+        if (active) unlisten = fn;
+        else fn();
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [open]);
+
+  useEffect(() => {
     if (!loading) return;
     let active = true;
     let unlisten: (() => void) | null = null;
@@ -708,8 +731,7 @@ export function SpotifyImportDialog({
               ) : (
                 <div className="space-y-3.5">
                   <p className="text-xs text-[#A1A1AA] leading-relaxed">
-                    Sign in on Spotify&apos;s own web player. Softify never sees your password.
-                    Then paste your <code className="text-[#FAFAFA]">sp_dc</code> cookie or access token to load all your playlists.
+                    Sign in on Spotify&apos;s own web player. Softify detects your session automatically, closes the window, and loads all your playlists.
                   </p>
                   <button
                     type="button"
