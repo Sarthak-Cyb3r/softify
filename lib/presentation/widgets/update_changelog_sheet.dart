@@ -8,20 +8,29 @@ import '../theme/app_theme.dart';
 /// while using Apple Music / Liquid Glass aesthetics.
 class UpdateChangelogSheet extends StatelessWidget {
   final String version;
+  final String? releaseNotes;
 
   const UpdateChangelogSheet({
     super.key,
-    this.version = '4.0.3',
+    this.version = '5.0.0-pre.1',
+    this.releaseNotes,
   });
 
-  /// Displays the changelog modal sheet.
-  static Future<void> show(BuildContext context, {String version = '4.0.3'}) {
+  /// Displays the changelog modal sheet for a specific [version].
+  static Future<void> show(
+    BuildContext context, {
+    String version = '5.0.0-pre.1',
+    String? releaseNotes,
+  }) {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black.withValues(alpha: 0.75),
-      builder: (ctx) => UpdateChangelogSheet(version: version),
+      builder: (ctx) => UpdateChangelogSheet(
+        version: version,
+        releaseNotes: releaseNotes,
+      ),
     );
   }
 
@@ -154,7 +163,9 @@ class UpdateChangelogSheet extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'Spotify account sync, pure studio audio & high-res art',
+                                  releaseNotes != null && releaseNotes!.trim().isNotEmpty
+                                      ? 'Update notes fetched from GitHub Release'
+                                      : _subtitleForVersion(version),
                                   style: TextStyle(
                                     color: tokens.textSecondary,
                                     fontSize: 12.5,
@@ -175,93 +186,15 @@ class UpdateChangelogSheet extends StatelessWidget {
                     const SizedBox(height: 14),
                     const Divider(color: Color(0x1FFFFFFF), height: 1),
 
-                    // Scrollable Items List
+                    // Scrollable Items List (per-version dynamic notes + curated highlights)
                     Flexible(
                       child: ListView(
                         shrinkWrap: true,
                         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
                         children: [
-                          _buildChangelogCard(
-                            context: context,
-                            icon: Icons.memory_rounded,
-                            iconColor: const Color(0xFFFF7043),
-                            title: 'Native Rust Core Engine',
-                            description:
-                                'All non-UI heavy computation (DES 320kbps crypto, multi-threaded directory scanner, FFT audio spectrum) is executed in high-performance native Rust via C FFI.',
-                            badge: 'Rust Backend',
-                          ),
-                          _buildChangelogCard(
-                            context: context,
-                            icon: Icons.keyboard_rounded,
-                            iconColor: const Color(0xFF69F0AE),
-                            title: 'Zero-Conflict Desktop Shortcuts',
-                            description:
-                                'Typing "k", "j", "m", or arrow keys in search bars, playlist editors, and text fields now never triggers song skips or mutes. Hotkeys are automatically suspended during typing.',
-                            badge: 'Linux / Desktop',
-                          ),
-                          _buildChangelogCard(
-                            context: context,
-                            icon: Icons.track_changes_rounded,
-                            iconColor: const Color(0xFF40C4FF),
-                            title: 'Precision Audio Match & Anti-Mismatch',
-                            description:
-                                'Fixed wrong song stream resolution. Dual-catalog strict artist, title, and duration validation ensures you always hear the exact song selected with instant YouTube Music fallback.',
-                            badge: 'Stream Engine',
-                          ),
-                          _buildChangelogCard(
-                            context: context,
-                            icon: Icons.sync_alt_rounded,
-                            iconColor: const Color(0xFF1DB954),
-                            title: 'Spotify Library & Playlists Import',
-                            description:
-                                'Connect your Spotify account with 1-tap PKCE login to view and import your Liked Songs and personal playlists directly into Softify.',
-                            badge: 'Spotify Sync',
-                          ),
-                          _buildChangelogCard(
-                            context: context,
-                            icon: Icons.album_rounded,
-                            iconColor: const Color(0xFF40C4FF),
-                            title: 'High-Resolution Spotify Metadata',
-                            description:
-                                'Track titles, verified artists, albums, and authentic 640x640 album covers are borrowed directly from Spotify, eliminating low-res video thumbnails.',
-                            badge: 'Metadata',
-                          ),
-                          _buildChangelogCard(
-                            context: context,
-                            icon: Icons.verified_rounded,
-                            iconColor: const Color(0xFF69F0AE),
-                            title: 'Studio Audio & Anti-Remix Shield',
-                            description:
-                                'Strict studio audio matching rejects unwanted remixes, covers, lofi, and karaoke cuts, preserving authentic 320 Kbps studio master playback.',
-                            badge: 'Audio Engine',
-                          ),
-                          _buildChangelogCard(
-                            context: context,
-                            icon: Icons.graphic_eq_rounded,
-                            iconColor: const Color(0xFF4EDEA3),
-                            title: 'Real-Time Audio Quality Switching',
-                            description:
-                                'Switch between High (320kbps), Standard (160kbps), and Data Saver (96kbps) with instant hot-swapping and cellular bandwidth savings.',
-                            badge: 'Audio Engine',
-                          ),
-                          _buildChangelogCard(
-                            context: context,
-                            icon: Icons.translate_rounded,
-                            iconColor: const Color(0xFF40C4FF),
-                            title: 'Language-Personalized Moods',
-                            description:
-                                'Mood shelves automatically learn your listening language (Hindi, Punjabi, Tamil, Spanish, etc.) and bring songs in your favorite regional sounds.',
-                            badge: 'Taste Engine',
-                          ),
-                          _buildChangelogCard(
-                            context: context,
-                            icon: Icons.subtitles_rounded,
-                            iconColor: const Color(0xFFFFB74D),
-                            title: 'Kinetic Synced Lyrics',
-                            description:
-                                'Synchronized karaoke lyrics track along with every beat with multi-catalog fallback to prevent plain text lyrics.',
-                            badge: 'Lyrics',
-                          ),
+                          if (releaseNotes != null && releaseNotes!.trim().isNotEmpty)
+                            _buildReleaseNotesCard(releaseNotes!.trim(), accent),
+                          ..._cardsForVersion(context, version),
                         ],
                       ),
                     ),
@@ -301,6 +234,131 @@ class UpdateChangelogSheet extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  static String _subtitleForVersion(String version) {
+    if (version.startsWith('5.')) {
+      return 'Spatial Audio DSP, Shorebird OTA, Linux Auto-Update & Resume Fix';
+    }
+    return 'Spotify account sync, pure studio audio & high-res art';
+  }
+
+  Widget _buildReleaseNotesCard(String notes, Color accent) {
+    final lines = notes
+        .split('\n')
+        .map((l) => l.trim())
+        .where((l) => l.isNotEmpty)
+        .toList();
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: accent.withValues(alpha: 0.30), width: 0.9),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Release Highlights',
+            style: TextStyle(
+              color: accent,
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.3,
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (final line in lines)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                line.startsWith('-') || line.startsWith('*')
+                    ? '• ${line.substring(1).trim()}'
+                    : line,
+                style: const TextStyle(
+                  color: Color(0xFFE5ECE8),
+                  fontSize: 12.5,
+                  height: 1.4,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _cardsForVersion(BuildContext context, String version) {
+    if (version.startsWith('5.')) {
+      return [
+        _buildChangelogCard(
+          context: context,
+          icon: Icons.surround_sound_rounded,
+          iconColor: const Color(0xFF40C4FF),
+          title: 'Reverb, 8D, Dolby Atmos, 3D Spatial & Mono DSP',
+          description:
+              'Real-time tear-free audio engine with Reverb placed before 8D panning so echoes orbit around your head, 3D widening, Atmos-style surround tone, Mono downmix, and built-in peak limiter.',
+          badge: 'Spatial DSP',
+        ),
+        _buildChangelogCard(
+          context: context,
+          icon: Icons.auto_awesome_motion_rounded,
+          iconColor: const Color(0xFF69F0AE),
+          title: 'Automix & Resume Playback Fix',
+          description:
+              'Seamless crossfade/automix transitions and persistent playback position across restarts for both streamed and offline tracks.',
+          badge: 'Playback',
+        ),
+        _buildChangelogCard(
+          context: context,
+          icon: Icons.system_update_rounded,
+          iconColor: const Color(0xFFFFB74D),
+          title: 'Shorebird OTA + Smart Linux/Android Updater',
+          description:
+              'Instant Dart OTA patches on Android via Shorebird, automatic detection of newly uploaded APKs/tarballs on the same release tag, Linux self-update, and per-version update logs.',
+          badge: 'Updater',
+        ),
+        _buildChangelogCard(
+          context: context,
+          icon: Icons.cleaning_services_rounded,
+          iconColor: const Color(0xFFFF7043),
+          title: 'Cleaner Interface (QoL Hub Removed)',
+          description:
+              'Removed broken QoL Features Hub clutter across Settings, sidebar, and player bar so controls stay focused and responsive.',
+          badge: 'UI Polish',
+        ),
+      ];
+    }
+    return [
+      _buildChangelogCard(
+        context: context,
+        icon: Icons.memory_rounded,
+        iconColor: const Color(0xFFFF7043),
+        title: 'Native Rust Core Engine',
+        description:
+            'High-performance native Rust helper crate via C FFI for crypto, scanning, and DSP.',
+        badge: 'Rust Backend',
+      ),
+      _buildChangelogCard(
+        context: context,
+        icon: Icons.sync_alt_rounded,
+        iconColor: const Color(0xFF1DB954),
+        title: 'Spotify Library & Playlists Import',
+        description:
+            'Connect your Spotify account to view and import your Liked Songs and personal playlists.',
+        badge: 'Spotify Sync',
+      ),
+      _buildChangelogCard(
+        context: context,
+        icon: Icons.subtitles_rounded,
+        iconColor: const Color(0xFFFFB74D),
+        title: 'Kinetic Synced Lyrics',
+        description:
+            'Synchronized karaoke lyrics with multi-catalog fallback.',
+        badge: 'Lyrics',
+      ),
+    ];
   }
 
   Widget _buildChangelogCard({

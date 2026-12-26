@@ -25,6 +25,17 @@ class SoftifyLinuxAudioBackend {
   static double _currentLoudnessGain = 0.0;
   static bool _currentEnabled = true;
 
+  // Spatial & FX DSP state
+  static bool _reverbEnabled = false;
+  static double _reverbMix = 0.35; // 0.0..1.0
+  static bool _eightDEnabled = false;
+  static double _eightDSpeedHz = 0.18; // 0.05..0.60
+  static double _eightDDepth = 0.9; // 0.2..1.0
+  static bool _dolbyAtmosEnabled = false;
+  static bool _spatial3dEnabled = false;
+  static double _spatial3dWidth = 0.65; // 0.0..1.0
+  static bool _monoEnabled = false;
+
   static const List<double> frequencies = [
     31.0,
     62.0,
@@ -63,6 +74,32 @@ class SoftifyLinuxAudioBackend {
     }
   }
 
+  static Future<void> applySpatialFx({
+    required bool reverbEnabled,
+    required double reverbMix,
+    required bool eightDEnabled,
+    required double eightDSpeedHz,
+    required double eightDDepth,
+    required bool dolbyAtmosEnabled,
+    required bool spatial3dEnabled,
+    required double spatial3dWidth,
+    required bool monoEnabled,
+  }) async {
+    _reverbEnabled = reverbEnabled;
+    _reverbMix = reverbMix.clamp(0.0, 1.0);
+    _eightDEnabled = eightDEnabled;
+    _eightDSpeedHz = eightDSpeedHz.clamp(0.05, 0.8);
+    _eightDDepth = eightDDepth.clamp(0.1, 1.0);
+    _dolbyAtmosEnabled = dolbyAtmosEnabled;
+    _spatial3dEnabled = spatial3dEnabled;
+    _spatial3dWidth = spatial3dWidth.clamp(0.0, 1.0);
+    _monoEnabled = monoEnabled;
+
+    for (final player in _players.values) {
+      await _applyToPlayer(player);
+    }
+  }
+
   static Future<void> _applyToPlayer(Player player) async {
     if (player.platform is! NativePlayer) return;
     final nativePlayer = player.platform as NativePlayer;
@@ -72,6 +109,15 @@ class SoftifyLinuxAudioBackend {
       bassBoost: _currentBassBoost,
       loudnessGain: _currentLoudnessGain,
       enabled: _currentEnabled,
+      reverbEnabled: _reverbEnabled,
+      reverbMix: _reverbMix,
+      eightDEnabled: _eightDEnabled,
+      eightDSpeedHz: _eightDSpeedHz,
+      eightDDepth: _eightDDepth,
+      dolbyAtmosEnabled: _dolbyAtmosEnabled,
+      spatial3dEnabled: _spatial3dEnabled,
+      spatial3dWidth: _spatial3dWidth,
+      monoEnabled: _monoEnabled,
     );
 
     try {
@@ -84,27 +130,39 @@ class SoftifyLinuxAudioBackend {
     required double bassBoost,
     double loudnessGain = 0.0,
     required bool enabled,
+    bool reverbEnabled = false,
+    double reverbMix = 0.35,
+    bool eightDEnabled = false,
+    double eightDSpeedHz = 0.18,
+    double eightDDepth = 0.9,
+    bool dolbyAtmosEnabled = false,
+    bool spatial3dEnabled = false,
+    double spatial3dWidth = 0.65,
+    bool monoEnabled = false,
   }) {
-    if (!enabled) {
-      if (loudnessGain > 0.01) {
-        final gainDb = (loudnessGain * 6.0).toStringAsFixed(2);
-        return 'lavfi=[volume=${gainDb}dB]';
-      }
-      return '';
-    }
-
     final filters = <String>[];
-    bool hasNonZeroGain = bassBoost > 0.001;
+    final hasSpatialFx = reverbEnabled ||
+        eightDEnabled ||
+        dolbyAtmosEnabled ||
+        spatial3dEnabled ||
+        monoEnabled;
 
-    for (int i = 0; i < frequencies.length; i++) {
-      double g = (i < gains.length) ? gains[i] : 0.0;
-      if (i == 0) g += bassBoost * 5.0;
-      if (i == 1) g += bassBoost * 2.5;
-      if (g.abs() > 0.01) {
-        hasNonZeroGain = true;
+    if (enabled) {
+      bool hasNonZeroGain = bassBoost > 0.001;
+      final eqFilters = <String>[];
+      for (int i = 0; i < frequencies.length; i++) {
+        double g = (i < gains.length) ? gains[i] : 0.0;
+        if (i == 0) g += bassBoost * 5.0;
+        if (i == 1) g += bassBoost * 2.5;
+        if (g.abs() > 0.01) hasNonZeroGain = true;
+        final clampedGain = g.clamp(-15.0, 15.0);
+        eqFilters.add(
+          'equalizer=f=${frequencies[i].toInt()}:width_type=o:width=1:g=${clampedGain.toStringAsFixed(2)}',
+        );
       }
-      final clampedGain = g.clamp(-15.0, 15.0);
-      filters.add('equalizer=f=${frequencies[i].toInt()}:width_type=o:width=1:g=${clampedGain.toStringAsFixed(2)}');
+      if (hasNonZeroGain) {
+        filters.addAll(eqFilters);
+      }
     }
 
     if (loudnessGain > 0.01) {
@@ -112,10 +170,51 @@ class SoftifyLinuxAudioBackend {
       filters.add('volume=${gainDb}dB');
     }
 
-    if (!hasNonZeroGain && loudnessGain <= 0.01) {
-      return '';
+    // Gentle headroom trim before spatial stages to prevent clipping/tearing
+    if (hasSpatialFx) {
+      filters.add('volume=0.82');
     }
 
+    // 1. Dolby Atmos-style virtual surround tone + spacious stereo image
+    if (dolbyAtmosEnabled) {
+      filters.add('bass=g=3.2:f=95');
+      filters.add('treble=g=2.4:f=9500');
+      filters.add('extrastereo=m=1.65');
+    }
+
+    // 2. 3D Spatial stereo widening
+    if (spatial3dEnabled && spatial3dWidth > 0.01) {
+      final m = (1.15 + spatial3dWidth * 1.65).toStringAsFixed(2);
+      filters.add('extrastereo=m=$m');
+    }
+
+    // 3. Reverb BEFORE 8D so the reverb tail orbits cleanly with the 8D panner!
+    if (reverbEnabled && reverbMix > 0.01) {
+      final d1 = (0.18 + reverbMix * 0.28).clamp(0.05, 0.55).toStringAsFixed(2);
+      final d2 = (0.10 + reverbMix * 0.18).clamp(0.05, 0.40).toStringAsFixed(2);
+      filters.add('aecho=0.8:0.86:55|115:$d1|$d2');
+    }
+
+    // 4. 8D Audio smooth orbital auto-panning (strong L <-> R sweep)
+    if (eightDEnabled) {
+      final hz = eightDSpeedHz.clamp(0.05, 0.80).toStringAsFixed(2);
+      final amt = eightDDepth.clamp(0.20, 1.0).toStringAsFixed(2);
+      filters.add('apulsator=mode=sine:hz=$hz:amount=$amt:width=1.8');
+    }
+
+    // 5. Mono audio downmix (applied last before limiter for true mono output)
+    if (monoEnabled) {
+      filters.add('pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1');
+    }
+
+    // 6. Smooth peak limiter (eliminates tearing even at heavy reverb + bass)
+    if (hasSpatialFx || filters.isNotEmpty) {
+      filters.add('alimiter=limit=0.92:attack=5:release=60');
+    }
+
+    if (filters.isEmpty) {
+      return '';
+    }
     return 'lavfi=[${filters.join(',')}]';
   }
 }

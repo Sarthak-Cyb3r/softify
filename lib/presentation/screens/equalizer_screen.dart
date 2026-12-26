@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/equalizer_providers.dart';
+import '../providers/settings_providers.dart';
+import '../providers/spatial_fx_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/equalizer_curve_visualizer.dart';
 import '../widgets/shared/aurora_background.dart';
@@ -168,6 +170,8 @@ class EqualizerScreen extends ConsumerWidget {
                             const SizedBox(height: 16),
                             // Full width: 10-Band Sliders Console
                             _buildBandsCard(context, ref, tokens, eqState, eqNotifier),
+                            const SizedBox(height: 16),
+                            _buildSpatialAndAutomixCard(context, ref, tokens),
                             const SizedBox(height: 24),
                           ],
                         ),
@@ -195,6 +199,8 @@ class EqualizerScreen extends ConsumerWidget {
                       _buildBandsCard(context, ref, tokens, eqState, eqNotifier),
                       const SizedBox(height: 16),
                       _buildEnhancersCard(context, ref, tokens, eqState, eqNotifier),
+                      const SizedBox(height: 16),
+                      _buildSpatialAndAutomixCard(context, ref, tokens),
                       const SizedBox(height: 20),
                     ],
                   );
@@ -815,6 +821,163 @@ class EqualizerScreen extends ConsumerWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildSpatialAndAutomixCard(
+    BuildContext context,
+    WidgetRef ref,
+    AppTokens tokens,
+  ) {
+    final fx = ref.watch(spatialFxProvider);
+    final fxNotifier = ref.read(spatialFxProvider.notifier);
+    final crossfadeSec = ref.watch(crossfadeDurationProvider);
+
+    Widget fxToggle({
+      required IconData icon,
+      required String title,
+      required String subtitle,
+      required bool value,
+      required ValueChanged<bool> onChanged,
+    }) {
+      return SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        dense: true,
+        secondary: Icon(icon, color: value ? tokens.accent : tokens.textSecondary, size: 20),
+        title: Text(
+          title,
+          style: TextStyle(
+            color: tokens.textPrimary,
+            fontWeight: FontWeight.w600,
+            fontSize: 13.5,
+          ),
+        ),
+        subtitle: Text(
+          subtitle,
+          style: TextStyle(color: tokens.textSecondary, fontSize: 11.5),
+        ),
+        value: value,
+        activeColor: tokens.accent,
+        onChanged: onChanged,
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: tokens.isGlass ? const Color(0xCC161A18) : tokens.card,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: tokens.surfaceHighlight, width: 1),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Spatial Audio & Automix',
+            style: TextStyle(
+              color: tokens.textPrimary,
+              fontWeight: FontWeight.w700,
+              fontSize: 15,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'Peak-limited DSP chain: Atmos → 3D → Reverb → 8D → Mono',
+            style: TextStyle(color: tokens.textSecondary, fontSize: 11.5),
+          ),
+          const SizedBox(height: 10),
+          fxToggle(
+            icon: Icons.waves_rounded,
+            title: 'Studio Reverb',
+            subtitle: 'Warm hall ambience (orbits cleanly when 8D is active)',
+            value: fx.reverbEnabled,
+            onChanged: (v) => fxNotifier.update(fx.copyWith(reverbEnabled: v)),
+          ),
+          if (fx.reverbEnabled)
+            Slider(
+              value: fx.reverbMix,
+              min: 0.05,
+              max: 0.85,
+              activeColor: tokens.accent,
+              onChanged: (v) => fxNotifier.update(fx.copyWith(reverbMix: v)),
+            ),
+          fxToggle(
+            icon: Icons.rotate_right_rounded,
+            title: '8D Orbital Audio',
+            subtitle: 'Smooth left-right-back cranial pan around headphones',
+            value: fx.eightDEnabled,
+            onChanged: (v) => fxNotifier.update(fx.copyWith(eightDEnabled: v)),
+          ),
+          if (fx.eightDEnabled)
+            Slider(
+              value: fx.eightDSpeedHz,
+              min: 0.08,
+              max: 0.50,
+              activeColor: tokens.accent,
+              onChanged: (v) => fxNotifier.update(fx.copyWith(eightDSpeedHz: v)),
+            ),
+          fxToggle(
+            icon: Icons.surround_sound_rounded,
+            title: 'Dolby Atmos Surround',
+            subtitle: 'Deep bass warmth, crisp air & virtual surround stage',
+            value: fx.dolbyAtmosEnabled,
+            onChanged: (v) => fxNotifier.update(fx.copyWith(dolbyAtmosEnabled: v)),
+          ),
+          fxToggle(
+            icon: Icons.spatial_audio_off_rounded,
+            title: '3D Spatial Widening',
+            subtitle: 'Expands stereo soundstage beyond headphones',
+            value: fx.spatial3dEnabled,
+            onChanged: (v) => fxNotifier.update(fx.copyWith(spatial3dEnabled: v)),
+          ),
+          if (fx.spatial3dEnabled)
+            Slider(
+              value: fx.spatial3dWidth,
+              min: 0.1,
+              max: 1.0,
+              activeColor: tokens.accent,
+              onChanged: (v) => fxNotifier.update(fx.copyWith(spatial3dWidth: v)),
+            ),
+          fxToggle(
+            icon: Icons.hearing_rounded,
+            title: 'Mono Audio',
+            subtitle: 'Combine left & right channels into single balanced output',
+            value: fx.monoEnabled,
+            onChanged: (v) => fxNotifier.update(fx.copyWith(monoEnabled: v)),
+          ),
+          const Divider(color: Color(0x1FFFFFFF), height: 22),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Automix / Crossfade',
+                style: TextStyle(
+                  color: tokens.textPrimary,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13.5,
+                ),
+              ),
+              Text(
+                crossfadeSec > 0 ? '${crossfadeSec}s' : 'Off',
+                style: TextStyle(
+                  color: tokens.accent,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12.5,
+                ),
+              ),
+            ],
+          ),
+          Slider(
+            value: crossfadeSec.toDouble(),
+            min: 0,
+            max: 12,
+            divisions: 12,
+            activeColor: tokens.accent,
+            onChanged: (v) =>
+                ref.read(crossfadeDurationProvider.notifier).setDuration(v.round()),
+          ),
+        ],
       ),
     );
   }

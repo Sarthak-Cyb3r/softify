@@ -59,33 +59,31 @@ class GitHubReleaseUpdateChecker implements IUpdateChecker {
       for (final rel in releases) {
         if (rel is! Map<String, dynamic>) continue;
         final tagName = (rel['tag_name'] as String? ?? '').trim();
-        if (tagName.isEmpty || !isNewerVersion(tagName, effectiveCurrent)) {
-          continue;
-        }
+        if (tagName.isEmpty) continue;
 
         final releaseNotes = (rel['body'] as String? ?? '').trim();
         final assets = (rel['assets'] as List<dynamic>?) ?? [];
 
-        // Find primary APK asset: prioritize compact 64-bit ARM APK (arm64-v8a, ~19MB), fallback to Universal
-        dynamic apkAsset = assets.firstWhere(
-          (a) {
-            final name = (a['name'] as String? ?? '').toLowerCase();
-            return name.endsWith('.apk') &&
-                name.contains('arm64-v8a') &&
-                !name.contains('unaligned');
-          },
-          orElse: () => null,
-        );
-
-        apkAsset ??= assets.firstWhere(
-          (a) {
-            final name = (a['name'] as String? ?? '').toLowerCase();
-            return name.endsWith('.apk') && !name.contains('unaligned');
-          },
-          orElse: () => null,
-        );
-
-        if (apkAsset == null && !Platform.isAndroid) {
+        // Find primary asset: Android APK or Linux desktop tarball
+        dynamic apkAsset;
+        if (Platform.isAndroid) {
+          apkAsset = assets.firstWhere(
+            (a) {
+              final name = (a['name'] as String? ?? '').toLowerCase();
+              return name.endsWith('.apk') &&
+                  name.contains('arm64-v8a') &&
+                  !name.contains('unaligned');
+            },
+            orElse: () => null,
+          );
+          apkAsset ??= assets.firstWhere(
+            (a) {
+              final name = (a['name'] as String? ?? '').toLowerCase();
+              return name.endsWith('.apk') && !name.contains('unaligned');
+            },
+            orElse: () => null,
+          );
+        } else {
           apkAsset = assets.firstWhere(
             (a) {
               final name = (a['name'] as String? ?? '').toLowerCase();
@@ -99,7 +97,19 @@ class GitHubReleaseUpdateChecker implements IUpdateChecker {
 
         final downloadUrl = apkAsset['browser_download_url'] as String? ?? '';
         final apkSizeBytes = (apkAsset['size'] as num?)?.toInt() ?? 0;
+        final assetUpdatedAt = (apkAsset['updated_at'] as String? ?? '').trim();
+        final assetId = (apkAsset['id'] as num?)?.toInt() ?? 0;
         if (downloadUrl.isEmpty) continue;
+
+        final isNewerTag = isNewerVersion(tagName, effectiveCurrent);
+        final assetFingerprint = '$tagName:$assetId:$assetUpdatedAt:$apkSizeBytes';
+        final hasUpdatedAssetSameTag = !isNewerTag &&
+            _normalizeTag(tagName) == _normalizeTag(effectiveCurrent) &&
+            await _isNewAssetForSameTag(assetFingerprint);
+
+        if (!isNewerTag && !hasUpdatedAssetSameTag) {
+          continue;
+        }
 
         // Extract SHA-256 checksum from release description if available
         final shaMatch = RegExp(
@@ -131,7 +141,10 @@ class GitHubReleaseUpdateChecker implements IUpdateChecker {
     void Function(double progress)? onProgress,
   }) async {
     final tempDir = await getTemporaryDirectory();
-    final fileName = 'softify_update_${release.tagName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_')}.apk';
+    final safeTag = release.tagName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+    final fileName = Platform.isLinux
+        ? 'softify_update_$safeTag.tar.gz'
+        : 'softify_update_$safeTag.apk';
     final targetFile = File(p.join(tempDir.path, fileName));
 
     if (await targetFile.exists()) {
@@ -190,20 +203,24 @@ class GitHubReleaseUpdateChecker implements IUpdateChecker {
     _downloadedFilePath = targetFile.path;
     _lastReleaseTagName = release.tagName;
 
-    // Launch Android package installer (or open release URL on desktop)
+    // Launch Linux self-update or Android package installer
+    if (Platform.isLinux) {
+      await _installLinuxTarball(targetFile);
+      return;
+    }
     if (!Platform.isAndroid) {
       try {
         await launchUrl(
           Uri.parse(release.apkDownloadUrl.isNotEmpty
               ? release.apkDownloadUrl
-              : 'https://github.com/Sarthak-Cyb3r/softify/releases/latest'),
+              : 'https://github.com/Sarthak-Cyb3r/softify/releases'),
           mode: LaunchMode.externalApplication,
         );
         return;
       } catch (_) {
         throw const UpdateInstallException(
           UpdateInstallError.installFailed,
-          'Automatic installation is only supported on Android. Please install via GitHub releases.',
+          'Automatic installation is only supported on Android and Linux.',
         );
       }
     }
@@ -374,6 +391,74 @@ class GitHubReleaseUpdateChecker implements IUpdateChecker {
       if (r < c) return false;
     }
     return false;
+  }
+
+  static String _normalizeTag(String v) =>
+      v.trim().replaceFirst(RegExp(r'^[vV]'), '').toLowerCase();
+
+  Future<bool> _isNewAssetForSameTag(String fingerprint) async {
+    try {
+      final dir = await getApplicationSupportDirectory();
+      final marker = File(p.join(dir.path, 'last_update_asset.txt'));
+      if (!await marker.exists()) {
+        // First time seeing this tag — record baseline so we don't spam immediately.
+        await marker.writeAsString(fingerprint);
+        return false;
+      }
+      final prev = (await marker.readAsString()).trim();
+      if (prev.isEmpty || prev == fingerprint) {
+        return false;
+      }
+      await marker.writeAsString(fingerprint);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _installLinuxTarball(File archive) async {
+    final home = Platform.environment['HOME'] ?? '';
+    final appDir = p.join(home, '.local', 'share', 'softify');
+    final tmpDir = await getTemporaryDirectory();
+    final extractDir = Directory(p.join(tmpDir.path, 'softify_extract'));
+    if (await extractDir.exists()) {
+      await extractDir.delete(recursive: true);
+    }
+    await extractDir.create(recursive: true);
+
+    final tarRes = await Process.run('tar', [
+      '-xzf',
+      archive.path,
+      '-C',
+      extractDir.path,
+    ]);
+    if (tarRes.exitCode != 0) {
+      throw UpdateInstallException(
+        UpdateInstallError.installFailed,
+        'Failed to extract Linux update archive: ${tarRes.stderr}',
+      );
+    }
+
+    final bundleDir = Directory(p.join(extractDir.path, 'bundle'));
+    final srcDir = await bundleDir.exists() ? bundleDir : extractDir;
+    await Directory(appDir).create(recursive: true);
+
+    final copyRes = await Process.run('bash', [
+      '-c',
+      'rm -f "\$1/softify" && cp -rf "\$2/." "\$1/" && chmod +x "\$1/softify"',
+      '--',
+      appDir,
+      srcDir.path,
+    ]);
+    if (copyRes.exitCode != 0) {
+      throw UpdateInstallException(
+        UpdateInstallError.installFailed,
+        'Failed to install Linux update: ${copyRes.stderr}',
+      );
+    }
+    try {
+      await extractDir.delete(recursive: true);
+    } catch (_) {}
   }
 }
 

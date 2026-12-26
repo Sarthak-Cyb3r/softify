@@ -206,17 +206,6 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
                   ),
                   const SizedBox(height: 4),
                   _buildFeatureItem(
-                    icon: Icons.auto_awesome_rounded,
-                    label: 'QoL Features Hub (50+)',
-                    onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const QolFeaturesHubScreen(),
-                        ),
-                      );
-                    },
-                  ),
-                  _buildFeatureItem(
                     icon: Icons.tune_rounded,
                     label: 'Equalizer & DSP',
                     onTap: () {

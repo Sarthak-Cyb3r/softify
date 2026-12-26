@@ -99,6 +99,8 @@ class SoftifyAudioHandler extends BaseAudioHandler
   StreamInfo? get currentStreamInfo => _currentStreamInfoSubject.value;
 
   Timer? _saveQueueDebounceTimer;
+  DateTime _lastPersistedAt = DateTime.fromMillisecondsSinceEpoch(0);
+  Duration? _pendingResumePosition;
   Timer? _sleepTimer;
   Timer? _sleepTicker;
   DateTime? _sleepTargetTime;
@@ -400,9 +402,16 @@ class SoftifyAudioHandler extends BaseAudioHandler
       },
     );
 
-    // Listen to position for automatic DJ crossfade & speculative standby pre-warming
+    // Listen to position for automatic DJ crossfade, speculative standby pre-warming & resume persistence
     _crossfadePositionSubscription = _player.positionStream.listen((pos) {
       if (_isTransitioningTrack) return;
+      if (_player.playing && pos > Duration.zero) {
+        final now = DateTime.now();
+        if (now.difference(_lastPersistedAt) >= const Duration(seconds: 5)) {
+          _lastPersistedAt = now;
+          unawaited(_saveQueueStateImmediately());
+        }
+      }
       final dur = _player.duration ?? currentTrack?.duration;
       if (dur != null) {
         // 1. Speculative prefetch triggers proactively at pos >= dur - 25s
@@ -633,7 +642,9 @@ class SoftifyAudioHandler extends BaseAudioHandler
     if (_player.processingState == ProcessingState.idle ||
         _player.processingState == ProcessingState.completed ||
         (!_player.playing && _player.processingState != ProcessingState.ready)) {
-      await _playCurrentIndex();
+      final resumePos = _pendingResumePosition;
+      _pendingResumePosition = null;
+      await _playCurrentIndex(initialPosition: resumePos);
     } else {
       await _player.play();
     }
@@ -1749,10 +1760,13 @@ class SoftifyAudioHandler extends BaseAudioHandler
 
   Future<void> _saveQueueStateImmediately() async {
     if (_queue.isNotEmpty && _currentIndex >= 0) {
+      final posToSave = (_player.position > Duration.zero)
+          ? _player.position
+          : (_pendingResumePosition ?? Duration.zero);
       await _libraryRepo.saveQueueState(
         _queue,
         _currentIndex,
-        _player.position,
+        posToSave,
       );
     }
   }
@@ -1765,9 +1779,21 @@ class SoftifyAudioHandler extends BaseAudioHandler
         _queue.addAll(state.tracks);
         _unshuffledQueue = List.from(state.tracks);
         _currentIndex = state.currentIndex.clamp(0, _queue.length - 1);
+        _pendingResumePosition =
+            state.position > Duration.zero ? state.position : null;
         _syncQueueState();
 
-        // Pre-seek without auto-playing
+        // Expose saved position immediately so UI shows real timestamp instead of 0:00
+        if (state.position > Duration.zero) {
+          playbackState.add(
+            playbackState.value.copyWith(
+              updatePosition: state.position,
+              bufferedPosition: state.position,
+            ),
+          );
+        }
+
+        // Pre-seek without auto-playing for downloaded tracks
         if (currentTrack != null) {
           final downloadedFilePath =
               await _downloadRepo.getDownloadedFilePath(currentTrack!.id);
@@ -1776,6 +1802,7 @@ class SoftifyAudioHandler extends BaseAudioHandler
               downloadedFilePath,
               initialPosition: state.position,
             );
+            _pendingResumePosition = null;
           }
         }
       }
