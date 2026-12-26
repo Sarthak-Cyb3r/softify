@@ -506,12 +506,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     final eqState = ref.watch(equalizerProvider);
                     return ListTile(
                       leading: Icon(Icons.equalizer, color: tokens.accent),
-                      title: const Text('Equalizer',
+                      title: const Text('Audio Lab',
                           style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
                       subtitle: Text(
                         eqState.enabled
-                            ? 'Active • ${eqState.currentPreset}${eqState.bassBoost > 0 ? " • Bass +${(eqState.bassBoost * 5).toStringAsFixed(1)}dB" : ""}'
-                            : 'Off',
+                            ? 'Equalizer (${eqState.currentPreset}) · 3D Sims · 8D · Reverb · Automix'
+                            : 'Equalizer, 3D Sims, 8D, Reverb, Atmos & Automix',
                         style: TextStyle(color: tokens.textSecondary, fontSize: 13),
                       ),
                       trailing: Icon(Icons.chevron_right, color: tokens.textSecondary),

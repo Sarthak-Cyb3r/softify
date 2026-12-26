@@ -85,20 +85,23 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: _bg,
-      body: SafeArea(
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 220),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          child: switch (_page) {
-            _LabPage.hub => _buildHub(context),
-            _LabPage.equalizer => _buildEqualizer(context),
-            _LabPage.fx => _buildFx(context),
-            _LabPage.transition => _buildTransition(context),
-            _LabPage.audiopass => _buildAudioPass(context),
-          },
+    return SliderTheme(
+      data: _sleekSliderTheme(context),
+      child: Scaffold(
+        backgroundColor: _bg,
+        body: SafeArea(
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            child: switch (_page) {
+              _LabPage.hub => _buildHub(context),
+              _LabPage.equalizer => _buildEqualizer(context),
+              _LabPage.fx => _buildFx(context),
+              _LabPage.transition => _buildTransition(context),
+              _LabPage.audiopass => _buildAudioPass(context),
+            },
+          ),
         ),
       ),
     );
@@ -122,14 +125,55 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
   }
 
   Widget _whiteToggle(bool value, ValueChanged<bool> onChanged) {
-    return Switch(
-      value: value,
-      activeColor: Colors.black,
-      activeTrackColor: Colors.white,
-      inactiveThumbColor: const Color(0xFFB0B0B8),
-      inactiveTrackColor: const Color(0xFF2C2C30),
-      trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
-      onChanged: onChanged,
+    // Matches the exact Mochy pill toggle: muted slate track + crisp white thumb when ON
+    return GestureDetector(
+      onTap: () => onChanged(!value),
+      behavior: HitTestBehavior.opaque,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        width: 48,
+        height: 28,
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          color: value ? const Color(0xFF4F5158) : const Color(0xFF232327),
+          border: Border.all(
+            color: value ? const Color(0x33FFFFFF) : const Color(0x18FFFFFF),
+            width: 0.8,
+          ),
+        ),
+        child: AnimatedAlign(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+          child: Container(
+            width: 22,
+            height: 22,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: value ? Colors.white : const Color(0xFF7A7C84),
+              boxShadow: value
+                  ? const [BoxShadow(color: Color(0x40000000), blurRadius: 4, offset: Offset(0, 1))]
+                  : null,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  SliderThemeData _sleekSliderTheme(BuildContext context, {Color active = Colors.white}) {
+    return SliderTheme.of(context).copyWith(
+      trackHeight: 4.5,
+      activeTrackColor: active,
+      inactiveTrackColor: const Color(0xFF323237),
+      thumbColor: active,
+      overlayColor: active.withValues(alpha: 0.14),
+      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5.5),
+      overlayShape: const RoundSliderOverlayShape(overlayRadius: 10),
+      trackShape: const RoundedRectSliderTrackShape(),
+      padding: const EdgeInsets.symmetric(vertical: 6),
     );
   }
 
@@ -1554,16 +1598,38 @@ class _RadarPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
     final r = size.width / 2 - 12;
-    canvas.drawCircle(center, r, Paint()..color = Colors.white12..style = PaintingStyle.stroke..strokeWidth = 1.4);
-    canvas.drawCircle(center, r * 0.58, Paint()..color = const Color(0x0FFFFFFF)..style = PaintingStyle.stroke..strokeWidth = 1.0);
-    canvas.drawCircle(center, 14, Paint()..color = const Color(0xFF1D1D20));
-    canvas.drawCircle(center, 4, Paint()..color = Colors.white70);
+    canvas.drawCircle(center, r, Paint()..color = Colors.white12..style = PaintingStyle.stroke..strokeWidth = 1.2);
+    canvas.drawCircle(center, r * 0.62, Paint()..color = const Color(0x0DFFFFFF)..style = PaintingStyle.stroke..strokeWidth = 1.0);
+    // Subtle crosshairs
+    final cross = Paint()..color = const Color(0x0DFFFFFF)..strokeWidth = 1.0;
+    canvas.drawLine(Offset(center.dx - r, center.dy), Offset(center.dx + r, center.dy), cross);
+    canvas.drawLine(Offset(center.dx, center.dy - r), Offset(center.dx, center.dy + r), cross);
+
+    // Glowing trail arc when active
+    if (active) {
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: r),
+        angle - 0.9,
+        0.9,
+        false,
+        Paint()
+          ..color = Colors.white.withValues(alpha: 0.45)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.6
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+
+    // Center listener head circle
+    canvas.drawCircle(center, 15, Paint()..color = const Color(0xFF1D1D20));
+    canvas.drawCircle(center, 15, Paint()..color = Colors.white12..style = PaintingStyle.stroke..strokeWidth = 1.0);
+    canvas.drawCircle(center, 3.8, Paint()..color = Colors.white70);
 
     final orb = Offset(center.dx + math.cos(angle) * r, center.dy + math.sin(angle) * r);
     if (active) {
-      canvas.drawCircle(orb, 11, Paint()..color = Colors.white.withValues(alpha: 0.25));
+      canvas.drawCircle(orb, 10, Paint()..color = Colors.white.withValues(alpha: 0.22));
     }
-    canvas.drawCircle(orb, 5.5, Paint()..color = active ? Colors.white : Colors.white38);
+    canvas.drawCircle(orb, 5.0, Paint()..color = active ? Colors.white : Colors.white38);
   }
 
   @override
@@ -1646,11 +1712,16 @@ class _CubeRoomPainter extends CustomPainter {
     final p = Paint()
       ..color = active ? Colors.white38 : Colors.white24
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.1;
+      ..strokeWidth = 1.0;
+    final dropP = Paint()
+      ..color = Colors.white12
+      ..strokeWidth = 0.8;
     final cx = size.width / 2;
     final cy = size.height / 2;
-    final f = Rect.fromCenter(center: Offset(cx - 10, cy + 4), width: 108, height: 64);
-    final b = Rect.fromCenter(center: Offset(cx + 12, cy - 6), width: 92, height: 54);
+    final w = math.min(size.width * 0.56, 150.0);
+    final h = math.min(size.height * 0.52, 68.0);
+    final f = Rect.fromCenter(center: Offset(cx - 12, cy + 8), width: w, height: h);
+    final b = Rect.fromCenter(center: Offset(cx + 12, cy - 8), width: w * 0.84, height: h * 0.84);
     canvas.drawRect(f, p);
     canvas.drawRect(b, p);
     canvas.drawLine(f.topLeft, b.topLeft, p);
@@ -1659,17 +1730,20 @@ class _CubeRoomPainter extends CustomPainter {
     canvas.drawLine(f.bottomRight, b.bottomRight, p);
 
     final nodes = <(Offset, Color)>[
-      (Offset(cx - 32, cy - 8), const Color(0xFF38BDF8)),
-      (Offset(cx - 10, cy + 28), const Color(0xFFFACC15)),
-      (Offset(cx + 22, cy - 10), const Color(0xFF4ADE80)),
-      (Offset(cx + 4, cy + 4), Colors.white),
-      (Offset(cx + 10, cy - 20), const Color(0xFFF472B6)),
+      (Offset(cx - w * 0.28, cy - 6), const Color(0xFF38BDF8)),
+      (Offset(cx - w * 0.14, cy + h * 0.30), const Color(0xFFFACC15)),
+      (Offset(cx + w * 0.22, cy - 10), const Color(0xFF4ADE80)),
+      (Offset(cx + 2, cy + 2), Colors.white),
+      (Offset(cx + 14, cy - h * 0.28), const Color(0xFFF472B6)),
     ];
     for (final n in nodes) {
+      final floorY = f.bottom - 6;
+      canvas.drawLine(n.$1, Offset(n.$1.dx, floorY), dropP);
+      canvas.drawCircle(Offset(n.$1.dx, floorY), 4, Paint()..color = n.$2.withValues(alpha: 0.18));
       if (active) {
-        canvas.drawCircle(n.$1, 9, Paint()..color = n.$2.withValues(alpha: 0.30));
+        canvas.drawCircle(n.$1, 9, Paint()..color = n.$2.withValues(alpha: 0.28));
       }
-      canvas.drawCircle(n.$1, 4.5, Paint()..color = n.$2);
+      canvas.drawCircle(n.$1, 4.2, Paint()..color = n.$2);
     }
   }
 
