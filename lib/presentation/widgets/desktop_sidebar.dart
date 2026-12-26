@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/player_providers.dart';
 import '../providers/settings_providers.dart';
-import '../screens/equalizer_screen.dart';
+import '../screens/audio_lab_screen.dart';
 import '../theme/app_theme.dart';
 import 'lyrics_view.dart';
 import 'wrapped_insights_dialog.dart';
@@ -207,11 +207,11 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
                   const SizedBox(height: 4),
                   _buildFeatureItem(
                     icon: Icons.tune_rounded,
-                    label: 'Equalizer & DSP',
+                    label: 'Audio Lab & DSP',
                     onTap: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(
-                          builder: (_) => const EqualizerScreen(),
+                          builder: (_) => const AudioLabScreen(),
                         ),
                       );
                     },

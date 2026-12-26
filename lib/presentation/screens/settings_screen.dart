@@ -27,7 +27,7 @@ import '../theme/app_theme.dart';
 import '../widgets/shared/app_surface.dart';
 import '../widgets/shared/aurora_background.dart';
 import 'debug_metrics_screen.dart';
-import 'equalizer_screen.dart';
+import 'audio_lab_screen.dart';
 import 'music_screensaver_screen.dart';
 import 'onboarding_screen.dart';
 import '../providers/spotify_import_providers.dart';
@@ -518,7 +518,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       onTap: () {
                         Navigator.push(
                           context,
-                          MaterialPageRoute(builder: (_) => const EqualizerScreen()),
+                          MaterialPageRoute(builder: (_) => const AudioLabScreen()),
                         );
                       },
                     );
