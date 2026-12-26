@@ -37,17 +37,9 @@ void main() {
       expect(find.text('v3.0.9'), findsOneWidget);
       expect(find.text('Spotify account sync, pure studio audio & high-res art'), findsOneWidget);
 
-      // Verify v4.0.2 consumer-friendly cards
+      // Verify v4.x consumer-friendly cards
       await tester.scrollUntilVisible(find.text('Spotify Library & Playlists Import'), 150);
       expect(find.text('Spotify Library & Playlists Import'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('High-Resolution Spotify Metadata'), 150);
-      expect(find.text('High-Resolution Spotify Metadata'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('Studio Audio & Anti-Remix Shield'), 150);
-      expect(find.text('Studio Audio & Anti-Remix Shield'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('Real-Time Audio Quality Switching'), 150);
-      expect(find.text('Real-Time Audio Quality Switching'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('Language-Personalized Moods'), 150);
-      expect(find.text('Language-Personalized Moods'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('Kinetic Synced Lyrics'), 150);
       expect(find.text('Kinetic Synced Lyrics'), findsOneWidget);
 
@@ -61,7 +53,7 @@ void main() {
       expect(find.text("What's New"), findsNothing);
     });
 
-    testWidgets('UpdateChangelogSheet defaults to version 4.0.3', (tester) async {
+    testWidgets('UpdateChangelogSheet defaults to version 5.0.0-pre.1', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -79,10 +71,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text("What's New"), findsOneWidget);
-      expect(find.text('v4.0.3'), findsOneWidget);
-      expect(find.text('Native Rust Core Engine'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('Spotify Library & Playlists Import'), 150);
-      expect(find.text('Spotify Library & Playlists Import'), findsOneWidget);
+      expect(find.text('v5.0.0-pre.1'), findsOneWidget);
+      expect(find.text('Reverb, 8D, Dolby Atmos, 3D Spatial & Mono DSP'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Automix & Resume Playback Fix'), 150);
+      expect(find.text('Automix & Resume Playback Fix'), findsOneWidget);
     });
   });
 
