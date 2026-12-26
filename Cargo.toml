@@ -1,5 +1,6 @@
 [workspace]
 resolver = "2"
+exclude = ["native_core"]
 members = [
     "crates/sfy-domain",
     "crates/sfy-ports",
