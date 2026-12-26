@@ -113,7 +113,6 @@ class SpatialFxNotifier extends StateNotifier<SpatialFxState> {
         reverbDampPct: 45,
         monoEnabled: state.monoEnabled,
       );
-      return;
     }
     if (Platform.isLinux) {
       await SoftifyLinuxAudioBackend.applySpatialFx(
