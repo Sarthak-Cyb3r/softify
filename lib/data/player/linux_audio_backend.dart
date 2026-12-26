@@ -172,34 +172,43 @@ class SoftifyLinuxAudioBackend {
 
     // Gentle headroom trim before spatial stages to prevent clipping/tearing
     if (hasSpatialFx) {
-      filters.add('volume=0.82');
+      filters.add('volume=-3.0dB');
     }
 
-    // 1. Dolby Atmos-style virtual surround tone + spacious stereo image
+    // 1. Dolby Atmos-style virtual surround tone (warm sub + silky air)
     if (dolbyAtmosEnabled) {
-      filters.add('bass=g=3.2:f=95');
-      filters.add('treble=g=2.4:f=9500');
-      filters.add('extrastereo=m=1.65');
+      filters.add('bass=g=2.6:f=85:w=0.7');
+      filters.add('treble=g=2.0:f=9500:w=0.7');
     }
 
-    // 2. 3D Spatial stereo widening
-    if (spatial3dEnabled && spatial3dWidth > 0.01) {
-      final m = (1.15 + spatial3dWidth * 1.65).toStringAsFixed(2);
-      filters.add('extrastereo=m=$m');
+    // 2. Unified stereo widening (never stack two extrastereo filters!)
+    if (dolbyAtmosEnabled || (spatial3dEnabled && spatial3dWidth > 0.01)) {
+      final double slev = dolbyAtmosEnabled && spatial3dEnabled
+          ? (1.28 + spatial3dWidth * 0.55).clamp(1.1, 1.85)
+          : (spatial3dEnabled
+              ? (1.15 + spatial3dWidth * 0.70).clamp(1.1, 1.85)
+              : 1.38);
+      filters.add('stereotools=mlev=0.96:slev=${slev.toStringAsFixed(2)}');
     }
 
-    // 3. Reverb BEFORE 8D so the reverb tail orbits cleanly with the 8D panner!
+    // 3. Lush diffused studio reverb BEFORE 8D so the reverb tail orbits cleanly
+    //    4 prime-spaced taps (37/67/113/173 ms) + subtle warmth damping (no metallic slapback)
     if (reverbEnabled && reverbMix > 0.01) {
-      final d1 = (0.18 + reverbMix * 0.28).clamp(0.05, 0.55).toStringAsFixed(2);
-      final d2 = (0.10 + reverbMix * 0.18).clamp(0.05, 0.40).toStringAsFixed(2);
-      filters.add('aecho=0.8:0.86:55|115:$d1|$d2');
+      final m = reverbMix.clamp(0.05, 0.90);
+      final d1 = (0.14 + m * 0.24).clamp(0.05, 0.42).toStringAsFixed(2);
+      final d2 = (0.11 + m * 0.20).clamp(0.04, 0.36).toStringAsFixed(2);
+      final d3 = (0.08 + m * 0.16).clamp(0.03, 0.28).toStringAsFixed(2);
+      final d4 = (0.05 + m * 0.12).clamp(0.02, 0.22).toStringAsFixed(2);
+      final outGain = (0.82 - m * 0.10).clamp(0.68, 0.88).toStringAsFixed(2);
+      filters.add('aecho=0.80:$outGain:37|67|113|173:$d1|$d2|$d3|$d4');
+      filters.add('lowpass=f=7800');
     }
 
-    // 4. 8D Audio smooth orbital auto-panning (strong L <-> R sweep)
+    // 4. True 180-deg opposite-phase 8D orbital auto-panning (smooth L <-> R sweep)
     if (eightDEnabled) {
-      final hz = eightDSpeedHz.clamp(0.05, 0.80).toStringAsFixed(2);
-      final amt = eightDDepth.clamp(0.20, 1.0).toStringAsFixed(2);
-      filters.add('apulsator=mode=sine:hz=$hz:amount=$amt:width=1.8');
+      final hz = eightDSpeedHz.clamp(0.06, 0.65).toStringAsFixed(2);
+      final amt = eightDDepth.clamp(0.35, 1.0).toStringAsFixed(2);
+      filters.add('apulsator=mode=sine:hz=$hz:amount=$amt:offset_l=0:offset_r=0.5');
     }
 
     // 5. Mono audio downmix (applied last before limiter for true mono output)
@@ -207,9 +216,9 @@ class SoftifyLinuxAudioBackend {
       filters.add('pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1');
     }
 
-    // 6. Smooth peak limiter (eliminates tearing even at heavy reverb + bass)
+    // 6. Clean peak limiter with level=disabled (prevents FFmpeg auto-gain pumping & tearing!)
     if (hasSpatialFx || filters.isNotEmpty) {
-      filters.add('alimiter=limit=0.92:attack=5:release=60');
+      filters.add('alimiter=limit=0.94:attack=7:release=80:level=disabled');
     }
 
     if (filters.isEmpty) {
