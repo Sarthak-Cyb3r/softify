@@ -6,7 +6,7 @@ import '../providers/equalizer_providers.dart';
 import '../providers/settings_providers.dart';
 import '../providers/spatial_fx_provider.dart';
 
-enum _LabPage { hub, equalizer, fx, transition }
+enum _LabPage { hub, equalizer, fx, transition, audiopass }
 
 enum _EqTab { graph, bands, autoeq }
 
@@ -38,6 +38,24 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
   int _tempoMatch = 2; // 0 Off, 1 Gentle, 2 Full
   bool _alwaysMix = true;
   bool _gaplessAlbums = true;
+  bool _gaplessNoCrossfade = false;
+  int _transitionStyle = 2; // 0 Auto, 1 Manual, 2 CrossMix
+  bool _enableFade = false;
+  double _fadeLengthSec = 2.0;
+  bool _loudnessOn = false;
+  bool _normalizationOn = false;
+  int _replayGainMode = 0; // 0 Track, 1 Album
+  double _preampDb = 0.0;
+  bool _autoPreamp = false;
+  bool _crossfeedEnabled = false;
+  int _crossfeedPreset = 1; // 0 Light, 1 Natural, 2 Strong
+  bool _exponentialVolume = false;
+  String _autoEqQuery = '';
+  double _nodeQ = 1.41;
+  int _nodeType = 1; // 0 Low shelf, 1 Peak, 2 High shelf
+  bool _dacAutoUse = false;
+  bool _hiRes32Bit = false;
+  bool _bitPerfect = false;
 
   static const _nodeColors = <Color>[
     Color(0xFFF472B6),
@@ -79,6 +97,7 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
             _LabPage.equalizer => _buildEqualizer(context),
             _LabPage.fx => _buildFx(context),
             _LabPage.transition => _buildTransition(context),
+            _LabPage.audiopass => _buildAudioPass(context),
           },
         ),
       ),
@@ -181,9 +200,17 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
         _wideBentoCard(
           icon: Icons.graphic_eq_rounded,
           title: 'Transition & Automix',
-          subtitle: crossfade > 0 ? 'Crossmix · ${crossfade}s overlap' : 'Gapless playback',
+          subtitle: crossfade > 0 ? 'CROSSMIX · ${crossfade}s overlap' : 'Gapless playback',
           onTap: () => setState(() => _page = _LabPage.transition),
           decor: _WaveformDecor(),
+        ),
+        const SizedBox(height: 12),
+        _wideBentoCard(
+          icon: Icons.usb_rounded,
+          title: 'Audio Pass',
+          subtitle: 'DAC & Signal Path · NOT CONNECTED',
+          onTap: () => setState(() => _page = _LabPage.audiopass),
+          decor: _SignalDecor(),
         ),
         const SizedBox(height: 20),
         // Quick status summary card
@@ -430,7 +457,13 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
           ),
         ),
         const SizedBox(height: 18),
-        if (_eqTab == _EqTab.graph) _buildGraphEditor(eq, eqNotifier),
+        if (_eqTab == _EqTab.graph) ...[
+          _buildGraphEditor(eq, eqNotifier),
+          const SizedBox(height: 14),
+          _buildSelectedNodeCard(eq, eqNotifier),
+          const SizedBox(height: 14),
+          _buildPreampCard(),
+        ],
         if (_eqTab == _EqTab.bands) _buildBandsEditor(eq, eqNotifier),
         if (_eqTab == _EqTab.autoeq) _buildAutoEqList(eqNotifier),
       ],
@@ -524,7 +557,75 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
     );
   }
 
-  Widget _buildBandsEditor(EqualizerState eq, EqualizerNotifier eqNotifier) {
+  Widget _buildSelectedNodeCard(EqualizerState eq, EqualizerNotifier eqNotifier) {
+    final g = _selectedBand < eq.bandGains.length ? eq.bandGains[_selectedBand] : 0.0;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: _card,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: _border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${_freqLabels[_selectedBand]}Hz node',
+            style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700),
+          ),
+          Text(
+            '${_nodeType == 0 ? 'low shelf' : _nodeType == 1 ? 'peak' : 'high shelf'} · Q ${_nodeQ.toStringAsFixed(1)} · ${g >= 0 ? '+' : ''}${g.toStringAsFixed(1)} dB',
+            style: const TextStyle(color: _muted, fontSize: 11.5),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(color: _well, borderRadius: BorderRadius.circular(22)),
+            child: Row(
+              children: [
+                _segTab('Low shelf', _nodeType == 0, () => setState(() => _nodeType = 0)),
+                _segTab('Peak', _nodeType == 1, () => setState(() => _nodeType = 1)),
+                _segTab('High shelf', _nodeType == 2, () => setState(() => _nodeType = 2)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text('GAIN', style: TextStyle(color: _muted, fontSize: 11, fontWeight: FontWeight.w700)),
+              Text('${g >= 0 ? '+' : ''}${g.toStringAsFixed(1)} dB', style: const TextStyle(color: Colors.white, fontSize: 12)),
+            ],
+          ),
+          Slider(
+            value: g.clamp(-12.0, 12.0),
+            min: -12,
+            max: 12,
+            activeColor: _nodeColors[_selectedBand % _nodeColors.length],
+            inactiveColor: Colors.white12,
+            onChanged: (v) => eqNotifier.setBandGain(_selectedBand, v),
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text('Q FACTOR', style: TextStyle(color: _muted, fontSize: 11, fontWeight: FontWeight.w700)),
+              Text(_nodeQ.toStringAsFixed(2), style: const TextStyle(color: Colors.white, fontSize: 12)),
+            ],
+          ),
+          Slider(
+            value: _nodeQ,
+            min: 0.4,
+            max: 6.0,
+            activeColor: Colors.white,
+            inactiveColor: Colors.white12,
+            onChanged: (v) => setState(() => _nodeQ = v),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPreampCard() {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -534,50 +635,131 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
       ),
       child: Column(
         children: [
-          for (int i = 0; i < 10; i++)
-            Row(
-              children: [
-                SizedBox(
-                  width: 38,
-                  child: Text(
-                    _freqLabels[i],
-                    style: TextStyle(color: _nodeColors[i], fontWeight: FontWeight.w700, fontSize: 12),
-                  ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text('Preamp', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14.5)),
+              Text('${_preampDb >= 0 ? '+' : ''}${_preampDb.toStringAsFixed(1)} dB', style: const TextStyle(color: _muted, fontSize: 12.5)),
+            ],
+          ),
+          Slider(
+            value: _preampDb,
+            min: -12,
+            max: 12,
+            activeColor: Colors.white,
+            inactiveColor: Colors.white12,
+            onChanged: (v) => setState(() => _preampDb = v),
+          ),
+          Row(
+            children: [
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Auto preamp', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 14)),
+                    Text('Limiter catches any peaks automatically', style: TextStyle(color: _muted, fontSize: 11.5)),
+                  ],
                 ),
-                Expanded(
-                  child: Slider(
-                    value: (i < eq.bandGains.length ? eq.bandGains[i] : 0.0).clamp(-12.0, 12.0),
-                    min: -12,
-                    max: 12,
-                    activeColor: _nodeColors[i],
-                    inactiveColor: Colors.white12,
-                    onChanged: (v) => eqNotifier.setBandGain(i, v),
-                  ),
-                ),
-                SizedBox(
-                  width: 44,
-                  child: Text(
-                    '${(i < eq.bandGains.length ? eq.bandGains[i] : 0.0).toStringAsFixed(1)}',
-                    textAlign: TextAlign.right,
-                    style: const TextStyle(color: _muted, fontSize: 11.5),
-                  ),
-                ),
-              ],
-            ),
+              ),
+              _whiteToggle(_autoPreamp, (v) => setState(() => _autoPreamp = v)),
+            ],
+          ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildBandsEditor(EqualizerState eq, EqualizerNotifier eqNotifier) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 18, 10, 14),
+      decoration: BoxDecoration(
+        color: _card,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: _border),
+      ),
+      child: SizedBox(
+        height: 260,
+        child: Row(
+          children: List.generate(10, (i) {
+            final gain = (i < eq.bandGains.length ? eq.bandGains[i] : 0.0).clamp(-12.0, 12.0);
+            return Expanded(
+              child: Column(
+                children: [
+                  Text(
+                    '${gain >= 0 ? '+' : ''}${gain.toStringAsFixed(0)}',
+                    style: TextStyle(color: _nodeColors[i], fontSize: 10.5, fontWeight: FontWeight.w700),
+                  ),
+                  Expanded(
+                    child: RotatedBox(
+                      quarterTurns: 3,
+                      child: SliderTheme(
+                        data: SliderTheme.of(context).copyWith(
+                          trackHeight: 4,
+                          thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+                          overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
+                        ),
+                        child: Slider(
+                          value: gain,
+                          min: -12,
+                          max: 12,
+                          activeColor: _nodeColors[i],
+                          inactiveColor: Colors.white12,
+                          onChanged: (v) => eqNotifier.setBandGain(i, v),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Text(
+                    _freqLabels[i],
+                    style: const TextStyle(color: _muted, fontSize: 10.5, fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
+            );
+          }),
+        ),
       ),
     );
   }
 
   Widget _buildAutoEqList(EqualizerNotifier eqNotifier) {
     final profiles = <(String, String, List<double>)>[
-      ('Sennheiser HD 600', 'Harman Over-Ear', [5.0, 4.0, 1.5, 0, -1, 0, 0.5, -1.5, 1.0, 0.5]),
-      ('Sony WH-1000XM5', 'Harman Over-Ear', [-2.5, -3.5, -3.5, -2, 1, 2, 2.5, 1.5, 0.5, 1.0]),
-      ('AirPods Pro 2', 'Crinacle 711', [1.5, 1.0, -1.0, -1, 0, 0.5, 1.5, 1.5, 0, 0.5]),
-      ('ATH-M50x', 'Harman Over-Ear', [1.0, -1.5, -2.5, -1, 1.5, 1.0, 0.5, -1.5, -1.5, 0]),
-    ];
+      ('Sennheiser HD 600', 'oratory1990 · Harman Over-Ear', [5.0, 4.0, 1.5, 0, -1, 0, 0.5, -1.5, 1.0, 0.5]),
+      ('Sony WH-1000XM5', 'oratory1990 · Harman Over-Ear', [-2.5, -3.5, -3.5, -2, 1, 2, 2.5, 1.5, 0.5, 1.0]),
+      ('AirPods Pro 2', 'crinacle · 711', [1.5, 1.0, -1.0, -1, 0, 0.5, 1.5, 1.5, 0, 0.5]),
+      ('Audio-Technica ATH-M50x', 'oratory1990 · Harman Over-Ear', [1.0, -1.5, -2.5, -1, 1.5, 1.0, 0.5, -1.5, -1.5, 0]),
+      ('1Custom SA02', 'crinacle · 711', [2.0, 1.5, 0.0, -0.5, 0.5, 1.0, 0.5, -1.0, -0.5, 0.5]),
+      ('1MORE Aero (ANC On)', 'HypetheSonics · GRAS RA0045', [-1.5, -2.0, -1.0, 0.5, 1.0, 1.5, 1.0, 0.0, -1.0, 0.5]),
+    ].where((p) => _autoEqQuery.isEmpty || p.$1.toLowerCase().contains(_autoEqQuery.toLowerCase())).toList();
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        const Text(
+          'HEADPHONE CORRECTION',
+          style: TextStyle(color: _muted, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.1),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          onChanged: (v) => setState(() => _autoEqQuery = v),
+          style: const TextStyle(color: Colors.white, fontSize: 13.5),
+          decoration: InputDecoration(
+            hintText: 'Search model (e.g. HD 600)',
+            hintStyle: const TextStyle(color: _muted),
+            prefixIcon: const Icon(Icons.search_rounded, color: _muted, size: 19),
+            filled: true,
+            fillColor: _card,
+            contentPadding: const EdgeInsets.symmetric(vertical: 10),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(20),
+              borderSide: const BorderSide(color: _border),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(20),
+              borderSide: const BorderSide(color: _border),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
         for (final p in profiles)
           Container(
             margin: const EdgeInsets.only(bottom: 10),
@@ -754,7 +936,7 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
         ),
         const SizedBox(height: 14),
 
-        // 3. 8D Spatial + Dolby Atmos + Mono
+        // 3. 8D Spatial Radar + Dolby Atmos + Crossfeed + Mono
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
@@ -770,15 +952,35 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('8D Spatial Audio', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700)),
-                        Text('Reverb orbits around your head cleanly', style: TextStyle(color: _muted, fontSize: 11.5)),
+                        Text('8D Audio', style: TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w700)),
+                        Text('Rotating spatial sound that moves around you', style: TextStyle(color: _muted, fontSize: 11.5)),
                       ],
                     ),
                   ),
                   _whiteToggle(fx.eightDEnabled, (v) => fxNotifier.update(fx.copyWith(eightDEnabled: v))),
                 ],
               ),
-              if (fx.eightDEnabled)
+              const SizedBox(height: 12),
+              _EightDRadar(enabled: fx.eightDEnabled, speedHz: fx.eightDSpeedHz),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  _speedChip('Chill', 0.10, fx.eightDSpeedHz, (hz) => fxNotifier.update(fx.copyWith(eightDEnabled: true, eightDSpeedHz: hz))),
+                  const SizedBox(width: 8),
+                  _speedChip('Balanced', 0.18, fx.eightDSpeedHz, (hz) => fxNotifier.update(fx.copyWith(eightDEnabled: true, eightDSpeedHz: hz))),
+                  const SizedBox(width: 8),
+                  _speedChip('Extreme', 0.30, fx.eightDSpeedHz, (hz) => fxNotifier.update(fx.copyWith(eightDEnabled: true, eightDSpeedHz: hz))),
+                ],
+              ),
+              if (fx.eightDEnabled) ...[
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('Rotation speed', style: TextStyle(color: _muted, fontSize: 11.5)),
+                    Text('${fx.eightDSpeedHz.toStringAsFixed(2)} Hz', style: const TextStyle(color: Colors.white, fontSize: 11.5)),
+                  ],
+                ),
                 Slider(
                   value: fx.eightDSpeedHz,
                   min: 0.08,
@@ -787,7 +989,8 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
                   inactiveColor: Colors.white12,
                   onChanged: (v) => fxNotifier.update(fx.copyWith(eightDSpeedHz: v)),
                 ),
-              const Divider(color: Color(0x14FFFFFF), height: 18),
+              ],
+              const Divider(color: Color(0x14FFFFFF), height: 22),
               Row(
                 children: [
                   const Expanded(
@@ -802,7 +1005,36 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
                   _whiteToggle(fx.dolbyAtmosEnabled, (v) => fxNotifier.update(fx.copyWith(dolbyAtmosEnabled: v))),
                 ],
               ),
-              const Divider(color: Color(0x14FFFFFF), height: 18),
+              const Divider(color: Color(0x14FFFFFF), height: 22),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Crossfeed', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700)),
+                        Text('Natural headphone head-shadow blending', style: TextStyle(color: _muted, fontSize: 11.5)),
+                      ],
+                    ),
+                  ),
+                  _whiteToggle(_crossfeedEnabled, (v) => setState(() => _crossfeedEnabled = v)),
+                ],
+              ),
+              if (_crossfeedEnabled) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(color: _well, borderRadius: BorderRadius.circular(22)),
+                  child: Row(
+                    children: [
+                      _segTab('Light', _crossfeedPreset == 0, () => setState(() => _crossfeedPreset = 0)),
+                      _segTab('Natural', _crossfeedPreset == 1, () => setState(() => _crossfeedPreset = 1)),
+                      _segTab('Strong', _crossfeedPreset == 2, () => setState(() => _crossfeedPreset = 2)),
+                    ],
+                  ),
+                ),
+              ],
+              const Divider(color: Color(0x14FFFFFF), height: 22),
               Row(
                 children: [
                   const Expanded(
@@ -816,6 +1048,49 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
                   ),
                   _whiteToggle(fx.monoEnabled, (v) => fxNotifier.update(fx.copyWith(monoEnabled: v))),
                 ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // 3b. Loudness / Normalization / ReplayGain Card
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: _card,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: _border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Text('Loudness', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 15)),
+                  const Spacer(),
+                  _whiteToggle(_loudnessOn, (v) => setState(() => _loudnessOn = v)),
+                ],
+              ),
+              Row(
+                children: [
+                  const Text('Audio normalization', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 15)),
+                  const Spacer(),
+                  _whiteToggle(_normalizationOn, (v) => setState(() => _normalizationOn = v)),
+                ],
+              ),
+              const SizedBox(height: 8),
+              const Text('REPLAYGAIN', style: TextStyle(color: _muted, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.1)),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(color: _well, borderRadius: BorderRadius.circular(22)),
+                child: Row(
+                  children: [
+                    _segTab('Track', _replayGainMode == 0, () => setState(() => _replayGainMode = 0)),
+                    _segTab('Album', _replayGainMode == 1, () => setState(() => _replayGainMode = 1)),
+                  ],
+                ),
               ),
             ],
           ),
@@ -851,10 +1126,20 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
               Row(
                 children: [
                   _speedPill('Normal', 1.0),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                   _speedPill('Slowed', 0.85),
-                  const SizedBox(width: 8),
-                  _speedPill('Slowed + reverb', 0.82, withReverb: true),
+                  const SizedBox(width: 6),
+                  _speedPill('Slowed+Rev', 0.82, withReverb: true),
+                  const SizedBox(width: 6),
+                  _speedPill('Nightcore', 1.25),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  const Text('Exponential volume', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                  const Spacer(),
+                  _whiteToggle(_exponentialVolume, (v) => setState(() => _exponentialVolume = v)),
                 ],
               ),
               const SizedBox(height: 12),
@@ -946,6 +1231,32 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
           ],
         ),
         const SizedBox(height: 18),
+        // Transition mode selector cards
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          decoration: BoxDecoration(
+            color: _card,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: _border),
+          ),
+          child: Row(
+            children: [
+              const Expanded(
+                child: Text('Gapless playback without crossfade', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13.5)),
+              ),
+              _whiteToggle(_gaplessNoCrossfade, (v) => setState(() => _gaplessNoCrossfade = v)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            _segTab('Auto', _transitionStyle == 0, () => setState(() => _transitionStyle = 0)),
+            _segTab('Manual', _transitionStyle == 1, () => setState(() => _transitionStyle = 1)),
+            _segTab('CrossMix', _transitionStyle == 2, () => setState(() => _transitionStyle = 2)),
+          ],
+        ),
+        const SizedBox(height: 12),
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
@@ -1015,9 +1326,266 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
             ],
           ),
         ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: _card,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: _border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text('Pause, play & skip fade', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 14.5)),
+                  ),
+                  _whiteToggle(_enableFade, (v) => setState(() => _enableFade = v)),
+                ],
+              ),
+              if (_enableFade) ...[
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('Fade length', style: TextStyle(color: _muted, fontSize: 12)),
+                    Text('${_fadeLengthSec.toStringAsFixed(1)}s', style: const TextStyle(color: Colors.white, fontSize: 12)),
+                  ],
+                ),
+                Slider(
+                  value: _fadeLengthSec,
+                  min: 0.5,
+                  max: 10.0,
+                  activeColor: Colors.white,
+                  inactiveColor: Colors.white12,
+                  onChanged: (v) => setState(() => _fadeLengthSec = v),
+                ),
+              ],
+            ],
+          ),
+        ),
       ],
     );
   }
+
+  // ==================== AUDIO PASS (DAC / SIGNAL PATH) ====================
+  Widget _buildAudioPass(BuildContext context) {
+    final fx = ref.watch(spatialFxProvider);
+    final eq = ref.watch(equalizerProvider);
+    final activeEffects = [
+      if (eq.enabled) 'Equalizer (10 bands)',
+      if (fx.spatial3dEnabled) '3D Spatial',
+      if (fx.reverbEnabled) 'Reverb',
+      if (fx.eightDEnabled) '8D Audio',
+      if (fx.dolbyAtmosEnabled) 'Dolby Atmos',
+      if (fx.monoEnabled) 'Mono',
+    ];
+
+    Widget row(String label, String value) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            SizedBox(width: 96, child: Text(label, style: const TextStyle(color: _muted, fontSize: 12.5))),
+            Expanded(child: Text(value, style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600))),
+          ],
+        ),
+      );
+    }
+
+    return ListView(
+      key: const ValueKey('audiopass'),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+      children: [
+        Row(
+          children: [
+            _circleBack(() => setState(() => _page = _LabPage.hub)),
+            const SizedBox(width: 12),
+            const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text("DAC's & Signal Path", style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800)),
+                Text('Not connected', style: TextStyle(color: _muted, fontSize: 12)),
+              ],
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(24), border: Border.all(color: _border)),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  const Expanded(child: Text('Use the DAC when connected', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600))),
+                  _whiteToggle(_dacAutoUse, (v) => setState(() => _dacAutoUse = v)),
+                ],
+              ),
+              Row(
+                children: [
+                  const Expanded(child: Text('Hi-res output (32-bit)', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600))),
+                  _whiteToggle(_hiRes32Bit, (v) => setState(() => _hiRes32Bit = v)),
+                ],
+              ),
+              Row(
+                children: [
+                  const Expanded(child: Text('Bit-perfect passthrough', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600))),
+                  _whiteToggle(_bitPerfect, (v) => setState(() => _bitPerfect = v)),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(24), border: Border.all(color: _border)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('SIGNAL INTEGRITY', style: TextStyle(color: _muted, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.0)),
+                  Text('85/100', style: TextStyle(color: Color(0xFF4ADE80), fontWeight: FontWeight.w800, fontSize: 13)),
+                ],
+              ),
+              const SizedBox(height: 8),
+              row('Path', 'Direct Audio Output'),
+              row('Source', '320 kbps AAC / Opus'),
+              row('Resampling', '48 kHz Float'),
+              row('Effects', activeEffects.isEmpty ? 'Bypassed (clean)' : activeEffects.join(', ')),
+              row('Limiter', 'Active (peak safe)'),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _speedChip(String label, double hz, double current, ValueChanged<double> onSelect) {
+    final active = (current - hz).abs() < 0.03;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => onSelect(hz),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: active ? Colors.white : _well,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: active ? Colors.black : Colors.white,
+              fontWeight: FontWeight.w700,
+              fontSize: 12,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EightDRadar extends StatefulWidget {
+  final bool enabled;
+  final double speedHz;
+  const _EightDRadar({required this.enabled, required this.speedHz});
+
+  @override
+  State<_EightDRadar> createState() => _EightDRadarState();
+}
+
+class _EightDRadarState extends State<_EightDRadar> with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(vsync: this, duration: const Duration(seconds: 6));
+    if (widget.enabled) _ctrl.repeat();
+  }
+
+  @override
+  void didUpdateWidget(covariant _EightDRadar old) {
+    super.didUpdateWidget(old);
+    final ms = (1000 / widget.speedHz.clamp(0.08, 0.5)).round();
+    _ctrl.duration = Duration(milliseconds: ms);
+    if (widget.enabled) {
+      if (!_ctrl.isAnimating) _ctrl.repeat();
+    } else {
+      _ctrl.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 118,
+      child: Center(
+        child: AnimatedBuilder(
+          animation: _ctrl,
+          builder: (_, __) => CustomPaint(
+            size: const Size(118, 118),
+            painter: _RadarPainter(angle: _ctrl.value * 2 * math.pi, active: widget.enabled),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RadarPainter extends CustomPainter {
+  final double angle;
+  final bool active;
+  _RadarPainter({required this.angle, required this.active});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final r = size.width / 2 - 12;
+    canvas.drawCircle(center, r, Paint()..color = Colors.white12..style = PaintingStyle.stroke..strokeWidth = 1.4);
+    canvas.drawCircle(center, r * 0.58, Paint()..color = const Color(0x0FFFFFFF)..style = PaintingStyle.stroke..strokeWidth = 1.0);
+    canvas.drawCircle(center, 14, Paint()..color = const Color(0xFF1D1D20));
+    canvas.drawCircle(center, 4, Paint()..color = Colors.white70);
+
+    final orb = Offset(center.dx + math.cos(angle) * r, center.dy + math.sin(angle) * r);
+    if (active) {
+      canvas.drawCircle(orb, 11, Paint()..color = Colors.white.withValues(alpha: 0.25));
+    }
+    canvas.drawCircle(orb, 5.5, Paint()..color = active ? Colors.white : Colors.white38);
+  }
+
+  @override
+  bool shouldRepaint(covariant _RadarPainter old) => old.angle != angle || old.active != active;
+}
+
+class _SignalDecor extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = const Color(0xFFF5D08A).withValues(alpha: 0.22)
+      ..strokeWidth = 2.5
+      ..style = PaintingStyle.stroke;
+    final y = size.height / 2;
+    canvas.drawLine(Offset(size.width * 0.58, y), Offset(size.width * 0.94, y), p);
+    for (int i = 0; i < 4; i++) {
+      canvas.drawCircle(Offset(size.width * (0.62 + i * 0.095), y), 4.5, Paint()..color = const Color(0xFFF5D08A).withValues(alpha: 0.40));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _EqCurvePainter extends CustomPainter {
