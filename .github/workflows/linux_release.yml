@@ -65,8 +65,10 @@ jobs:
       - name: Set up Rust Toolchain
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Build Rust Native Engine
+      - name: Build Rust Core Engines
         run: |
+          cargo build --release -p sfy-capi --features cpal-out
+          ls -lh target/release/libsoftify_capi.so
           cd native_core
           cargo build --release
           ls -lh target/release/libsoftify_native.so
@@ -76,6 +78,7 @@ jobs:
           flutter build linux --release
           mkdir -p build/linux/x64/release/bundle/lib/
           cp native_core/target/release/libsoftify_native.so build/linux/x64/release/bundle/lib/ || true
+          cp target/release/libsoftify_capi.so build/linux/x64/release/bundle/lib/ || true
           ls -la build/linux/x64/release/bundle/
 
       - name: Package Release Tarball

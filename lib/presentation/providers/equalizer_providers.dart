@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/native/softify_rust_core.dart';
 import '../../data/database/app_database.dart';
 import '../../data/player/softify_audio_handler.dart';
 import '../../domain/entities/equalizer_preset.dart';
@@ -65,7 +66,8 @@ class EqualizerNotifier extends StateNotifier<EqualizerState> {
         loudnessNormalization: loudnessNorm,
       );
 
-      // Apply initial state to hardware DSP
+      // Apply initial state to Rust DSP core or fallback backend
+      _syncRustEq(enabled: enabled, gains: gains, preampDb: 0.0);
       await _audioHandler.setEqualizerEnabled(enabled);
       await _audioHandler.setEqualizerBands(gains);
       await _audioHandler.setBassBoost(bassBoost);
@@ -84,8 +86,27 @@ class EqualizerNotifier extends StateNotifier<EqualizerState> {
     await _saveSetting('equalizer_loudness_norm', enabled.toString());
   }
 
+  void _syncRustEq({
+    required bool enabled,
+    required List<double> gains,
+    required double preampDb,
+  }) {
+    final rust = SoftifyRustCore.instance;
+    if (!rust.isAvailable) return;
+    rust.setEqEnabled(enabled);
+    if (enabled) {
+      // Pad 10 UI bands to Rust core's 14-band peaking biquad EQ
+      final bands14 = List<double>.filled(14, 0.0);
+      for (var i = 0; i < gains.length && i < 14; i++) {
+        bands14[i] = gains[i];
+      }
+      rust.setEqBands(bands14, preampDb);
+    }
+  }
+
   Future<void> setEnabled(bool enabled) async {
     state = state.copyWith(enabled: enabled);
+    _syncRustEq(enabled: enabled, gains: state.bandGains, preampDb: 0.0);
     await _audioHandler.setEqualizerEnabled(enabled);
     await _saveSetting('equalizer_enabled', enabled.toString());
   }
@@ -102,6 +123,7 @@ class EqualizerNotifier extends StateNotifier<EqualizerState> {
     );
 
     if (state.enabled && !state.isBypassed) {
+      _syncRustEq(enabled: true, gains: preset.gains, preampDb: 0.0);
       await _audioHandler.setEqualizerBands(preset.gains);
     }
 
@@ -138,6 +160,7 @@ class EqualizerNotifier extends StateNotifier<EqualizerState> {
     );
 
     if (state.enabled && !state.isBypassed) {
+      _syncRustEq(enabled: true, gains: updatedGains, preampDb: 0.0);
       await _audioHandler.setEqualizerBands(updatedGains);
     }
 

@@ -35,6 +35,7 @@ jobs:
 
       - name: Cargo Format & Check
         run: |
+          cargo check -p sfy-capi
           cd native_core
           cargo check --verbose
 

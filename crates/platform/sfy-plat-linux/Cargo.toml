@@ -1,0 +1,12 @@
+[package]
+name = "sfy-plat-linux"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+sfy-domain = { path = "../../sfy-domain" }
+sfy-ports = { path = "../../sfy-ports" }
+tokio.workspace = true
+tracing.workspace = true
+zbus = { version = "4", default-features = false, features = ["tokio"] }

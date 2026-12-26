@@ -1,0 +1,24 @@
+[package]
+name = "sfy-capi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "softify_capi"
+crate-type = ["cdylib", "staticlib"]
+
+[features]
+default = []
+cpal-out = ["sfy-audio/cpal-out"]
+
+[dependencies]
+serde_json.workspace = true
+sfy-app = { path = "../sfy-app" }
+sfy-audio = { path = "../sfy-audio" }
+sfy-domain = { path = "../sfy-domain" }
+sfy-ports = { path = "../sfy-ports" }
+sfy-prov-saavn = { path = "../providers/sfy-prov-saavn" }
+sfy-prov-ytmusic = { path = "../providers/sfy-prov-ytmusic" }
+sfy-store = { path = "../sfy-store" }
+tokio.workspace = true

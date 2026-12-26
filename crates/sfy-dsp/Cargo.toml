@@ -1,0 +1,8 @@
+[package]
+name = "sfy-dsp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+sfy-domain = { path = "../sfy-domain" }

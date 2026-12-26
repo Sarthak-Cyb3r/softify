@@ -1,0 +1,26 @@
+[package]
+name = "sfy-audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = []
+cpal-out = ["dep:cpal"]
+
+[dependencies]
+cpal = { version = "0.15", optional = true }
+opus-pure = "0.2.6"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
+rtrb = "0.3"
+rubato = "0.16"
+serde.workspace = true
+sfy-domain = { path = "../sfy-domain" }
+sfy-dsp = { path = "../sfy-dsp" }
+symphonia = { version = "0.5", features = ["aac", "flac", "isomp4", "mkv", "mp3", "ogg", "pcm", "vorbis", "wav"] }
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+sfy-testkit = { path = "../testing/sfy-testkit" }

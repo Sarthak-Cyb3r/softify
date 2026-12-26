@@ -3,6 +3,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
+import 'core/native/softify_rust_core.dart';
 import 'data/catalog/keyless_youtube_catalog.dart';
 import 'data/database/app_database.dart';
 import 'data/player/softify_audio_handler.dart';
@@ -153,6 +155,12 @@ void main() async {
 
   // Initialize animated artwork cache
   AnimatedArtworkService.instance.initialize();
+
+  // Initialize Rust core engine via C-ABI FFI (gracefully falls back if not bundled)
+  try {
+    final supportDir = await getApplicationSupportDirectory();
+    SoftifyRustCore.instance.init(supportDir.path);
+  } catch (_) {}
 
   runApp(
     ProviderScope(

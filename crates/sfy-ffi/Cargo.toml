@@ -1,0 +1,30 @@
+[package]
+name = "sfy-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+name = "softify_core"
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+
+[features]
+default = []
+cpal-out = ["sfy-audio/cpal-out"]
+
+[dependencies]
+sfy-app = { path = "../sfy-app" }
+sfy-audio = { path = "../sfy-audio" }
+sfy-domain = { path = "../sfy-domain" }
+sfy-ports = { path = "../sfy-ports" }
+sfy-prov-saavn = { path = "../providers/sfy-prov-saavn" }
+sfy-prov-ytmusic = { path = "../providers/sfy-prov-ytmusic" }
+sfy-store = { path = "../sfy-store" }
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uniffi.workspace = true

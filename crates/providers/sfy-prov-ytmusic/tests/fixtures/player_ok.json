@@ -1,0 +1,21 @@
+{
+  "playabilityStatus": { "status": "OK" },
+  "streamingData": {
+    "adaptiveFormats": [
+      {
+        "itag": 251,
+        "url": "https://rr1---sn-example.googlevideo.com/videoplayback?expire=1796800000&itag=251",
+        "mimeType": "audio/webm; codecs=\"opus\"",
+        "bitrate": 165000,
+        "audioSampleRate": "48000"
+      },
+      {
+        "itag": 140,
+        "url": "https://rr1---sn-example.googlevideo.com/videoplayback?expire=1796800000&itag=140",
+        "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"",
+        "bitrate": 129000,
+        "audioSampleRate": "44100"
+      }
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+[package]
+name = "sfy-prov-saavn"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+base64 = "0.22"
+cipher = { version = "0.4", features = ["block-padding"] }
+des = "0.8"
+ecb = "0.1"
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sfy-domain = { path = "../../sfy-domain" }
+sfy-ports = { path = "../../sfy-ports" }
+tracing.workspace = true
+
+[dev-dependencies]
+sfy-testkit = { path = "../../testing/sfy-testkit" }
+tokio.workspace = true
