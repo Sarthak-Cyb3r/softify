@@ -1,5 +1,14 @@
-# Shorebird Code Push configuration for Softify.
-# Run `shorebird init` locally to populate your real `app_id` before cutting
-# a Shorebird Android/iOS release or patch.
-app_id: 00000000-0000-0000-0000-000000000000
-auto_update: true
+# This file is used to configure the Shorebird updater used by your app.
+# Learn more at https://docs.shorebird.dev
+# This file does not contain any sensitive information and should be checked into version control.
+
+# Your app_id is the unique identifier assigned to your app.
+# It is used to identify your app when requesting patches from Shorebird's servers.
+# It is not a secret and can be shared publicly.
+app_id: 2ed92752-eb00-4deb-bcfb-fc4a8440d6d6
+
+# auto_update controls if Shorebird should automatically update in the background on launch.
+# If auto_update: false, you will need to use package:shorebird_code_push to trigger updates.
+# https://pub.dev/packages/shorebird_code_push
+# Uncomment the following line to disable automatic updates.
+# auto_update: false
