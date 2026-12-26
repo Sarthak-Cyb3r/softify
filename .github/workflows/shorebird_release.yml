@@ -1,0 +1,74 @@
+name: Shorebird Release / Patch (Android)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Run a full Shorebird release or an OTA Dart patch'
+        required: true
+        default: 'patch'
+        type: choice
+        options:
+          - release
+          - patch
+      release_version:
+        description: 'Target release version for patch (optional, e.g. 5.0.0-pre.1+250)'
+        required: false
+        default: ''
+        type: string
+
+jobs:
+  shorebird-android:
+    name: Shorebird Android (${{ inputs.mode }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java Development Kit
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Shorebird
+        uses: shorebirdtech/setup-shorebird@v1
+        with:
+          cache: true
+
+      - name: Verify Shorebird Configuration
+        env:
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
+        run: |
+          if [ -z "${SHOREBIRD_TOKEN:-}" ]; then
+            echo "::error::SHOREBIRD_TOKEN secret is not set. Run 'shorebird login:ci' and add it to GitHub Secrets."
+            exit 1
+          fi
+          if grep -q "00000000-0000-0000-0000-000000000000" shorebird.yaml; then
+            echo "::error::shorebird.yaml still has the placeholder app_id. Run 'shorebird init' and commit the real app_id."
+            exit 1
+          fi
+
+      - name: Install Dependencies & Generate Drift Code
+        run: |
+          shorebird flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+
+      - name: Shorebird Release (Android)
+        if: inputs.mode == 'release'
+        env:
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
+        run: shorebird release android --artifact=apk --flutter-version=stable
+
+      - name: Shorebird Patch (Android)
+        if: inputs.mode == 'patch'
+        env:
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
+        run: |
+          if [ -n "${{ inputs.release_version }}" ]; then
+            shorebird patch android --release-version="${{ inputs.release_version }}"
+          else
+            shorebird patch android
+          fi

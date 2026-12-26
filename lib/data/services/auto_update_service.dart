@@ -4,20 +4,30 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
+import 'shorebird_service.dart';
+
 /// Silent background updater service.
-/// Checks for updates and prepares release binaries in the background
-/// without prompting or interrupting the user.
+/// Uses Shorebird Code Push on Android/iOS when available, and checks
+/// GitHub Releases (including pre-releases) for binary updates.
 class AutoUpdateService {
   final http.Client _client;
+  final ShorebirdService _shorebird;
   static const String _releasesEndpoint =
-      'https://api.github.com/repos/Sarthak-Cyb3r/softify/releases/latest';
+      'https://api.github.com/repos/Sarthak-Cyb3r/softify/releases?per_page=10';
 
-  AutoUpdateService({http.Client? client}) : _client = client ?? http.Client();
+  AutoUpdateService({http.Client? client, ShorebirdService? shorebird})
+      : _client = client ?? http.Client(),
+        _shorebird = shorebird ?? ShorebirdService();
 
   /// Silently checks for and downloads background updates.
   /// Runs fully headless without blocking the user interface.
   Future<void> runSilentBackgroundUpdateCheck() async {
     try {
+      // On Android/iOS, prefer Shorebird OTA patches when configured.
+      if (_shorebird.isAvailable) {
+        await _shorebird.checkAndDownloadUpdate();
+      }
+
       final res = await _client.get(
         Uri.parse(_releasesEndpoint),
         headers: {
@@ -28,7 +38,9 @@ class AutoUpdateService {
 
       if (res.statusCode != 200) return;
 
-      final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+      final list = jsonDecode(utf8.decode(res.bodyBytes)) as List<dynamic>;
+      if (list.isEmpty) return;
+      final data = list.first as Map<String, dynamic>;
       final assets = data['assets'] as List<dynamic>? ?? [];
 
       if (Platform.isLinux) {

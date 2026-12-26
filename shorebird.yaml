@@ -1,0 +1,5 @@
+# Shorebird Code Push configuration for Softify.
+# Run `shorebird init` locally to populate your real `app_id` before cutting
+# a Shorebird Android/iOS release or patch.
+app_id: 00000000-0000-0000-0000-000000000000
+auto_update: true
