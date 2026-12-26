@@ -570,6 +570,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     return;
                   }
                   setState(() => _selectedFilter = f);
+                  if (f != 'All') {
+                    // Always pull fresh YT Music mood/genre tracks when tapped
+                    ref.invalidate(homeMoodTracksProvider(f));
+                  }
                 },
               ),
             );

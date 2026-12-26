@@ -71,15 +71,15 @@ class AppFilterChip extends StatelessWidget {
                   horizontal: tokens.spaceMd,
                   vertical: 0.0,
                 ),
-                borderRadius: BorderRadius.circular(MetrolistDimensions.chipCornerRadius),
+                borderRadius: BorderRadius.circular(20.0),
                 color: isSelected
                     ? Colors.white
-                    : Colors.white.withValues(alpha: 0.08),
+                    : const Color(0xFF1D1D20),
                 border: Border.all(
                   color: isSelected
                       ? Colors.white
-                      : tokens.glassBorder,
-                  width: 1.0,
+                      : const Color(0x14FFFFFF),
+                  width: 0.8,
                 ),
                 boxShadow: null,
                 child: chipContent,

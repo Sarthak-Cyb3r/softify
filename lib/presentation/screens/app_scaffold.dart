@@ -180,8 +180,56 @@ class _AppScaffoldState extends ConsumerState<AppScaffold> {
     );
   }
 
+  bool _isTextInputFocused() {
+    final primary = FocusManager.instance.primaryFocus;
+    final ctx = primary?.context;
+    if (ctx == null) return false;
+    final w = ctx.widget;
+    if (w is EditableText) return true;
+    return ctx.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
+
+  bool _onGlobalKeyEvent(KeyEvent event) {
+    if (event is! KeyDownEvent) return false;
+    if (_isTextInputFocused()) return false;
+    final key = event.logicalKey;
+    final ctrl = HardwareKeyboard.instance.isControlPressed;
+    final shift = HardwareKeyboard.instance.isShiftPressed;
+
+    if (key == LogicalKeyboardKey.space && !ctrl) {
+      _handleDesktopShortcut(SoftifyShortcutType.playPause);
+      return true;
+    }
+    if (key == LogicalKeyboardKey.keyM && !ctrl) {
+      _handleDesktopShortcut(SoftifyShortcutType.toggleMute);
+      return true;
+    }
+    if (key == LogicalKeyboardKey.keyJ && !ctrl) {
+      _handleDesktopShortcut(SoftifyShortcutType.skipPrevious);
+      return true;
+    }
+    if (key == LogicalKeyboardKey.keyK && !ctrl) {
+      _handleDesktopShortcut(SoftifyShortcutType.skipNext);
+      return true;
+    }
+    if (key == LogicalKeyboardKey.arrowLeft) {
+      _handleDesktopShortcut(ctrl
+          ? SoftifyShortcutType.skipPrevious
+          : (shift ? SoftifyShortcutType.seekBack15 : SoftifyShortcutType.seekBack5));
+      return true;
+    }
+    if (key == LogicalKeyboardKey.arrowRight) {
+      _handleDesktopShortcut(ctrl
+          ? SoftifyShortcutType.skipNext
+          : (shift ? SoftifyShortcutType.seekForward15 : SoftifyShortcutType.seekForward5));
+      return true;
+    }
+    return false;
+  }
+
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onGlobalKeyEvent);
     _screensaverIdleTimer?.cancel();
     super.dispose();
   }
@@ -204,6 +252,7 @@ class _AppScaffoldState extends ConsumerState<AppScaffold> {
   @override
   void initState() {
     super.initState();
+    HardwareKeyboard.instance.addHandler(_onGlobalKeyEvent);
     ShareIntentService.initialize(
       onReceived: (text) {
         final parsedYt = parseYoutubeLink(text);

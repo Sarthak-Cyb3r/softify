@@ -383,21 +383,19 @@ class JustAudioPlayerAdapter implements ISoftifyAudioPlayer {
       return;
     }
 
-    _isCrossfading = true;
-    // True vocal-overlapping Automix:
-    // Cue incoming slightly past dead leading silence on longer tracks so vocals enter during overlap.
-    try {
-      final inDur = incoming.duration;
-      if (crossfade.inSeconds >= 4 &&
-          inDur != null &&
-          inDur.inSeconds >= 90 &&
-          incoming.position < const Duration(milliseconds: 500)) {
-        await incoming.seek(const Duration(milliseconds: 2200));
-      }
-    } catch (_) {}
+    // Only swap into Automix/Crossfade when the incoming player is truly READY or buffered.
+    // Prevents "pause -> 3s silence -> next song" when standby buffer isn't hot yet.
+    if (!canCrossfade) {
+      _isCrossfading = false;
+      await incoming.setVolume(targetVol);
+      await incoming.play();
+      unawaited(outgoing.stop());
+      return;
+    }
 
-    // Start incoming softly while outgoing remains full so both vocals genuinely overlap.
-    await incoming.setVolume((targetVol * 0.18).clamp(0.0, 1.0));
+    _isCrossfading = true;
+    // Start incoming softly right away (no seek blocking before play, which caused 3s silence on streams!).
+    await incoming.setVolume((targetVol * 0.22).clamp(0.0, 1.0));
     await incoming.play();
     unawaited(_executeEqualPowerCrossfade(outgoing, incoming, crossfade, targetVol, currentGen));
   }

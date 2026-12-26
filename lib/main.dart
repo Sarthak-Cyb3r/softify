@@ -1,4 +1,5 @@
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,7 +17,9 @@ import 'data/services/spotify_auth_service.dart';
 import 'features/podcasts/data/podcast_metadata_service.dart';
 import 'features/podcasts/data/podcast_rss_resolver.dart';
 import 'features/podcasts/presentation/podcast_controller.dart';
+import 'presentation/providers/equalizer_providers.dart';
 import 'presentation/providers/player_providers.dart';
+import 'presentation/providers/spatial_fx_provider.dart';
 import 'presentation/providers/ui_style_provider.dart';
 import 'data/lyrics/composite_lyrics_provider.dart';
 import 'data/lyrics/spotify_lyrics_provider.dart';
@@ -200,12 +203,22 @@ class _SoftifyAppState extends ConsumerState<SoftifyApp> {
   @override
   Widget build(BuildContext context) {
     final activeTheme = ref.watch(uiThemeDataProvider);
+    // Eagerly hydrate EQ & Spatial Audio Lab DSP on app startup so saved effects
+    // apply immediately without needing to open the Audio Lab screen first.
+    ref.watch(equalizerProvider);
+    ref.watch(spatialFxProvider);
 
     return MaterialApp(
       title: 'Softify',
       debugShowCheckedModeBanner: false,
       scrollBehavior: const MaterialScrollBehavior().copyWith(
         overscroll: false,
+        dragDevices: {
+          PointerDeviceKind.touch,
+          PointerDeviceKind.mouse,
+          PointerDeviceKind.trackpad,
+          PointerDeviceKind.stylus,
+        },
       ),
       theme: activeTheme,
       home: const AppScaffold(),
