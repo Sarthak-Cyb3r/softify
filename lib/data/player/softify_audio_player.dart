@@ -384,10 +384,20 @@ class JustAudioPlayerAdapter implements ISoftifyAudioPlayer {
     }
 
     _isCrossfading = true;
-    // True concurrent overlapping crossfade:
-    // Both outgoing and incoming players play simultaneously.
-    // Incoming starts at 0.0 volume and is verified to start rendering before outgoing attenuation begins.
-    await incoming.setVolume(0.0);
+    // True vocal-overlapping Automix:
+    // Cue incoming slightly past dead leading silence on longer tracks so vocals enter during overlap.
+    try {
+      final inDur = incoming.duration;
+      if (crossfade.inSeconds >= 4 &&
+          inDur != null &&
+          inDur.inSeconds >= 90 &&
+          incoming.position < const Duration(milliseconds: 500)) {
+        await incoming.seek(const Duration(milliseconds: 2200));
+      }
+    } catch (_) {}
+
+    // Start incoming softly while outgoing remains full so both vocals genuinely overlap.
+    await incoming.setVolume((targetVol * 0.18).clamp(0.0, 1.0));
     await incoming.play();
     unawaited(_executeEqualPowerCrossfade(outgoing, incoming, crossfade, targetVol, currentGen));
   }
@@ -416,19 +426,40 @@ class JustAudioPlayerAdapter implements ISoftifyAudioPlayer {
 
       if (_crossfadeGenerationId != generationId || _activePlayer != incoming) return;
 
-      final int steps = (crossfade.inMilliseconds / 50).clamp(15, 60).round();
+      final int steps = (crossfade.inMilliseconds / 60).clamp(18, 180).round();
       final stepDuration =
           Duration(milliseconds: (crossfade.inMilliseconds / steps).round());
 
-      // 2. Perform synchronized equal-power sinusoidal crossfade:
-      // cos^2(theta) + sin^2(theta) = 1.0 ensures constant acoustic volume with genuine track overlap
+      // 2. Vocal-Overlapping Automix Envelope:
+      // - Incoming rises quickly (0 -> 35% of window) to ~0.88 so new vocals/beat enter upfront
+      // - Outgoing holds strong (~0.90) until 45% of window, then smoothly glides down to 0
+      // Result: both tracks play full together through the middle 40%+ so vocals truly overlap!
       for (int i = 1; i <= steps; i++) {
         await Future.delayed(stepDuration);
         if (_crossfadeGenerationId != generationId || _activePlayer != incoming) break;
-        final factor = i / steps;
-        final theta = factor * (math.pi / 2.0);
-        final outVol = (targetVol * math.cos(theta)).clamp(0.0, 1.0);
-        final inVol = (targetVol * math.sin(theta)).clamp(0.0, 1.0);
+        final t = i / steps; // 0..1
+
+        // Incoming curve: fast S-curve up over first 40%, gentle plateau to 1.0
+        final double inGain;
+        if (t < 0.40) {
+          final p = t / 0.40;
+          inGain = 0.18 + 0.72 * (p * p * (3.0 - 2.0 * p));
+        } else {
+          final p = (t - 0.40) / 0.60;
+          inGain = 0.90 + 0.10 * p;
+        }
+
+        // Outgoing curve: hold strong through first 45%, smooth S-curve fade out over last 55%
+        final double outGain;
+        if (t < 0.45) {
+          outGain = 1.0 - 0.10 * (t / 0.45);
+        } else {
+          final p = (t - 0.45) / 0.55;
+          outGain = 0.90 * (1.0 - (p * p * (3.0 - 2.0 * p)));
+        }
+
+        final outVol = (targetVol * outGain).clamp(0.0, 1.0);
+        final inVol = (targetVol * inGain).clamp(0.0, 1.0);
         unawaited(outgoing.setVolume(outVol));
         unawaited(incoming.setVolume(inVol));
       }
