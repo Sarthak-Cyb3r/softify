@@ -2,7 +2,7 @@ name: softify
 description: "An ad-free, paywall-free mobile music streaming application."
 publish_to: 'none'
 
-version: 4.0.3+243
+version: 5.0.0-pre.1+250
 
 environment:
   sdk: '>=3.3.0 <4.0.0'

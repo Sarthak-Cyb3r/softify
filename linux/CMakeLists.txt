@@ -110,8 +110,8 @@ foreach(bundled_library ${PLUGIN_BUNDLED_LIBRARIES})
 endforeach(bundled_library)
 
 # Softify Native Rust engine
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../rust/target/release/libsoftify_native.so")
-  install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../rust/target/release/libsoftify_native.so"
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../native_core/target/release/libsoftify_native.so")
+  install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../native_core/target/release/libsoftify_native.so"
     DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     COMPONENT Runtime)
 endif()

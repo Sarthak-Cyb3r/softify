@@ -28,19 +28,19 @@ jobs:
             ~/.cargo/registry/index/
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
-            rust/target/
-          key: ${{ runner.os }}-cargo-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}
+            native_core/target/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('native_core/Cargo.lock', 'native_core/Cargo.toml') }}
           restore-keys: |
             ${{ runner.os }}-cargo-
 
       - name: Cargo Format & Check
         run: |
-          cd rust
+          cd native_core
           cargo check --verbose
 
       - name: Run Rust Unit Tests
         run: |
-          cd rust
+          cd native_core
           cargo test --verbose
 
   flutter-tests:

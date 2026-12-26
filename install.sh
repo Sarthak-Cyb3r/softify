@@ -57,7 +57,7 @@ print_banner() {
   ███████║╚██████╔╝██║        ██║   ██║██║        ██║   
   ╚══════╝ ╚═════╝ ╚═╝        ╚═╝   ╚═╝╚═╝        ╚═╝   
 EOF
-    printf "  ${COLOR_EMERALD}${COLOR_BOLD}Linux Desktop Terminal Installer${COLOR_RESET} ${COLOR_MUTED}• v4.0.0-stable${COLOR_RESET}\n"
+    printf "  ${COLOR_EMERALD}${COLOR_BOLD}Linux Desktop Terminal Installer${COLOR_RESET} ${COLOR_MUTED}• v5.0.0-pre.1${COLOR_RESET}\n"
     printf "  ${COLOR_DIM}Ad-Free • Studio Master Audio • Fast Local-First UI${COLOR_RESET}\n\n"
 }
 
@@ -347,27 +347,42 @@ trap cleanup_temp EXIT
 
 BUNDLE_DIR=""
 GITHUB_REPO="Sarthak-Cyb3r/softify"
-RELEASE_TAG="${SOFTIFY_VERSION:-latest}"
+RELEASE_TAG="${SOFTIFY_VERSION:-}"
 TARBALL_NAME="Softify-Linux-x64.tar.gz"
 
-if [[ "$RELEASE_TAG" == "latest" ]]; then
-    RELEASE_URL="https://github.com/${GITHUB_REPO}/releases/latest/download/${TARBALL_NAME}"
-    FALLBACK_URL=""
-else
-    RELEASE_URL="https://github.com/${GITHUB_REPO}/releases/download/${RELEASE_TAG}/${TARBALL_NAME}"
-    FALLBACK_URL="https://github.com/${GITHUB_REPO}/releases/latest/download/${TARBALL_NAME}"
-fi
+resolve_release_url() {
+    # Explicit version tag requested
+    if [[ -n "$RELEASE_TAG" && "$RELEASE_TAG" != "latest" ]]; then
+        printf "https://github.com/%s/releases/download/%s/%s" "$GITHUB_REPO" "$RELEASE_TAG" "$TARBALL_NAME"
+        return 0
+    fi
+
+    # Query GitHub Releases API (includes pre-releases, unlike /releases/latest which skips them)
+    local api_url="https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=15"
+    local match_url=""
+    match_url=$(curl -fsSL "$api_url" 2>/dev/null \
+        | grep -oE "https://github\.com/${GITHUB_REPO}/releases/download/[^\"']*/${TARBALL_NAME}" \
+        | head -n 1 || true)
+
+    if [[ -n "$match_url" ]]; then
+        printf "%s" "$match_url"
+        return 0
+    fi
+
+    # Fallback to latest stable or v5.0.0-pre.1
+    printf "https://github.com/%s/releases/download/v5.0.0-pre.1/%s" "$GITHUB_REPO" "$TARBALL_NAME"
+}
 
 try_download_prebuilt() {
-    log_info "Searching for pre-built Linux release package (${RELEASE_TAG})..."
-    
-    local download_url="$RELEASE_URL"
+    log_info "Searching for pre-built Linux release package (${RELEASE_TAG:-latest/pre-release})..."
+
+    local download_url
+    download_url="$(resolve_release_url)"
     local http_code
     http_code=$(curl -sIL -o /dev/null -w "%{http_code}" "$download_url" 2>/dev/null || echo "000")
 
-    if [[ "$http_code" != "200" && "$http_code" != "302" ]] && [[ -n "$FALLBACK_URL" ]]; then
-        # Try latest release fallback
-        download_url="$FALLBACK_URL"
+    if [[ "$http_code" != "200" && "$http_code" != "302" ]]; then
+        download_url="https://github.com/${GITHUB_REPO}/releases/latest/download/${TARBALL_NAME}"
         http_code=$(curl -sIL -o /dev/null -w "%{http_code}" "$download_url" 2>/dev/null || echo "000")
     fi
 

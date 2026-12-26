@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       target_tag:
-        description: 'Target GitHub Release tag (e.g. v4.0.3)'
+        description: 'Target GitHub Release tag (e.g. v5.0.0-pre.1)'
         required: false
-        default: 'v4.0.3'
+        default: 'v5.0.0-pre.1'
         type: string
   push:
     tags:
@@ -67,7 +67,7 @@ jobs:
 
       - name: Build Rust Native Engine
         run: |
-          cd rust
+          cd native_core
           cargo build --release
           ls -lh target/release/libsoftify_native.so
 
@@ -75,7 +75,7 @@ jobs:
         run: |
           flutter build linux --release
           mkdir -p build/linux/x64/release/bundle/lib/
-          cp rust/target/release/libsoftify_native.so build/linux/x64/release/bundle/lib/ || true
+          cp native_core/target/release/libsoftify_native.so build/linux/x64/release/bundle/lib/ || true
           ls -la build/linux/x64/release/bundle/
 
       - name: Package Release Tarball

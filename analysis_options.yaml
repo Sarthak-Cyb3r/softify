@@ -13,7 +13,6 @@ analyzer:
   exclude:
     - build/**
     - android/**
-    - tool/**
     - ios/**
     - linux/**
 
