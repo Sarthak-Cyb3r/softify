@@ -8,7 +8,7 @@ import '../../features/qol/track_tag_editor.dart';
 import '../providers/player_providers.dart';
 import '../screens/album_detail_screen.dart';
 import '../screens/car_mode_screen.dart';
-import '../screens/equalizer_screen.dart';
+import '../screens/audio_lab_screen.dart';
 import '../theme/app_theme.dart';
 import 'artist_chooser_bottom_sheet.dart';
 import 'shared/app_dialog.dart';
@@ -460,19 +460,19 @@ class TrackOptionsBottomSheet extends ConsumerWidget {
                       },
                     ),
 
-                    // 7c. Audio Equalizer & Sound FX
+                    // 7c. Audio Lab
                     ListTile(
                       leading: const Icon(Icons.tune_rounded, color: AppTheme.textPrimary),
-                      title: const Text('Equalizer & Audio FX', style: TextStyle(color: AppTheme.textPrimary)),
+                      title: const Text('Audio Lab', style: TextStyle(color: AppTheme.textPrimary)),
                       subtitle: const Text(
-                        '10-band DSP, acoustic presets & bass boost',
+                        'Equalizer, 3D Sims, 8D, Reverb, Atmos & CrossMix',
                         style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
                       ),
                       onTap: () {
                         final nav = Navigator.of(context);
                         nav.pop();
                         nav.push(
-                          MaterialPageRoute(builder: (_) => const EqualizerScreen()),
+                          MaterialPageRoute(builder: (_) => const AudioLabScreen()),
                         );
                       },
                     ),

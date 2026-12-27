@@ -25,7 +25,7 @@ import 'home_screen.dart';
 import 'library_screen.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
-import 'equalizer_screen.dart';
+import 'audio_lab_screen.dart';
 import '../providers/settings_providers.dart';
 import '../../data/database/app_database.dart';
 import '../../domain/ports/i_update_checker.dart';
@@ -929,11 +929,11 @@ class _AppScaffoldState extends ConsumerState<AppScaffold> {
           // Right Actions
           _buildHeaderCircleButton(
             icon: Icons.tune_rounded,
-            tooltip: 'Equalizer & Audio DSP',
+            tooltip: 'Audio Lab',
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute(
-                  builder: (_) => const EqualizerScreen(),
+                  builder: (_) => const AudioLabScreen(),
                 ),
               );
             },
