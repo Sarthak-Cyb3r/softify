@@ -24,6 +24,7 @@ import '../../services/audio_clock_service.dart';
 import '../../services/voice/voice_search_matcher.dart';
 import '../lyrics/spotify_lyrics_synchronizer.dart';
 
+import 'rust_audio_player.dart';
 import 'softify_audio_player.dart';
 
 class SoftifyAudioHandler extends BaseAudioHandler
@@ -149,7 +150,10 @@ class SoftifyAudioHandler extends BaseAudioHandler
     AudioQualityPreset qualityPreset = AudioQualityPreset.standard,
     bool enableAudioSession = true,
     bool autoRestoreState = true,
-  })  : _player = player ?? JustAudioPlayerAdapter(),
+  })  : _player = player ??
+            (Platform.isLinux
+                ? RustSoftifyAudioPlayer.createOrFallback()
+                : JustAudioPlayerAdapter()),
         _streamResolver = streamResolver,
         _libraryRepo = libraryRepo,
         _downloadRepo = downloadRepo,

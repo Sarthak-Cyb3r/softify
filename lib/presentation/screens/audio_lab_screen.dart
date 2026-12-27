@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/native/softify_rust_core.dart';
+import '../../data/player/rust_audio_player.dart';
 import '../providers/equalizer_providers.dart';
 import '../providers/settings_providers.dart';
 import '../providers/spatial_fx_provider.dart';
@@ -1295,12 +1296,16 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
                 setState(() => _gaplessNoCrossfade = v);
                 if (v) {
                   ref.read(crossfadeDurationProvider.notifier).setDuration(0);
+                  RustSoftifyAudioPlayer.activeInstance
+                      ?.setMixConfig(gapless: true, crossfadeMs: 0);
                   SoftifyRustCore.instance
                       .setMixConfig(gapless: true, crossfadeMs: 0);
                 } else {
                   final sec = ref.read(crossfadeDurationProvider);
                   final targetSec = sec > 0 ? sec : 6;
                   ref.read(crossfadeDurationProvider.notifier).setDuration(targetSec);
+                  RustSoftifyAudioPlayer.activeInstance
+                      ?.setMixConfig(gapless: false, crossfadeMs: targetSec * 1000);
                   SoftifyRustCore.instance
                       .setMixConfig(gapless: false, crossfadeMs: targetSec * 1000);
                 }
@@ -1319,6 +1324,8 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
               final sec = ref.read(crossfadeDurationProvider);
               final targetSec = sec > 0 ? sec : 5;
               ref.read(crossfadeDurationProvider.notifier).setDuration(targetSec);
+              RustSoftifyAudioPlayer.activeInstance
+                  ?.setMixConfig(gapless: false, crossfadeMs: targetSec * 1000);
               SoftifyRustCore.instance
                   .setMixConfig(gapless: false, crossfadeMs: targetSec * 1000);
             }),
@@ -1330,6 +1337,8 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
               final sec = ref.read(crossfadeDurationProvider);
               final targetSec = sec > 0 ? sec : 4;
               ref.read(crossfadeDurationProvider.notifier).setDuration(targetSec);
+              RustSoftifyAudioPlayer.activeInstance
+                  ?.setMixConfig(gapless: false, crossfadeMs: targetSec * 1000);
               SoftifyRustCore.instance
                   .setMixConfig(gapless: false, crossfadeMs: targetSec * 1000);
             }),
@@ -1341,6 +1350,8 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
               final sec = ref.read(crossfadeDurationProvider);
               final targetSec = sec > 0 ? sec : 6;
               ref.read(crossfadeDurationProvider.notifier).setDuration(targetSec);
+              RustSoftifyAudioPlayer.activeInstance
+                  ?.setMixConfig(gapless: false, crossfadeMs: targetSec * 1000);
               SoftifyRustCore.instance
                   .setMixConfig(gapless: false, crossfadeMs: targetSec * 1000);
             }),
@@ -1372,16 +1383,19 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
                     _segTab('Short', lengthIdx == 0, () {
                       setState(() => _gaplessNoCrossfade = false);
                       ref.read(crossfadeDurationProvider.notifier).setDuration(3);
+                      RustSoftifyAudioPlayer.activeInstance?.setMixConfig(gapless: false, crossfadeMs: 3000);
                       SoftifyRustCore.instance.setMixConfig(gapless: false, crossfadeMs: 3000);
                     }),
                     _segTab('Medium', lengthIdx == 1, () {
                       setState(() => _gaplessNoCrossfade = false);
                       ref.read(crossfadeDurationProvider.notifier).setDuration(6);
+                      RustSoftifyAudioPlayer.activeInstance?.setMixConfig(gapless: false, crossfadeMs: 6000);
                       SoftifyRustCore.instance.setMixConfig(gapless: false, crossfadeMs: 6000);
                     }),
                     _segTab('Long', lengthIdx == 2, () {
                       setState(() => _gaplessNoCrossfade = false);
                       ref.read(crossfadeDurationProvider.notifier).setDuration(10);
+                      RustSoftifyAudioPlayer.activeInstance?.setMixConfig(gapless: false, crossfadeMs: 10000);
                       SoftifyRustCore.instance.setMixConfig(gapless: false, crossfadeMs: 10000);
                     }),
                   ],

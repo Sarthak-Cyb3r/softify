@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/native/softify_rust_core.dart';
 import '../../data/database/app_database.dart';
 import '../../data/player/linux_audio_backend.dart';
+import '../../data/player/rust_audio_player.dart';
 import 'player_providers.dart';
 
 class SpatialFxState {
@@ -99,6 +100,22 @@ class SpatialFxNotifier extends StateNotifier<SpatialFxState> {
   }
 
   Future<void> _apply() async {
+    final rustPlayer = RustSoftifyAudioPlayer.activeInstance;
+    if (rustPlayer != null) {
+      rustPlayer.setSpatialConfig(
+        wideningEnabled: state.spatial3dEnabled || state.dolbyAtmosEnabled,
+        widening3dPct: (state.spatial3dWidth * 100).round(),
+        eightDEnabled: state.eightDEnabled,
+        eightDSpeedHz: state.eightDSpeedHz,
+        eightDDepthPct: (state.eightDDepth * 100).round(),
+        reverbEnabled: state.reverbEnabled,
+        reverbMixPct: (state.reverbMix * 100).round(),
+        reverbRoomPct: state.dolbyAtmosEnabled ? 72 : 55,
+        reverbDampPct: 45,
+        monoEnabled: state.monoEnabled,
+      );
+      return;
+    }
     final rust = SoftifyRustCore.instance;
     if (rust.isAvailable) {
       rust.setSpatialConfig(

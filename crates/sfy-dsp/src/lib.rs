@@ -13,6 +13,7 @@ pub struct SharedEqState {
     enabled: AtomicBool,
     gains_mdb: [AtomicI32; 14],
     preamp_mdb: AtomicI32,
+    master_vol_mpct: AtomicU32,
     version: AtomicU64,
 }
 
@@ -28,8 +29,19 @@ impl SharedEqState {
             enabled: AtomicBool::new(true),
             gains_mdb: std::array::from_fn(|_| AtomicI32::new(0)),
             preamp_mdb: AtomicI32::new(0),
+            master_vol_mpct: AtomicU32::new(1000),
             version: AtomicU64::new(1),
         }
+    }
+
+    pub fn set_master_volume(&self, volume: f32) {
+        let clamped = volume.clamp(0.0, 1.0);
+        self.master_vol_mpct
+            .store((clamped * 1000.0).round() as u32, Ordering::Relaxed);
+    }
+
+    pub fn master_volume(&self) -> f32 {
+        (self.master_vol_mpct.load(Ordering::Relaxed) as f32 / 1000.0).clamp(0.0, 1.0)
     }
 
     pub fn set_enabled(&self, enabled: bool) {

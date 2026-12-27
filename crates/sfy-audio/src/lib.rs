@@ -313,11 +313,12 @@ impl AudioSink for CpalSink {
                                 eq.process_interleaved(data);
                                 spatial.sync_from(&spatial_cb);
                                 spatial.process_interleaved(data);
+                                let master_vol = eq_cb.master_volume();
                                 for s in data.iter_mut() {
                                     if !s.is_finite() {
                                         *s = 0.0;
                                     } else {
-                                        *s = s.clamp(-1.0, 1.0);
+                                        *s = (*s * master_vol).clamp(-1.0, 1.0);
                                     }
                                 }
                             }
@@ -609,6 +610,10 @@ impl EngineHandle {
 
     pub fn set_eq_bands(&self, gains_db: &[f32], preamp_db: f32) {
         self.eq_state.set_bands(gains_db, preamp_db);
+    }
+
+    pub fn set_volume(&self, volume: f32) {
+        self.eq_state.set_master_volume(volume);
     }
 
     #[allow(clippy::too_many_arguments)]

@@ -1,14 +1,21 @@
-//! Clean C-ABI FFI bridge for Flutter (`dart:ffi`) exposing the entire Softify Rust core.
+//! Clean C-ABI FFI bridge for Flutter (`dart:ffi`) exposing:
+//! 1. `sfy_audio_*`: lightweight standalone live Rust playback + Mochy-spec DSP engine
+//!    (Symphonia + rubato + lock-free rtrb + cpal, zero SQLite/provider overhead).
+//! 2. `sfy_core_*`: full `SoftifyApp` C-ABI surface.
+//!
 //! Every entry point is guarded with `catch_unwind` so Rust panics never unwind across FFI.
 
 use sfy_app::SoftifyApp;
-use sfy_audio::EngineHandle;
-use sfy_domain::{QualityPreference, TrackMeta};
+use sfy_audio::source::{FetchError, RangeFetcher, ReqwestRangeFetcher};
+use sfy_audio::{EngineCommand, EngineHandle};
+use sfy_domain::{BitrateSource, Codec, Container, QualityPreference, StreamCandidate, TrackMeta};
 use sfy_ports::MusicProvider;
 use sfy_prov_saavn::SaavnProvider;
 use sfy_prov_ytmusic::{YtMusicConfig, YtMusicProvider};
 use sfy_store::SqliteStore;
 use std::ffi::{CStr, CString};
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
 use std::os::raw::{c_char, c_int};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
@@ -16,6 +23,75 @@ use std::ptr;
 use std::slice;
 use std::sync::Arc;
 use tokio::runtime::Runtime;
+
+/// RangeFetcher supporting both local files (`file://` or `/abs/path`) and HTTP/HTTPS streams.
+struct HybridRangeFetcher {
+    http: ReqwestRangeFetcher,
+}
+
+impl HybridRangeFetcher {
+    fn new() -> Self {
+        Self {
+            http: ReqwestRangeFetcher::new(),
+        }
+    }
+
+    fn local_path(url: &str) -> Option<String> {
+        if let Some(rest) = url.strip_prefix("file://") {
+            Some(rest.replace("%20", " "))
+        } else if url.starts_with('/') {
+            Some(url.to_owned())
+        } else {
+            None
+        }
+    }
+}
+
+impl RangeFetcher for HybridRangeFetcher {
+    fn content_length(
+        &self,
+        url: &str,
+        headers: &[(String, String)],
+    ) -> Result<Option<u64>, FetchError> {
+        if let Some(path) = Self::local_path(url) {
+            let meta = std::fs::metadata(&path).map_err(|e| FetchError::Fatal(e.to_string()))?;
+            return Ok(Some(meta.len()));
+        }
+        self.http.content_length(url, headers)
+    }
+
+    fn fetch_range(
+        &self,
+        url: &str,
+        headers: &[(String, String)],
+        start: u64,
+        end_inclusive: u64,
+    ) -> Result<Vec<u8>, FetchError> {
+        if let Some(path) = Self::local_path(url) {
+            let mut file = File::open(&path).map_err(|e| FetchError::Fatal(e.to_string()))?;
+            file.seek(SeekFrom::Start(start))
+                .map_err(|e| FetchError::Fatal(e.to_string()))?;
+            let count = end_inclusive.saturating_sub(start).saturating_add(1) as usize;
+            let mut buf = vec![0u8; count];
+            let mut filled = 0usize;
+            while filled < count {
+                match file.read(&mut buf[filled..]) {
+                    Ok(0) => break,
+                    Ok(n) => filled += n,
+                    Err(e) => return Err(FetchError::Fatal(e.to_string())),
+                }
+            }
+            buf.truncate(filled);
+            return Ok(buf);
+        }
+        self.http.fetch_range(url, headers, start, end_inclusive)
+    }
+}
+
+pub struct SfyAudioHandle {
+    runtime: Runtime,
+    engine: EngineHandle,
+}
 
 pub struct SfyCoreHandle {
     runtime: Runtime,
@@ -26,7 +102,10 @@ fn cstr_to_string(ptr: *const c_char) -> Option<String> {
     if ptr.is_null() {
         return None;
     }
-    unsafe { CStr::from_ptr(ptr) }.to_str().ok().map(|s| s.to_owned())
+    unsafe { CStr::from_ptr(ptr) }
+        .to_str()
+        .ok()
+        .map(|s| s.to_owned())
 }
 
 fn string_to_cstr(s: String) -> *mut c_char {
@@ -40,6 +119,362 @@ fn guard_ptr<T, F: FnOnce() -> *mut T>(f: F) -> *mut T {
 fn guard_int<F: FnOnce() -> c_int>(f: F) -> c_int {
     catch_unwind(AssertUnwindSafe(f)).unwrap_or(-1)
 }
+
+fn parse_headers(headers_json: *const c_char) -> Vec<(String, String)> {
+    let Some(raw) = cstr_to_string(headers_json) else {
+        return Vec::new();
+    };
+    if raw.trim().is_empty() {
+        return Vec::new();
+    }
+    let Ok(map) = serde_json::from_str::<std::collections::HashMap<String, String>>(&raw) else {
+        return Vec::new();
+    };
+    map.into_iter().collect()
+}
+
+fn parse_codec_container(hint: *const c_char) -> (Codec, Container) {
+    let h = cstr_to_string(hint).unwrap_or_default().to_lowercase();
+    if h.contains("flac") {
+        (Codec::Flac, Container::Flac)
+    } else if h.contains("opus") || h.contains("webm") {
+        (Codec::Opus, Container::Webm)
+    } else if h.contains("ogg") || h.contains("vorbis") {
+        (Codec::Vorbis, Container::Ogg)
+    } else if h.contains("mp3") {
+        (Codec::Mp3, Container::Mp3)
+    } else if h.contains("wav") || h.contains("pcm") {
+        (Codec::Pcm, Container::Wav)
+    } else if h.contains("aac") || h.contains("m4a") || h.contains("mp4") {
+        (Codec::Aac, Container::Mp4)
+    } else {
+        (Codec::Unknown, Container::Unknown)
+    }
+}
+
+fn build_candidate(
+    url: String,
+    headers: Vec<(String, String)>,
+    codec_hint: *const c_char,
+) -> StreamCandidate {
+    let (codec, container) = parse_codec_container(codec_hint);
+    StreamCandidate {
+        url,
+        expires_at_unix: None,
+        codec,
+        container,
+        bitrate_kbps: None,
+        bitrate_source: BitrateSource::Unknown,
+        sample_rate_hz: None,
+        bit_depth: None,
+        headers,
+        needs_refresh: false,
+    }
+}
+
+// ============================================================================
+// Standalone Lightweight Audio Engine C-ABI (`sfy_audio_*`)
+// ============================================================================
+
+#[no_mangle]
+pub extern "C" fn sfy_audio_init() -> *mut SfyAudioHandle {
+    guard_ptr(|| {
+        let Ok(runtime) = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .thread_name("sfy-audio")
+            .enable_all()
+            .build()
+        else {
+            return ptr::null_mut();
+        };
+
+        let engine = runtime.block_on(async {
+            let fetcher: Arc<dyn RangeFetcher> = Arc::new(HybridRangeFetcher::new());
+            let sink_factory: sfy_audio::SinkFactory = Arc::new(|| {
+                #[cfg(feature = "cpal-out")]
+                {
+                    Ok(Box::new(sfy_audio::CpalSink::try_default()?))
+                }
+                #[cfg(not(feature = "cpal-out"))]
+                {
+                    Ok(Box::new(sfy_audio::FakeSink::new(48_000, 2)))
+                }
+            });
+            EngineHandle::spawn(fetcher, sink_factory)
+        });
+
+        Box::into_raw(Box::new(SfyAudioHandle { runtime, engine }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn sfy_audio_free(handle: *mut SfyAudioHandle) {
+    if handle.is_null() {
+        return;
+    }
+    let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
+        let h = Box::from_raw(handle);
+        h.runtime.block_on(h.engine.send(EngineCommand::Shutdown));
+        drop(h);
+    }));
+}
+
+#[no_mangle]
+pub extern "C" fn sfy_audio_free_string(s: *mut c_char) {
+    if s.is_null() {
+        return;
+    }
+    let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
+        drop(CString::from_raw(s));
+    }));
+}
+
+#[no_mangle]
+pub extern "C" fn sfy_audio_load_url(
+    handle: *const SfyAudioHandle,
+    url: *const c_char,
+    headers_json: *const c_char,
+    codec_hint: *const c_char,
+    duration_ms: u64,
+) -> c_int {
+    guard_int(|| {
+        if handle.is_null() {
+            return -1;
+        }
+        let Some(url_str) = cstr_to_string(url) else {
+            return -2;
+        };
+        let headers = parse_headers(headers_json);
+        let candidate = build_candidate(url_str, headers, codec_hint);
+        let dur = if duration_ms > 0 {
+            Some(duration_ms)
+        } else {
+            None
+        };
+        let h = unsafe { &*handle };
+        h.runtime.block_on(h.engine.send(EngineCommand::LoadAndPlay {
+            candidate,
+            duration_ms: dur,
+            refresher: None,
+        }));
+        0
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn sfy_audio_queue_next_url(
+    handle: *const SfyAudioHandle,
+    url: *const c_char,
+    headers_json: *const c_char,
+    codec_hint: *const c_char,
+    duration_ms: u64,
+) -> c_int {
+    guard_int(|| {
+        if handle.is_null() {
+            return -1;
+        }
+        let Some(url_str) = cstr_to_string(url) else {
+            return -2;
+        };
+        let headers = parse_headers(headers_json);
+        let candidate = build_candidate(url_str, headers, codec_hint);
+        let dur = if duration_ms > 0 {
+            Some(duration_ms)
+        } else {
+            None
+        };
+        let h = unsafe { &*handle };
+        h.runtime.block_on(h.engine.send(EngineCommand::QueueNext {
+            candidate,
+            duration_ms: dur,
+            refresher: None,
+        }));
+        0
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn sfy_audio_pause(handle: *const SfyAudioHandle) -> c_int {
+    guard_int(|| {
+        if handle.is_null() {
+            return -1;
+        }
+        let h = unsafe { &*handle };
+        h.runtime.block_on(h.engine.send(EngineCommand::Pause));
+        0
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn sfy_audio_resume(handle: *const SfyAudioHandle) -> c_int {
+    guard_int(|| {
+        if handle.is_null() {
+            return -1;
+        }
+        let h = unsafe { &*handle };
+        h.runtime.block_on(h.engine.send(EngineCommand::Resume));
+        0
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn sfy_audio_stop(handle: *const SfyAudioHandle) -> c_int {
+    guard_int(|| {
+        if handle.is_null() {
+            return -1;
+        }
+        let h = unsafe { &*handle };
+        h.runtime.block_on(h.engine.send(EngineCommand::Stop));
+        0
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn sfy_audio_seek(handle: *const SfyAudioHandle, position_ms: u64) -> c_int {
+    guard_int(|| {
+        if handle.is_null() {
+            return -1;
+        }
+        let h = unsafe { &*handle };
+        h.runtime
+            .block_on(h.engine.send(EngineCommand::Seek(position_ms)));
+        0
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn sfy_audio_set_volume(handle: *const SfyAudioHandle, volume: f32) -> c_int {
+    guard_int(|| {
+        if handle.is_null() {
+            return -1;
+        }
+        let h = unsafe { &*handle };
+        h.engine.set_volume(volume);
+        0
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn sfy_audio_get_snapshot_json(handle: *const SfyAudioHandle) -> *mut c_char {
+    guard_ptr(|| {
+        if handle.is_null() {
+            return ptr::null_mut();
+        }
+        let h = unsafe { &*handle };
+        let snap = h.engine.snapshots.borrow().clone();
+        match serde_json::to_string(&snap) {
+            Ok(json) => string_to_cstr(json),
+            Err(_) => ptr::null_mut(),
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn sfy_audio_set_eq_enabled(handle: *const SfyAudioHandle, enabled: bool) -> c_int {
+    guard_int(|| {
+        if handle.is_null() {
+            return -1;
+        }
+        let h = unsafe { &*handle };
+        h.engine.set_eq_enabled(enabled);
+        0
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn sfy_audio_set_eq_bands(
+    handle: *const SfyAudioHandle,
+    gains_ptr: *const f32,
+    len: usize,
+    preamp_db: f32,
+) -> c_int {
+    guard_int(|| {
+        if handle.is_null() || (len > 0 && gains_ptr.is_null()) {
+            return -1;
+        }
+        let gains = if len == 0 {
+            Vec::new()
+        } else {
+            unsafe { slice::from_raw_parts(gains_ptr, len) }.to_vec()
+        };
+        let h = unsafe { &*handle };
+        h.engine.set_eq_bands(&gains, preamp_db);
+        0
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn sfy_audio_set_spatial_config(
+    handle: *const SfyAudioHandle,
+    widening_enabled: bool,
+    widening_3d_pct: u32,
+    eight_d_enabled: bool,
+    eight_d_speed_hz: f32,
+    eight_d_depth_pct: u32,
+    reverb_enabled: bool,
+    reverb_mix_pct: u32,
+    reverb_room_pct: u32,
+    reverb_damp_pct: u32,
+    mono_enabled: bool,
+) -> c_int {
+    guard_int(|| {
+        if handle.is_null() {
+            return -1;
+        }
+        let h = unsafe { &*handle };
+        h.engine.set_spatial_config(
+            widening_enabled,
+            widening_3d_pct,
+            eight_d_enabled,
+            eight_d_speed_hz,
+            eight_d_depth_pct,
+            reverb_enabled,
+            reverb_mix_pct,
+            reverb_room_pct,
+            reverb_damp_pct,
+            mono_enabled,
+        );
+        0
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn sfy_audio_set_vocal_separator(
+    handle: *const SfyAudioHandle,
+    mode: u32,
+    vocal_level_pct: u32,
+    instrumental_level_pct: u32,
+) -> c_int {
+    guard_int(|| {
+        if handle.is_null() {
+            return -1;
+        }
+        let h = unsafe { &*handle };
+        h.engine
+            .set_vocal_separator(mode, vocal_level_pct, instrumental_level_pct);
+        0
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn sfy_audio_set_mix_config(
+    handle: *const SfyAudioHandle,
+    gapless: bool,
+    crossfade_ms: u32,
+) -> c_int {
+    guard_int(|| {
+        if handle.is_null() {
+            return -1;
+        }
+        let h = unsafe { &*handle };
+        h.engine.set_mix_config(gapless, crossfade_ms);
+        0
+    })
+}
+
+// ============================================================================
+// Full SoftifyApp C-ABI (`sfy_core_*`)
+// ============================================================================
 
 #[no_mangle]
 pub extern "C" fn sfy_core_init(data_dir: *const c_char) -> *mut SfyCoreHandle {
@@ -88,12 +523,7 @@ pub extern "C" fn sfy_core_free(handle: *mut SfyCoreHandle) {
 
 #[no_mangle]
 pub extern "C" fn sfy_core_free_string(s: *mut c_char) {
-    if s.is_null() {
-        return;
-    }
-    let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
-        drop(CString::from_raw(s));
-    }));
+    sfy_audio_free_string(s);
 }
 
 #[no_mangle]
