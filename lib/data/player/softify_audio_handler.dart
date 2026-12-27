@@ -1372,9 +1372,9 @@ class SoftifyAudioHandler extends BaseAudioHandler
     _currentTrackStartedAt = DateTime.now();
     _loadLyricsForCurrentTrack(track);
 
-    // Reset playback speed to 1.0x for standard music tracks
+    // Reset playback speed to 1.0x asynchronously so manual track switching is instant
     if (!track.supportsSpeedPlayback && _player.speed != 1.0) {
-      await _player.setSpeed(1.0);
+      unawaited(_player.setSpeed(1.0));
     }
     if (requestId != _activePlayRequestId) return;
 

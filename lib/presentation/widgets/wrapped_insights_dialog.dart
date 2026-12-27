@@ -1031,12 +1031,43 @@ class _WrappedInsightsDialogState extends ConsumerState<WrappedInsightsDialog>
         // The Wrapped Poster Card
         Center(
           child: Container(
-            width: 380,
-            padding: const EdgeInsets.all(22),
+            width: 390,
             decoration: BoxDecoration(
-              color: tokens.surfaceElevated,
-              borderRadius: BorderRadius.circular(tokens.radiusCard),
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(
+                color: tokens.accent.withValues(alpha: 0.34),
+                width: 1.2,
+              ),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color.alphaBlend(
+                    tokens.accent.withValues(alpha: 0.24),
+                    const Color(0xFF141418),
+                  ),
+                  const Color(0xFF0E0E12),
+                  Color.alphaBlend(
+                    const Color(0xFF7C3AED).withValues(alpha: 0.14),
+                    const Color(0xFF0A0A0D),
+                  ),
+                ],
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: tokens.accent.withValues(alpha: 0.14),
+                  blurRadius: 32,
+                  spreadRadius: -4,
+                  offset: const Offset(0, 10),
+                ),
+                const BoxShadow(
+                  color: Color(0x80000000),
+                  blurRadius: 28,
+                  offset: Offset(0, 12),
+                ),
+              ],
             ),
+            padding: const EdgeInsets.all(24),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1047,128 +1078,251 @@ class _WrappedInsightsDialogState extends ConsumerState<WrappedInsightsDialog>
                     Row(
                       children: [
                         Container(
-                          padding: const EdgeInsets.all(5),
+                          padding: const EdgeInsets.all(7),
                           decoration: BoxDecoration(
-                            color: tokens.accent.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(tokens.radiusPill),
+                            color: tokens.accent.withValues(alpha: 0.22),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: tokens.accent.withValues(alpha: 0.45),
+                              width: 0.8,
+                            ),
                           ),
                           child: Icon(Icons.graphic_eq_rounded, color: tokens.accent, size: 16),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 9),
                         Text(
-                          'SOFTIFY',
+                          'SOFTIFY WRAPPED',
                           style: TextStyle(
                             fontFamily: AppTheme.fontDisplay,
                             color: tokens.textPrimary,
                             fontWeight: FontWeight.w900,
-                            letterSpacing: 1.5,
-                            fontSize: 14,
+                            letterSpacing: 1.4,
+                            fontSize: 13,
                           ),
                         ),
                       ],
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
                       decoration: BoxDecoration(
-                        color: tokens.accent.withValues(alpha: 0.15),
+                        color: Colors.white.withValues(alpha: 0.08),
                         borderRadius: BorderRadius.circular(tokens.radiusPill),
+                        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
                       ),
                       child: Text(
                         data.timeframe.label.toUpperCase(),
                         style: TextStyle(
                           color: tokens.accent,
                           fontWeight: FontWeight.w800,
-                          fontSize: 12,
+                          fontSize: 10.5,
+                          letterSpacing: 0.6,
                         ),
                       ),
                     ),
                   ],
                 ),
 
-                const SizedBox(height: 20),
+                const SizedBox(height: 22),
 
                 // Archetype Badge
-                Row(
-                  children: [
-                    Text(data.archetype.emoji, style: const TextStyle(fontSize: 28)),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'MY LISTENING PERSONA',
-                            style: TextStyle(
-                              color: tokens.accent,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 12,
-                              letterSpacing: 0.8,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            data.archetype.title,
-                            style: AppTheme.editorial(
-                              fontSize: 24,
-                              color: tokens.textPrimary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.05),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 48,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: tokens.accent.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Text(data.archetype.emoji, style: const TextStyle(fontSize: 26)),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'MY LISTENING PERSONA',
+                              style: TextStyle(
+                                color: tokens.accent,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 10.5,
+                                letterSpacing: 1.0,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              data.archetype.title,
+                              style: AppTheme.editorial(
+                                fontSize: 23,
+                                color: tokens.textPrimary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
 
-                const SizedBox(height: 18),
-                Divider(color: tokens.surfaceHighlight, height: 1),
                 const SizedBox(height: 16),
 
-                // Stats Row
+                // Hero Stats Row
                 Row(
                   children: [
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('HOURS LISTENED', style: TextStyle(color: tokens.textSecondary, fontSize: 12, fontWeight: FontWeight.w700)),
-                          const SizedBox(height: 4),
-                          Text('$hours hrs', style: TextStyle(color: tokens.textPrimary, fontSize: 18, fontWeight: FontWeight.w800)),
-                        ],
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.04),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'HOURS',
+                              style: TextStyle(
+                                color: tokens.textSecondary,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.9,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              hours,
+                              style: AppTheme.tabularTimestamp(
+                                fontSize: 26,
+                                color: tokens.accent,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
+                    const SizedBox(width: 10),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('TRACKS PLAYED', style: TextStyle(color: tokens.textSecondary, fontSize: 12, fontWeight: FontWeight.w700)),
-                          const SizedBox(height: 4),
-                          Text('${data.totalTracksPlayed}', style: TextStyle(color: tokens.textPrimary, fontSize: 18, fontWeight: FontWeight.w800)),
-                        ],
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.04),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'TRACKS PLAYED',
+                              style: TextStyle(
+                                color: tokens.textSecondary,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.9,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '${data.totalTracksPlayed}',
+                              style: AppTheme.tabularTimestamp(
+                                fontSize: 26,
+                                color: tokens.textPrimary,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ],
                 ),
 
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
 
-                // Top Artist & Song
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('TOP ARTIST', style: TextStyle(color: tokens.textSecondary, fontSize: 12, fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 2),
-                    Text(topArtist, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: tokens.accent, fontSize: 14, fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 10),
-                    Text('TOP SONG', style: TextStyle(color: tokens.textSecondary, fontSize: 12, fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 2),
-                    Text(topSong, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: tokens.textPrimary, fontSize: 14, fontWeight: FontWeight.w600)),
-                  ],
+                // Top Artist & Song mini cards
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.04),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.person_rounded, size: 14, color: tokens.accent),
+                          const SizedBox(width: 6),
+                          Text(
+                            'TOP ARTIST',
+                            style: TextStyle(
+                              color: tokens.textSecondary,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.9,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        topArtist,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: tokens.accent,
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: Divider(color: Colors.white.withValues(alpha: 0.08), height: 1),
+                      ),
+                      Row(
+                        children: [
+                          Icon(Icons.music_note_rounded, size: 14, color: tokens.textSecondary),
+                          const SizedBox(width: 6),
+                          Text(
+                            'TOP SONG',
+                            style: TextStyle(
+                              color: tokens.textSecondary,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.9,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        topSong,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: tokens.textPrimary,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
 
                 const SizedBox(height: 18),
-                Divider(color: tokens.surfaceHighlight, height: 1),
-                const SizedBox(height: 12),
 
                 // Footer
                 Row(
@@ -1176,11 +1330,15 @@ class _WrappedInsightsDialogState extends ConsumerState<WrappedInsightsDialog>
                   children: [
                     Text(
                       '100% On-Device & Private',
-                      style: TextStyle(color: tokens.textSecondary, fontSize: 12),
+                      style: TextStyle(color: tokens.textSecondary, fontSize: 11.5),
                     ),
                     Text(
                       '#SoftifyWrapped',
-                      style: TextStyle(color: tokens.accent, fontSize: 12, fontWeight: FontWeight.w700),
+                      style: TextStyle(
+                        color: tokens.accent,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ],
                 ),

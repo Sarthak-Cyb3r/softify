@@ -348,35 +348,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
           ),
         ),
         actions: [
-          // Library Analytics & Stats
-          Tooltip(
-            message: 'Library Analytics & Stats',
-            child: BouncingScaleButton(
-              scaleFactor: 0.9,
-              onTap: () => LibraryStatsDashboardWidget.showBottomSheet(context),
-              child: const Padding(
-                padding: EdgeInsets.all(8.0),
-                child: Icon(Icons.analytics_outlined, size: 22),
-              ),
-            ),
-          ),
-          // Export Listening History
-          Tooltip(
-            message: 'Export Listening History',
-            child: BouncingScaleButton(
-              scaleFactor: 0.9,
-              onTap: () {
-                showExportHistorySheet(
-                  context,
-                  entries: ref.read(allListeningHistoryEntriesProvider),
-                );
-              },
-              child: const Padding(
-                padding: EdgeInsets.all(8.0),
-                child: Icon(Icons.history_edu_rounded, size: 22),
-              ),
-            ),
-          ),
           // Playlist Folders
           Tooltip(
             message: 'Playlist Folders',
@@ -401,18 +372,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
               child: const Padding(
                 padding: EdgeInsets.all(8.0),
                 child: Icon(Icons.folder_special_outlined, size: 22),
-              ),
-            ),
-          ),
-          // Import M3U / Playlist
-          Tooltip(
-            message: 'Import M3U / Playlist',
-            child: BouncingScaleButton(
-              scaleFactor: 0.9,
-              onTap: () => PlaylistM3uImporter.showImportDialog(context),
-              child: const Padding(
-                padding: EdgeInsets.all(8.0),
-                child: Icon(Icons.playlist_add_outlined, size: 22),
               ),
             ),
           ),

@@ -502,30 +502,14 @@ class RustSoftifyAudioPlayer implements ISoftifyAudioPlayer {
 
     _ensurePolling();
 
-    // Wait briefly (up to 3s) for duration metadata without blocking startup forever
-    for (var i = 0; i < 20; i++) {
-      await Future.delayed(const Duration(milliseconds: 120));
-      final snap = _readSnapshot();
-      if (snap == null) break;
-      final status = snap['status'] as String?;
-      final durMs = (snap['duration_ms'] as num?)?.toInt();
-      if (status == 'Error') {
-        _pollSnapshot();
-        return null;
-      }
-      if (durMs != null && durMs > 0) {
-        final dur = Duration(milliseconds: durMs);
-        _durationSubject.add(dur);
-        _bufferedPositionSubject.add(dur);
-        _pollSnapshot();
-        return dur;
-      }
-      if (status == 'Playing') {
-        _pollSnapshot();
-        return _durationSubject.value;
-      }
-    }
-    _pollSnapshot();
+    // Non-blocking fast metadata warmup: returns immediately so manual track
+    // switching feels near-instant instead of stalling up to 2.4s in a poll loop.
+    unawaited(Future.delayed(const Duration(milliseconds: 60), () {
+      if (!_disposed) _pollSnapshot();
+    }));
+    unawaited(Future.delayed(const Duration(milliseconds: 180), () {
+      if (!_disposed) _pollSnapshot();
+    }));
     return _durationSubject.value;
   }
 

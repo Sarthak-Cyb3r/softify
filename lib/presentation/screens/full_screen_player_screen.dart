@@ -1093,8 +1093,8 @@ class _FullScreenPlayerScreenState
                     child: Padding(
                       padding: const EdgeInsets.all(8.0),
                       child: Icon(
-                        isLiked ? Icons.star_rounded : Icons.star_border_rounded,
-                        color: isLiked ? const Color(0xFFFFD700) : Colors.white,
+                        isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                        color: isLiked ? const Color(0xFFFF5C77) : Colors.white,
                         size: 24,
                       ),
                     ),
@@ -1386,10 +1386,10 @@ class _FullScreenPlayerScreenState
                           padding: const EdgeInsets.all(8.0),
                           child: Icon(
                             isLiked
-                                ? Icons.star_rounded
-                                : Icons.star_border_rounded,
+                                ? Icons.favorite_rounded
+                                : Icons.favorite_border_rounded,
                             color:
-                                isLiked ? const Color(0xFFFFD700) : Colors.white,
+                                isLiked ? const Color(0xFFFF5C77) : Colors.white,
                             size: 26,
                           ),
                         ),

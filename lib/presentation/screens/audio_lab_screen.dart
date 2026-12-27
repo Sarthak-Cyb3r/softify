@@ -1223,6 +1223,8 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
             ],
           ),
         ),
+        const SizedBox(height: 12),
+        const CrossfadeSettingsCard(),
       ],
     );
   }

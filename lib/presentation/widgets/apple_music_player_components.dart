@@ -38,6 +38,36 @@ final deviceModelNameProvider = FutureProvider<String>((ref) async {
       final ios = await info.iosInfo;
       return ios.name.isNotEmpty ? ios.name : ios.model;
     } else if (Platform.isLinux) {
+      // Detect exact active headphone/speaker model via PipeWire wpctl (e.g. "Rockerz 421")
+      final wp = await Process.run('wpctl', const ['status']);
+      if (wp.exitCode == 0) {
+        final out = wp.stdout.toString();
+        final sinksBlock = RegExp(r'Sinks:([\s\S]*?)Sources:').firstMatch(out);
+        final scope = sinksBlock?.group(1) ?? out;
+        final match = RegExp(r'\*\s+\d+\.\s+([^\[\n]+)').firstMatch(scope);
+        if (match != null) {
+          final sinkName = match.group(1)?.trim() ?? '';
+          if (sinkName.isNotEmpty) return sinkName;
+        }
+      }
+      // Fallback to PulseAudio pactl sink description
+      final defSink = await Process.run('pactl', const ['get-default-sink']);
+      if (defSink.exitCode == 0) {
+        final target = defSink.stdout.toString().trim();
+        final sinks = await Process.run('pactl', const ['list', 'sinks']);
+        if (sinks.exitCode == 0 && target.isNotEmpty) {
+          final blocks = sinks.stdout.toString().split('Sink #');
+          for (final b in blocks) {
+            if (b.contains('Name: $target')) {
+              final desc = RegExp(r'Description:\s*(.+)').firstMatch(b);
+              if (desc != null) {
+                final name = desc.group(1)?.trim() ?? '';
+                if (name.isNotEmpty) return name;
+              }
+            }
+          }
+        }
+      }
       final linux = await info.linuxInfo;
       return linux.prettyName;
     }
