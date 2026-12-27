@@ -156,11 +156,16 @@ void main() async {
   // Initialize animated artwork cache
   AnimatedArtworkService.instance.initialize();
 
-  // Initialize Rust core engine via C-ABI FFI (gracefully falls back if not bundled)
-  try {
-    final supportDir = await getApplicationSupportDirectory();
-    SoftifyRustCore.instance.init(supportDir.path);
-  } catch (_) {}
+  // Avoid spinning up an idle duplicate Tokio multi-thread runtime + Rust audio engine
+  // alongside libmpv on Linux (wastes CPU/RAM on low-spec desktops). Flip to true once
+  // live playback is routed exclusively through SoftifyRustCore.
+  const bool kUseRustPlaybackEngine = false;
+  if (kUseRustPlaybackEngine) {
+    try {
+      final supportDir = await getApplicationSupportDirectory();
+      SoftifyRustCore.instance.init(supportDir.path);
+    } catch (_) {}
+  }
 
   runApp(
     ProviderScope(

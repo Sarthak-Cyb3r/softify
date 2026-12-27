@@ -68,6 +68,16 @@ softify/
 
 ---
 
+## Credits & Acknowledgments
+
+- **[Mochy Music](https://github.com/realidkroo/Mochy-Music)** (`GPL-3.0`) — DSP & Crossmix architecture adapted for Softify's Audio Lab:
+  - Crossmix equal-power transition math, overlap headroom protection (`1 / √(a² + b²)`), and vocal-yield curve design.
+  - 8-comb / 4-allpass Freeverb room reverb with 12 ms pre-delay and 180 Hz bass low-cut.
+  - Constant-power equal-power 8D orbital panning (`cos/sin`).
+  - 5 ms lookahead peak limiter with 25 ms bass-cycle hold, 150 ms release, and -1 dB soft knee.
+
+---
+
 ## License
 
 Licensed under **GPL-3.0-only**. See [LICENSE](LICENSE).

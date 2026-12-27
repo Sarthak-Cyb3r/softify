@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -153,19 +154,31 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
               background: Stack(
                 fit: StackFit.expand,
                 children: [
-                  // Ambient blurred backdrop if cover exists
+                  // Ambient backdrop (skip heavy blur on Linux desktop to avoid Intel GPU stalls)
                   if (widget.coverUrl != null) ...[
-                    ImageFiltered(
-                      imageFilter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-                      child: Image.network(
-                        widget.coverUrl!,
-                        fit: BoxFit.cover,
-                        cacheWidth: 300,
-                        cacheHeight: 300,
-                        gaplessPlayback: true,
-                        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                      ),
-                    ),
+                    Platform.isLinux
+                        ? Opacity(
+                            opacity: 0.35,
+                            child: Image.network(
+                              widget.coverUrl!,
+                              fit: BoxFit.cover,
+                              cacheWidth: 300,
+                              cacheHeight: 300,
+                              gaplessPlayback: true,
+                              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                            ),
+                          )
+                        : ImageFiltered(
+                            imageFilter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                            child: Image.network(
+                              widget.coverUrl!,
+                              fit: BoxFit.cover,
+                              cacheWidth: 300,
+                              cacheHeight: 300,
+                              gaplessPlayback: true,
+                              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                            ),
+                          ),
                     Container(
                       color: tokens.background.withValues(alpha: 0.55),
                     ),

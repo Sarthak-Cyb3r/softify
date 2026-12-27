@@ -216,21 +216,122 @@ impl Equalizer14 {
     }
 }
 
-/// Smooth envelope-following stereo peak limiter (zero static waveshaping tearing).
+/// Lookahead stereo peak limiter ported from Mochy Music (GPL-3.0):
+/// - 5 ms lookahead delay so peaks are caught before output
+/// - 25 ms hold (one full cycle of a 40 Hz bass note) so bass drops never buzz/tear
+/// - 150 ms exponential release + boxcar-smoothed gain ramp + soft-knee above -1 dB (0.89).
 struct PeakLimiter {
-    env: f32,
-    attack_coeff: f32,
-    release_coeff: f32,
+    window: usize,
+    hold_frames: usize,
+    release_step: f32,
+    delay_l: Vec<f32>,
+    delay_r: Vec<f32>,
+    delay_pos: usize,
+    min_gain: Vec<f32>,
+    min_frame: Vec<u64>,
+    min_head: usize,
+    min_size: usize,
+    held: Vec<f32>,
+    held_pos: usize,
+    held_sum: f32,
+    held_ones: usize,
+    envelope: f32,
+    hold_left: usize,
+    frame: u64,
 }
 
 impl PeakLimiter {
+    const CEILING: f32 = 0.89;
+    const KNEE: f32 = 0.89;
+    const SETTLED: f32 = 1e-6;
+
     fn new(sample_rate_hz: u32) -> Self {
         let sr = sample_rate_hz.max(8_000) as f32;
+        let latency_frames = ((sr * 0.005) as usize).max(1);
+        let window = latency_frames + 1;
+        let hold_frames = (sr * 0.025) as usize;
+        let release_step = 1.0 - (-1.0 / (0.150 * sr)).exp();
         Self {
-            env: 0.0,
-            attack_coeff: (-1.0 / (0.0004 * sr)).exp(),
-            release_coeff: (-1.0 / (0.090 * sr)).exp(),
+            window,
+            hold_frames,
+            release_step,
+            delay_l: vec![0.0; latency_frames],
+            delay_r: vec![0.0; latency_frames],
+            delay_pos: 0,
+            min_gain: vec![1.0; window],
+            min_frame: vec![0; window],
+            min_head: 0,
+            min_size: 0,
+            held: vec![1.0; window],
+            held_pos: 0,
+            held_sum: window as f32,
+            held_ones: window,
+            envelope: 1.0,
+            hold_left: 0,
+            frame: 0,
         }
+    }
+
+    #[inline]
+    fn soft_knee(sample: f32) -> f32 {
+        let a = sample.abs();
+        if a <= Self::KNEE {
+            sample
+        } else {
+            let over = (a - Self::KNEE) / (1.0 - Self::KNEE);
+            (Self::KNEE + (1.0 - Self::KNEE) * over.tanh()).copysign(sample)
+        }
+    }
+
+    #[inline]
+    fn lowest_in_window(&mut self, value: f32) -> f32 {
+        while self.min_size > 0 && self.min_frame[self.min_head] <= self.frame.saturating_sub(self.window as u64) {
+            self.min_head += 1;
+            if self.min_head == self.window {
+                self.min_head = 0;
+            }
+            self.min_size -= 1;
+        }
+        while self.min_size > 0 {
+            let mut back = self.min_head + self.min_size - 1;
+            if back >= self.window {
+                back -= self.window;
+            }
+            if self.min_gain[back] < value {
+                break;
+            }
+            self.min_size -= 1;
+        }
+        let mut slot = self.min_head + self.min_size;
+        if slot >= self.window {
+            slot -= self.window;
+        }
+        self.min_gain[slot] = value;
+        self.min_frame[slot] = self.frame;
+        self.min_size += 1;
+        self.min_gain[self.min_head]
+    }
+
+    #[inline]
+    fn smooth_gain(&mut self, gain: f32) -> f32 {
+        let oldest = self.held[self.held_pos];
+        if oldest == 1.0 {
+            self.held_ones -= 1;
+        }
+        if gain == 1.0 {
+            self.held_ones += 1;
+        }
+        self.held_sum += gain - oldest;
+        self.held[self.held_pos] = gain;
+        self.held_pos += 1;
+        if self.held_pos == self.window {
+            self.held_pos = 0;
+        }
+        if self.held_ones == self.window {
+            self.held_sum = self.window as f32;
+            return 1.0;
+        }
+        self.held_sum / (self.window as f32)
     }
 
     #[inline]
@@ -238,18 +339,38 @@ impl PeakLimiter {
         let l = if l.is_finite() { l } else { 0.0 };
         let r = if r.is_finite() { r } else { 0.0 };
         let peak = l.abs().max(r.abs());
-        if peak > self.env {
-            self.env = self.attack_coeff * self.env + (1.0 - self.attack_coeff) * peak;
-        } else {
-            self.env = self.release_coeff * self.env + (1.0 - self.release_coeff) * peak;
-        }
-        let ceiling = 0.92;
-        let gain = if self.env > ceiling {
-            ceiling / self.env
+        let needed = if peak > Self::CEILING {
+            Self::CEILING / peak
         } else {
             1.0
         };
-        ((l * gain).clamp(-0.99, 0.99), (r * gain).clamp(-0.99, 0.99))
+        if needed < 1.0 {
+            self.hold_left = self.hold_frames;
+        } else if self.hold_left > 0 {
+            self.hold_left -= 1;
+        }
+        let recovered = self.envelope + (1.0 - self.envelope) * self.release_step;
+        let resting = if self.hold_left > 0 {
+            self.envelope
+        } else if recovered > 1.0 - Self::SETTLED {
+            1.0
+        } else {
+            recovered
+        };
+        self.envelope = needed.min(resting);
+
+        let lowest = self.lowest_in_window(self.envelope);
+        let gain = self.smooth_gain(lowest);
+        let out_l = self.delay_l[self.delay_pos] * gain;
+        let out_r = self.delay_r[self.delay_pos] * gain;
+        self.delay_l[self.delay_pos] = l;
+        self.delay_r[self.delay_pos] = r;
+        self.delay_pos += 1;
+        if self.delay_pos == self.delay_l.len() {
+            self.delay_pos = 0;
+        }
+        self.frame += 1;
+        (Self::soft_knee(out_l), Self::soft_knee(out_r))
     }
 }
 
@@ -437,6 +558,8 @@ pub struct SpatialEngine {
     itd_idx: usize,
     rev_hp_x1: f32,
     rev_hp_y1: f32,
+    pre_delay_buf: Vec<f32>,
+    pre_delay_idx: usize,
     haas_buf: Vec<f32>,
     haas_idx: usize,
     combs_l: Vec<CombFilter>,
@@ -450,9 +573,11 @@ impl SpatialEngine {
     pub fn new(sample_rate: u32, channels: u16) -> Self {
         let sr = sample_rate.max(8_000) as f32;
         let scale = sr / 44_100.0;
-        let comb_tunings = [1116usize, 1188, 1277, 1356];
-        let allpass_tunings = [556usize, 441];
+        // Full Jezar/Mochy Freeverb tunings: 8 damped combs + 4 allpasses per channel
+        let comb_tunings = [1116usize, 1188, 1277, 1356, 1422, 1491, 1557, 1617];
+        let allpass_tunings = [556usize, 441, 341, 225];
         let spread = 23usize;
+        let pre_delay_len = ((0.012 * sr) as usize).max(16);
         let haas_len = ((0.012 * sr) as usize).max(16);
         let itd_len = ((0.002 * sr) as usize).max(32);
 
@@ -489,6 +614,8 @@ impl SpatialEngine {
             itd_idx: 0,
             rev_hp_x1: 0.0,
             rev_hp_y1: 0.0,
+            pre_delay_buf: vec![0.0; pre_delay_len],
+            pre_delay_idx: 0,
             haas_buf: vec![0.0; haas_len],
             haas_idx: 0,
             combs_l: comb_tunings
@@ -553,8 +680,8 @@ impl SpatialEngine {
         let damp = 0.10 + self.reverb_damp * 0.48;
         let _max_itd_samples = 0.00068 * (self.sample_rate as f32);
         let itd_len = self.itd_buf_l.len();
-        // ~130 Hz 1-pole high-pass coeff for keeping sub-bass drops out of reverb tank
-        let hp_rc = 1.0 / (2.0 * PI * 130.0);
+        // 180 Hz 1-pole high-pass coeff (Mochy Music ReverbAudioProcessor spec: keeps bass drops dry)
+        let hp_rc = 1.0 / (2.0 * PI * 180.0);
         let dt = 1.0 / (self.sample_rate as f32);
         let hp_alpha = hp_rc / (hp_rc + dt);
 
@@ -651,15 +778,22 @@ impl SpatialEngine {
                 r = mid - wide_side;
             }
 
-            // 2. Studio Reverb BEFORE 8D so the lush reverb tail orbits cleanly with the 8D panner
-            //    (previously reverb summed post-8D L+R into mono and washed out 8D separation!).
+            // 2. Mochy-spec 8-comb/4-allpass Freeverb with 12ms pre-delay & 180Hz low-cut
+            //    Runs BEFORE 8D so the reverb tail orbits cleanly with the 8D panner.
             if self.reverb_enabled && self.reverb_mix > 0.001 {
                 let raw_mono = 0.5 * (l + r);
                 let hp_out = hp_alpha * (self.rev_hp_y1 + raw_mono - self.rev_hp_x1);
                 self.rev_hp_x1 = raw_mono;
                 self.rev_hp_y1 = hp_out;
 
-                let tank_in = hp_out * 0.14;
+                let delayed_in = self.pre_delay_buf[self.pre_delay_idx];
+                self.pre_delay_buf[self.pre_delay_idx] = hp_out;
+                self.pre_delay_idx += 1;
+                if self.pre_delay_idx == self.pre_delay_buf.len() {
+                    self.pre_delay_idx = 0;
+                }
+
+                let tank_in = delayed_in * 0.085;
                 let mut wet_l = 0.0;
                 let mut wet_r = 0.0;
                 for c in &mut self.combs_l {
@@ -674,9 +808,9 @@ impl SpatialEngine {
                 for a in &mut self.allpass_r {
                     wet_r = a.process(wet_r);
                 }
-                let dry = (1.0 - self.reverb_mix * 0.32).max(0.48);
+                let dry = (1.0 - self.reverb_mix * 0.30).max(0.50);
                 // When 8D is also active, trim wet slightly so spatial cues stay razor-sharp
-                let wet_scale = if self.eight_d_enabled { 0.88 } else { 1.15 };
+                let wet_scale = if self.eight_d_enabled { 0.85 } else { 1.10 };
                 let wet = self.reverb_mix * wet_scale;
                 l = l * dry + wet_l * wet;
                 r = r * dry + wet_r * wet;
@@ -717,9 +851,10 @@ impl SpatialEngine {
                 let del_r = read_delayed(&self.itd_buf_r, self.itd_idx, delay_r);
                 self.itd_idx = (self.itd_idx + 1) % itd_len;
 
-                // Deep ILD contrast (near-total isolation at each ear peak)
-                let gain_l = ((1.0 - pan) * 0.5).clamp(0.01, 1.0).powf(1.65) * 1.22;
-                let gain_r = ((1.0 + pan) * 0.5).clamp(0.01, 1.0).powf(1.65) * 1.22;
+                // Mochy-spec constant-power equal-power panning (theta = (pan + 1) * PI / 4)
+                let theta = (pan + 1.0) * std::f32::consts::FRAC_PI_4;
+                let gain_l = theta.cos() * 1.18;
+                let gain_r = theta.sin() * 1.18;
                 let raw_l = del_l * gain_l;
                 let raw_r = del_r * gain_r;
 

@@ -407,15 +407,15 @@ class SoftifyAudioHandler extends BaseAudioHandler
       if (_isTransitioningTrack) return;
       if (_player.playing && pos > Duration.zero) {
         final now = DateTime.now();
-        if (now.difference(_lastPersistedAt) >= const Duration(seconds: 5)) {
+        if (now.difference(_lastPersistedAt) >= const Duration(seconds: 15)) {
           _lastPersistedAt = now;
           unawaited(_saveQueueStateImmediately());
         }
       }
       final dur = _player.duration ?? currentTrack?.duration;
       if (dur != null) {
-        // 1. Speculative prefetch triggers proactively at pos >= dur - 25s
-        if (pos >= dur - const Duration(seconds: 25) &&
+        // 1. Speculative prefetch triggers proactively at pos >= dur - 35s so buffer is hot before Crossmix
+        if (pos >= dur - const Duration(seconds: 35) &&
             !_player.hasPreloadedNext &&
             !_isPrefetching) {
           unawaited(_prefetchNextTrackStream());
@@ -447,7 +447,7 @@ class SoftifyAudioHandler extends BaseAudioHandler
           _lastBroadcastLyric = lineText;
           _activeLyricSubject.add(lineText);
           final curItem = mediaItem.value;
-          if (curItem != null && curItem.id == currentTrack?.id) {
+          if (curItem != null && curItem.id == currentTrack?.id && !Platform.isLinux) {
             final displaySubtitle = (lineText != null && lineText.isNotEmpty)
                 ? '♪ $lineText'
                 : (currentTrack?.artist ?? '');
@@ -1557,17 +1557,17 @@ class SoftifyAudioHandler extends BaseAudioHandler
 
     try {
       await () async {
-        // 1. Check if next track is downloaded offline or local file
+        // 1. Check if next track is downloaded offline or local file (async — never block UI isolate)
         final isLocalTrack = nextTrack.id.startsWith('local_') ||
             nextTrack.sourceId.startsWith('/') ||
-            File(nextTrack.sourceId).existsSync();
+            await File(nextTrack.sourceId).exists();
 
         String? downloadedPath =
             await _downloadRepo.getDownloadedFilePath(nextTrack.id);
         if (prefetchId != _activePrefetchRequestId) return;
 
         if (downloadedPath == null && isLocalTrack) {
-          if (File(nextTrack.sourceId).existsSync()) {
+          if (await File(nextTrack.sourceId).exists()) {
             downloadedPath = nextTrack.sourceId;
           }
         }

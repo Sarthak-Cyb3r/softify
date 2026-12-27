@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -388,36 +389,31 @@ class _AppScaffoldState extends ConsumerState<AppScaffold> {
   Widget _buildNoticeBannerModal(BuildContext context, AppTokens tokens, AppNotice notice) {
     final accent = tokens.accent;
 
-    return Positioned.fill(
-      child: Container(
-        color: Colors.black.withValues(alpha: 0.75),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 480),
-                child: Container(
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    color: tokens.isGlass
-                        ? const Color(0xF0151A18)
-                        : tokens.surfaceElevated,
-                    borderRadius: BorderRadius.circular(26),
-                    border: Border.all(
-                      color: accent.withValues(alpha: 0.38),
-                      width: 1.2,
-                    ),
-                    boxShadow: [
-                      const BoxShadow(
-                        color: Color(0x99000000),
-                        blurRadius: 36,
-                        offset: Offset(0, 12),
-                      ),
-                      BoxShadow(
-                        color: accent.withValues(alpha: 0.15),
-                        blurRadius: 24,
+    final modalBody = Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: tokens.isGlass
+                  ? const Color(0xF0151A18)
+                  : tokens.surfaceElevated,
+              borderRadius: BorderRadius.circular(26),
+              border: Border.all(
+                color: accent.withValues(alpha: 0.38),
+                width: 1.2,
+              ),
+              boxShadow: [
+                const BoxShadow(
+                  color: Color(0x99000000),
+                  blurRadius: 36,
+                  offset: Offset(0, 12),
+                ),
+                BoxShadow(
+                  color: accent.withValues(alpha: 0.15),
+                  blurRadius: 24,
                         spreadRadius: -2,
                       ),
                     ],
@@ -588,8 +584,17 @@ class _AppScaffoldState extends ConsumerState<AppScaffold> {
                 ),
               ),
             ),
-          ),
-        ),
+          );
+
+    return Positioned.fill(
+      child: Container(
+        color: Colors.black.withValues(alpha: Platform.isLinux ? 0.84 : 0.75),
+        child: Platform.isLinux
+            ? modalBody
+            : BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                child: modalBody,
+              ),
       ),
     );
   }

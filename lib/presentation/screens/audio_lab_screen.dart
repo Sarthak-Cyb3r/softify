@@ -1263,6 +1263,8 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
   Widget _buildTransition(BuildContext context) {
     final crossfade = ref.watch(crossfadeDurationProvider);
     final lengthIdx = crossfade <= 3 ? 0 : (crossfade <= 7 ? 1 : 2);
+    final isGaplessActive = crossfade == 0 || _gaplessNoCrossfade;
+    final effectiveStyle = isGaplessActive ? -1 : _transitionStyle;
 
     return ListView(
       key: const ValueKey('transition'),
@@ -1289,7 +1291,7 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
               const Expanded(
                 child: Text('Gapless playback without crossfade', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13.5)),
               ),
-              _whiteToggle(_gaplessNoCrossfade, (v) {
+              _whiteToggle(isGaplessActive, (v) {
                 setState(() => _gaplessNoCrossfade = v);
                 if (v) {
                   ref.read(crossfadeDurationProvider.notifier).setDuration(0);
@@ -1297,9 +1299,10 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
                       .setMixConfig(gapless: true, crossfadeMs: 0);
                 } else {
                   final sec = ref.read(crossfadeDurationProvider);
-                  final ms = (sec > 0 ? sec : 6) * 1000;
+                  final targetSec = sec > 0 ? sec : 6;
+                  ref.read(crossfadeDurationProvider.notifier).setDuration(targetSec);
                   SoftifyRustCore.instance
-                      .setMixConfig(gapless: false, crossfadeMs: ms);
+                      .setMixConfig(gapless: false, crossfadeMs: targetSec * 1000);
                 }
               }),
             ],
@@ -1308,34 +1311,36 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
         const SizedBox(height: 12),
         Row(
           children: [
-            _segTab('Auto', _transitionStyle == 0, () {
+            _segTab('Auto', effectiveStyle == 0, () {
               setState(() {
                 _transitionStyle = 0;
                 _gaplessNoCrossfade = false;
               });
               final sec = ref.read(crossfadeDurationProvider);
+              final targetSec = sec > 0 ? sec : 5;
+              ref.read(crossfadeDurationProvider.notifier).setDuration(targetSec);
               SoftifyRustCore.instance
-                  .setMixConfig(gapless: false, crossfadeMs: (sec > 0 ? sec : 5) * 1000);
+                  .setMixConfig(gapless: false, crossfadeMs: targetSec * 1000);
             }),
-            _segTab('Manual', _transitionStyle == 1, () {
+            _segTab('Manual', effectiveStyle == 1, () {
               setState(() {
                 _transitionStyle = 1;
                 _gaplessNoCrossfade = false;
               });
               final sec = ref.read(crossfadeDurationProvider);
+              final targetSec = sec > 0 ? sec : 4;
+              ref.read(crossfadeDurationProvider.notifier).setDuration(targetSec);
               SoftifyRustCore.instance
-                  .setMixConfig(gapless: false, crossfadeMs: sec * 1000);
+                  .setMixConfig(gapless: false, crossfadeMs: targetSec * 1000);
             }),
-            _segTab('CrossMix', _transitionStyle == 2, () {
+            _segTab('CrossMix', effectiveStyle == 2, () {
               setState(() {
                 _transitionStyle = 2;
                 _gaplessNoCrossfade = false;
               });
               final sec = ref.read(crossfadeDurationProvider);
               final targetSec = sec > 0 ? sec : 6;
-              if (sec == 0) {
-                ref.read(crossfadeDurationProvider.notifier).setDuration(targetSec);
-              }
+              ref.read(crossfadeDurationProvider.notifier).setDuration(targetSec);
               SoftifyRustCore.instance
                   .setMixConfig(gapless: false, crossfadeMs: targetSec * 1000);
             }),

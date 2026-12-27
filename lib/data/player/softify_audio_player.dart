@@ -358,6 +358,26 @@ class JustAudioPlayerAdapter implements ISoftifyAudioPlayer {
     final outgoing = _activePlayer;
     final incoming = standby;
 
+    final targetVol = _volumeSubject.value;
+    final bool canCrossfade = crossfade > Duration.zero &&
+        outgoing.playing &&
+        outgoing.processingState != ProcessingState.idle &&
+        outgoing.processingState != ProcessingState.completed;
+
+    // Wait briefly for standby buffer BEFORE swapping active/standby so we never get
+    // "pause -> 3s silence -> next song" when the incoming stream is still warming up.
+    if (canCrossfade &&
+        (incoming.processingState == ProcessingState.buffering ||
+            incoming.processingState == ProcessingState.loading)) {
+      try {
+        await incoming.playbackEventStream
+            .firstWhere((e) =>
+                e.processingState == ProcessingState.ready ||
+                e.processingState == ProcessingState.buffering)
+            .timeout(const Duration(milliseconds: 900));
+      } catch (_) {}
+    }
+
     _activePlayer = incoming;
     _standbyPlayer = outgoing;
 
@@ -368,12 +388,6 @@ class JustAudioPlayerAdapter implements ISoftifyAudioPlayer {
     _syncEqualizerEffects();
     await _activePlayer.setSpeed(_speedSubject.value);
 
-    final targetVol = _volumeSubject.value;
-    final bool canCrossfade = crossfade > Duration.zero &&
-        outgoing.playing &&
-        outgoing.processingState != ProcessingState.idle &&
-        outgoing.processingState != ProcessingState.completed;
-
     final currentGen = ++_crossfadeGenerationId;
     if (!canCrossfade) {
       _isCrossfading = false;
@@ -383,24 +397,17 @@ class JustAudioPlayerAdapter implements ISoftifyAudioPlayer {
       return;
     }
 
-    // Only swap into Automix/Crossfade when the incoming player is truly READY or buffered.
-    // Prevents "pause -> 3s silence -> next song" when standby buffer isn't hot yet.
-    if (!canCrossfade) {
-      _isCrossfading = false;
-      await incoming.setVolume(targetVol);
-      await incoming.play();
-      unawaited(outgoing.stop());
-      return;
-    }
-
     _isCrossfading = true;
-    // Start incoming softly right away (no seek blocking before play, which caused 3s silence on streams!).
-    await incoming.setVolume((targetVol * 0.22).clamp(0.0, 1.0));
+    await incoming.setVolume((targetVol * 0.16).clamp(0.0, 1.0));
     await incoming.play();
-    unawaited(_executeEqualPowerCrossfade(outgoing, incoming, crossfade, targetVol, currentGen));
+    unawaited(_executeMochyCrossmix(outgoing, incoming, crossfade, targetVol, currentGen));
   }
 
-  Future<void> _executeEqualPowerCrossfade(
+  /// Equal-power Crossmix transition adapted from Mochy Music (GPL-3.0):
+  /// - Equal-power fadeOut = cos(x * π/2), fadeIn = sin(x * π/2)
+  /// - Overlap headroom clamp = 1 / sqrt(own² + other²) so two loud songs never clip
+  /// - S-curve vocal overlap window where both tracks breathe cleanly around the swap beat.
+  Future<void> _executeMochyCrossmix(
     AudioPlayer outgoing,
     AudioPlayer incoming,
     Duration crossfade,
@@ -408,58 +415,40 @@ class JustAudioPlayerAdapter implements ISoftifyAudioPlayer {
     int generationId,
   ) async {
     try {
-      // 1. Verify incoming player is actively decoding/rendering audio samples before fading outgoing track
-      if (incoming.processingState == ProcessingState.buffering ||
-          incoming.processingState == ProcessingState.loading) {
-        try {
-          await incoming.playbackEventStream
-              .firstWhere((event) =>
-                  event.processingState == ProcessingState.ready ||
-                  incoming.playing)
-              .timeout(const Duration(milliseconds: 600));
-        } catch (_) {
-          // Fallback: proceed if incoming took longer than 600ms to report state
-        }
-      }
-
       if (_crossfadeGenerationId != generationId || _activePlayer != incoming) return;
 
-      final int steps = (crossfade.inMilliseconds / 60).clamp(18, 180).round();
+      const int stepMs = 80;
+      final int steps = (crossfade.inMilliseconds / stepMs).clamp(12, 160).round();
       final stepDuration =
           Duration(milliseconds: (crossfade.inMilliseconds / steps).round());
 
-      // 2. Vocal-Overlapping Automix Envelope:
-      // - Incoming rises quickly (0 -> 35% of window) to ~0.88 so new vocals/beat enter upfront
-      // - Outgoing holds strong (~0.90) until 45% of window, then smoothly glides down to 0
-      // Result: both tracks play full together through the middle 40%+ so vocals truly overlap!
       for (int i = 1; i <= steps; i++) {
         await Future.delayed(stepDuration);
         if (_crossfadeGenerationId != generationId || _activePlayer != incoming) break;
+
         final t = i / steps; // 0..1
+        // Smooth S-curve shaping for Mochy equal-power handover
+        final s = t * t * (3.0 - 2.0 * t);
 
-        // Incoming curve: fast S-curve up over first 40%, gentle plateau to 1.0
-        final double inGain;
-        if (t < 0.40) {
-          final p = t / 0.40;
-          inGain = 0.18 + 0.72 * (p * p * (3.0 - 2.0 * p));
-        } else {
-          final p = (t - 0.40) / 0.60;
-          inGain = 0.90 + 0.10 * p;
-        }
+        // Incoming ramps smoothly in early so beat & vocals enter upfront
+        final double inPhase = (t / 0.65).clamp(0.0, 1.0);
+        final double rawIn = math.sin(inPhase * (math.pi / 2.0));
 
-        // Outgoing curve: hold strong through first 45%, smooth S-curve fade out over last 55%
-        final double outGain;
-        if (t < 0.45) {
-          outGain = 1.0 - 0.10 * (t / 0.45);
-        } else {
-          final p = (t - 0.45) / 0.55;
-          outGain = 0.90 * (1.0 - (p * p * (3.0 - 2.0 * p)));
-        }
+        // Outgoing holds strong through the first 35%, then equal-power fades out cleanly
+        final double outPhase = ((t - 0.35) / 0.65).clamp(0.0, 1.0);
+        final double rawOut =
+            math.cos(outPhase * (math.pi / 2.0)) * (1.0 - 0.12 * s);
 
-        final outVol = (targetVol * outGain).clamp(0.0, 1.0);
-        final inVol = (targetVol * inGain).clamp(0.0, 1.0);
-        unawaited(outgoing.setVolume(outVol));
-        unawaited(incoming.setVolume(inVol));
+        // Mochy overlap headroom: prevent combined RMS power > 1.0 from clipping/tearing
+        final power = rawOut * rawOut + rawIn * rawIn;
+        final headroom = power > 1.0 ? 1.0 / math.sqrt(power) : 1.0;
+
+        final outVol = (targetVol * rawOut * headroom).clamp(0.0, 1.0);
+        final inVol = (targetVol * rawIn * headroom).clamp(0.0, 1.0);
+        await Future.wait([
+          outgoing.setVolume(outVol),
+          incoming.setVolume(inVol),
+        ]);
       }
     } finally {
       _isCrossfading = false;
@@ -469,11 +458,8 @@ class JustAudioPlayerAdapter implements ISoftifyAudioPlayer {
         if (_activePlayer == incoming) {
           await incoming.setVolume(targetVol);
         }
-      } else {
-        // Superseded mid-transition: ensure incoming player is restored to full target volume
-        if (_activePlayer == incoming) {
-          await incoming.setVolume(targetVol);
-        }
+      } else if (_activePlayer == incoming) {
+        await incoming.setVolume(targetVol);
       }
     }
   }

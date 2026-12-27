@@ -19,6 +19,7 @@ class _AppLogger {
 /// Linux desktop audio backend managing libmpv DSP filters for parametric 10-band equalizer and bass boost.
 class SoftifyLinuxAudioBackend {
   static final Map<String, Player> _players = HashMap<String, Player>();
+  static final Map<String, String> _lastAppliedFilter = HashMap<String, String>();
 
   static List<double> _currentGains = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
   static double _currentBassBoost = 0.0;
@@ -56,6 +57,7 @@ class SoftifyLinuxAudioBackend {
 
   static void unregisterPlayer(String id) {
     _players.remove(id);
+    _lastAppliedFilter.remove(id);
   }
 
   static Future<void> applyEqualizer({
@@ -103,6 +105,9 @@ class SoftifyLinuxAudioBackend {
   static Future<void> _applyToPlayer(Player player) async {
     if (player.platform is! NativePlayer) return;
     final nativePlayer = player.platform as NativePlayer;
+    final key = _players.entries
+        .firstWhere((e) => identical(e.value, player), orElse: () => MapEntry('', player))
+        .key;
 
     final filterString = buildFilterString(
       gains: _currentGains,
@@ -120,8 +125,13 @@ class SoftifyLinuxAudioBackend {
       monoEnabled: _monoEnabled,
     );
 
+    if (key.isNotEmpty && _lastAppliedFilter[key] == filterString) {
+      return;
+    }
+
     try {
       await nativePlayer.setProperty('af', filterString);
+      if (key.isNotEmpty) _lastAppliedFilter[key] = filterString;
     } catch (_) {}
   }
 
@@ -191,8 +201,8 @@ class SoftifyLinuxAudioBackend {
       filters.add('stereotools=mlev=0.96:slev=${slev.toStringAsFixed(2)}');
     }
 
-    // 3. Lush diffused studio reverb BEFORE 8D so the reverb tail orbits cleanly
-    //    4 prime-spaced taps (37/67/113/173 ms) + subtle warmth damping (no metallic slapback)
+    // 3. Mochy-inspired diffused studio reverb BEFORE 8D so the reverb tail orbits cleanly
+    //    12ms pre-delay + 4 prime-spaced taps (37/67/113/173 ms) + warmth damping lowpass
     if (reverbEnabled && reverbMix > 0.01) {
       final m = reverbMix.clamp(0.05, 0.90);
       final d1 = (0.14 + m * 0.24).clamp(0.05, 0.42).toStringAsFixed(2);
@@ -200,15 +210,16 @@ class SoftifyLinuxAudioBackend {
       final d3 = (0.08 + m * 0.16).clamp(0.03, 0.28).toStringAsFixed(2);
       final d4 = (0.05 + m * 0.12).clamp(0.02, 0.22).toStringAsFixed(2);
       final outGain = (0.82 - m * 0.10).clamp(0.68, 0.88).toStringAsFixed(2);
+      filters.add('adelay=12|12');
       filters.add('aecho=0.80:$outGain:37|67|113|173:$d1|$d2|$d3|$d4');
-      filters.add('lowpass=f=7800');
+      filters.add('lowpass=f=7600');
     }
 
-    // 4. True 180-deg opposite-phase 8D orbital auto-panning (smooth L <-> R sweep)
+    // 4. Mochy-spec constant-power 180-deg 8D orbital auto-panning (smooth L <-> R orbit)
     if (eightDEnabled) {
-      final hz = eightDSpeedHz.clamp(0.06, 0.65).toStringAsFixed(2);
+      final hz = eightDSpeedHz.clamp(0.05, 0.50).toStringAsFixed(2);
       final amt = eightDDepth.clamp(0.35, 1.0).toStringAsFixed(2);
-      filters.add('apulsator=mode=sine:hz=$hz:amount=$amt:offset_l=0:offset_r=0.5');
+      filters.add('apulsator=mode=sine:hz=$hz:amount=$amt:offset_l=0:offset_r=0.5:width=1.0');
     }
 
     // 5. Mono audio downmix (applied last before limiter for true mono output)
@@ -216,9 +227,9 @@ class SoftifyLinuxAudioBackend {
       filters.add('pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1');
     }
 
-    // 6. Clean peak limiter with level=disabled (prevents FFmpeg auto-gain pumping & tearing!)
+    // 6. Mochy-spec -1 dB (0.89) peak limiter: 5ms attack, 150ms release, level=disabled (zero pumping/tearing!)
     if (hasSpatialFx || filters.isNotEmpty) {
-      filters.add('alimiter=limit=0.94:attack=7:release=80:level=disabled');
+      filters.add('alimiter=limit=0.89:attack=5:release=150:level=disabled');
     }
 
     if (filters.isEmpty) {
@@ -326,6 +337,7 @@ class SoftifyMediaKitPlayer extends AudioPlayerPlatform {
 
   int _currentIndex = 0;
   Duration? _setPosition;
+  DateTime _lastPositionEmit = DateTime.fromMillisecondsSinceEpoch(0);
 
   Media? get _currentMedia {
     var medias = _player.state.playlist.medias;
@@ -339,9 +351,12 @@ class SoftifyMediaKitPlayer extends AudioPlayerPlatform {
         pitch: JustAudioMediaKit.pitch,
         protocolWhitelist: JustAudioMediaKit.protocolWhitelist,
         title: JustAudioMediaKit.title,
-        bufferSize: JustAudioMediaKit.bufferSize,
-        logLevel: JustAudioMediaKit.mpvLogLevel,
-        ready: () => _readyCompleter.complete(),
+        bufferSize: 16 * 1024 * 1024,
+        logLevel: MPVLogLevel.error,
+        ready: () {
+          _configureLightweightMpv();
+          _readyCompleter.complete();
+        },
       ),
     );
 
@@ -364,7 +379,12 @@ class SoftifyMediaKitPlayer extends AudioPlayerPlatform {
         final start = _currentMedia?.start;
         if (start != null) _position -= start;
         if (_position < Duration.zero) _position = Duration.zero;
-        _updatePlaybackEvent();
+        // Throttle high-frequency mpv ticks to 4 Hz (250 ms) to stop flooding UI & MPRIS D-Bus
+        final now = DateTime.now();
+        if (now.difference(_lastPositionEmit).inMilliseconds >= 250) {
+          _lastPositionEmit = now;
+          _updatePlaybackEvent();
+        }
       }),
       _player.stream.buffering.listen((isBuffering) {
         final start = _currentMedia?.start;
@@ -451,6 +471,21 @@ class SoftifyMediaKitPlayer extends AudioPlayerPlatform {
         _dataController.add(PlayerDataMessage(speed: rate));
       }),
     ];
+  }
+
+  void _configureLightweightMpv() {
+    if (_player.platform is! NativePlayer) return;
+    final np = _player.platform as NativePlayer;
+    // Strip video/GPU pipeline & cap RAM/log usage so Softify never slows down other Linux apps
+    unawaited(np.setProperty('vid', 'no'));
+    unawaited(np.setProperty('audio-display', 'no'));
+    unawaited(np.setProperty('hwdec', 'no'));
+    unawaited(np.setProperty('cache', 'yes'));
+    unawaited(np.setProperty('cache-secs', '20'));
+    unawaited(np.setProperty('demuxer-max-bytes', '16MiB'));
+    unawaited(np.setProperty('demuxer-max-back-bytes', '4MiB'));
+    unawaited(np.setProperty('audio-buffer', '0.25'));
+    unawaited(np.setProperty('msg-level', 'all=no'));
   }
 
   void _updateDuration(Duration duration) {
