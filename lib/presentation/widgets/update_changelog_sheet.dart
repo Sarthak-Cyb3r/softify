@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import 'shared/perf_blur.dart';
 
 /// Consumer-friendly update changelog modal sheet.
 /// Explains new features and enhancements in simple, easy-to-understand language
@@ -70,8 +71,9 @@ class UpdateChangelogSheet extends StatelessWidget {
           ),
           child: ClipRRect(
             borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+            child: PerfBackdropBlur(
+              sigmaX: 20,
+              sigmaY: 20,
               child: SafeArea(
                 top: false,
                 child: Column(

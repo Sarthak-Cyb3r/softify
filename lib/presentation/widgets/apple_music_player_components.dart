@@ -16,6 +16,7 @@ import '../providers/settings_providers.dart';
 import '../theme/app_theme.dart';
 import 'audiophile_quality_badge.dart';
 import 'bouncing_scale_button.dart';
+import 'shared/perf_blur.dart';
 import 'sleep_timer_bottom_sheet.dart';
 
 final deviceModelNameProvider = FutureProvider<String>((ref) async {
@@ -461,8 +462,9 @@ class AppleMusicPersistentBottomPanel extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(horizontal: 24),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(32),
-            child: BackdropFilter(
-              filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+            child: PerfBackdropBlur(
+              sigmaX: 20,
+              sigmaY: 20,
               child: Container(
                 height: 54,
                 decoration: BoxDecoration(

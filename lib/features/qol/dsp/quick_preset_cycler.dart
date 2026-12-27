@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui';
+import '../../../presentation/widgets/shared/perf_blur.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1058,8 +1059,9 @@ class _QuickPresetHudToastCard extends StatelessWidget {
       onTap: onDismiss,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(16),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        child: PerfBackdropBlur(
+          sigmaX: 20,
+          sigmaY: 20,
           child: Container(
             constraints: const BoxConstraints(maxWidth: 420, minWidth: 280),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),

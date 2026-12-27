@@ -577,11 +577,12 @@ class BackgroundDownloadRepository implements IDownloadRepository {
       }
 
       final file = File(p.join(docsDir.path, rel));
-      if (!isPathContained(docsDir.path, file.path) || !file.existsSync() || file.lengthSync() == 0) {
+      final exists = await file.exists();
+      final actualSize = exists ? await file.length() : 0;
+      if (!isPathContained(docsDir.path, file.path) || !exists || actualSize == 0) {
         await (_db.delete(_db.downloads)..where((t) => t.trackId.equals(row.trackId))).go();
         pruned++;
       } else {
-        final actualSize = file.lengthSync();
         if (actualSize != row.fileSizeBytes) {
           await (_db.update(_db.downloads)..where((t) => t.trackId.equals(row.trackId))).write(
             DownloadsCompanion(fileSizeBytes: Value(actualSize)),

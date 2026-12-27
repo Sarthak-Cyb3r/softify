@@ -1,4 +1,5 @@
 import 'dart:ui';
+import '../../presentation/widgets/shared/perf_blur.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -306,8 +307,9 @@ class _JumpToCurrentTrackFabState extends State<JumpToCurrentTrackFab>
         scaleDown: 0.95,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(tokens.radiusPill),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 16.0, sigmaY: 16.0),
+          child: PerfBackdropBlur(
+            sigmaX: 16.0,
+            sigmaY: 16.0,
             child: Container(
               padding: widget.padding ??
                   EdgeInsets.symmetric(

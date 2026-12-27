@@ -305,10 +305,11 @@ class _MetrolistMiniPlayButton extends ConsumerWidget {
     return BouncingScaleButton(
       scaleFactor: 0.92,
       onTap: onTap,
-      child: SizedBox(
-        width: 48,
-        height: 48,
-        child: CustomPaint(
+      child: RepaintBoundary(
+        child: SizedBox(
+          width: 48,
+          height: 48,
+          child: CustomPaint(
           painter: _CircularProgressArcPainter(
             progress: progress,
             accentColor: accentColor,
@@ -373,6 +374,7 @@ class _MetrolistMiniPlayButton extends ConsumerWidget {
             ),
           ),
         ),
+      ),
       ),
     );
   }

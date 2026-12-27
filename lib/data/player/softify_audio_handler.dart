@@ -1382,10 +1382,10 @@ class SoftifyAudioHandler extends BaseAudioHandler
 
       final isLocalTrack = track.id.startsWith('local_') ||
           track.sourceId.startsWith('/') ||
-          File(track.sourceId).existsSync();
+          await File(track.sourceId).exists();
 
       if (downloadedFilePath == null && isLocalTrack) {
-        if (File(track.sourceId).existsSync()) {
+        if (await File(track.sourceId).exists()) {
           downloadedFilePath = track.sourceId;
         }
       }

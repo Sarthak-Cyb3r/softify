@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
+import '../../../presentation/widgets/shared/perf_blur.dart';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -1101,8 +1102,9 @@ class _FloatingMiniPlayerWindowState
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(15),
-            child: BackdropFilter(
-              filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+            child: PerfBackdropBlur(
+              sigmaX: 16,
+              sigmaY: 16,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [

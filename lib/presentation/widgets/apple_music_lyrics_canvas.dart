@@ -17,6 +17,7 @@ import '../providers/ui_style_provider.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_tokens.dart';
 import 'bouncing_scale_button.dart';
+import 'shared/perf_blur.dart';
 
 /// Pixel-perfect Apple Music Lyrics Canvas matching the exact UI specification.
 /// Features dynamic optical depth-of-field blur on non-active lines, crisp bold
@@ -430,7 +431,7 @@ class _AppleMusicLyricsCanvasState extends ConsumerState<AppleMusicLyricsCanvas>
                         ),
                       );
 
-                      if (blur > 0.0) {
+                      if (blur > 0.0 && PerfBackdropBlur.supportsBlur) {
                         textWidget = ImageFiltered(
                           imageFilter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
                           child: textWidget,
@@ -548,8 +549,9 @@ class _AppleMusicLyricsCanvasState extends ConsumerState<AppleMusicLyricsCanvas>
       onTap: onTap,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(21),
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+        child: PerfBackdropBlur(
+          sigmaX: 16,
+          sigmaY: 16,
           child: Container(
             width: 42,
             height: 42,

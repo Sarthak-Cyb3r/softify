@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../theme/app_theme.dart';
 import 'bouncing_scale_button.dart';
+import 'shared/perf_blur.dart';
 
 /// Premium floating in-app update notification banner.
 /// Features Apple Music / Liquid Glass aesthetics, swipe-to-dismiss gesture,
@@ -161,8 +162,9 @@ class _UpdateNotificationBannerState extends State<UpdateNotificationBanner>
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(22),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+              child: PerfBackdropBlur(
+                sigmaX: 20,
+                sigmaY: 20,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
                   child: Row(

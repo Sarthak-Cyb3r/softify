@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:ui';
+import '../../presentation/widgets/shared/perf_blur.dart';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -420,8 +421,9 @@ class _VolumeToastCard extends StatelessWidget {
       type: MaterialType.transparency,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(24),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+        child: PerfBackdropBlur(
+          sigmaX: 16,
+          sigmaY: 16,
           child: Container(
             width: 240,
             height: 48,
