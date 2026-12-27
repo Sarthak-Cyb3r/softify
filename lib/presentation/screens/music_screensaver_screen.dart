@@ -82,7 +82,7 @@ class _MusicScreensaverScreenState extends ConsumerState<MusicScreensaverScreen>
     }
 
     PaletteGenerator.fromImageProvider(
-      NetworkImage(coverUrl),
+      ResizeImage(NetworkImage(coverUrl), width: 48, height: 48),
       size: const Size(48, 48),
       maximumColorCount: 8,
     ).then((generator) {

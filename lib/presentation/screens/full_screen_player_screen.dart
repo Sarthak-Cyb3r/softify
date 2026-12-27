@@ -94,8 +94,8 @@ class _FullScreenPlayerScreenState
     }
 
     PaletteGenerator.fromImageProvider(
-      provider,
-      size: const Size(48, 48), // Downscaled sample for 60fps performance on mobile
+      ResizeImage(provider, width: 48, height: 48),
+      size: const Size(48, 48), // Downscaled decode + sample (~400x fewer pixels per track change)
       maximumColorCount: 8,
     ).then((generator) {
       final color = generator.dominantColor?.color ??

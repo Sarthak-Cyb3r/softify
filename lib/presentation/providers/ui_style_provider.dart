@@ -433,8 +433,8 @@ class DynamicThemeNotifier extends StateNotifier<Color> {
 
     try {
       final generator = await PaletteGenerator.fromImageProvider(
-        imageProvider,
-        size: const Size(64, 64),
+        ResizeImage(imageProvider, width: 48, height: 48),
+        size: const Size(48, 48),
         maximumColorCount: 8,
       ).timeout(const Duration(seconds: 4));
 
@@ -455,8 +455,8 @@ class DynamicThemeNotifier extends StateNotifier<Color> {
         final fallbackUrl = primaryUrl.replaceAll('maxresdefault.jpg', 'hqdefault.jpg');
         try {
           final fallbackGen = await PaletteGenerator.fromImageProvider(
-            NetworkImage(fallbackUrl),
-            size: const Size(64, 64),
+            ResizeImage(NetworkImage(fallbackUrl), width: 48, height: 48),
+            size: const Size(48, 48),
             maximumColorCount: 8,
           ).timeout(const Duration(seconds: 3));
 
@@ -555,7 +555,7 @@ final auroraPaletteProvider =
 
   try {
     final generator = await PaletteGenerator.fromImageProvider(
-      imageProvider,
+      ResizeImage(imageProvider, width: 32, height: 32),
       size: const Size(32, 32),
       maximumColorCount: 6,
     ).timeout(const Duration(seconds: 4));
