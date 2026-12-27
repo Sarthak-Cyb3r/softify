@@ -195,6 +195,8 @@ class RustSoftifyAudioPlayer implements ISoftifyAudioPlayer {
   double _loudnessGain = 0.0;
   Duration? _pendingInitialSeek;
   int _lastTrackSeq = 0;
+  bool _autoAdvanced = false;
+  DateTime _lastSeekAt = DateTime.fromMillisecondsSinceEpoch(0);
 
   RustSoftifyAudioPlayer._({
     required Pointer<Void> handle,
@@ -368,9 +370,31 @@ class RustSoftifyAudioPlayer implements ISoftifyAudioPlayer {
     }
 
     if (seq != _lastTrackSeq) {
+      final wasPlayingTrack = _lastTrackSeq != 0 || _everPlayedCurrent;
       _lastTrackSeq = seq;
+      if (wasPlayingTrack && status == 'Playing' && !_userStopped) {
+        // Rust sfy-audio seamlessly auto-advanced via QueueNext!
+        // Emit completed so SoftifyAudioHandler updates _currentIndex, artwork, title & lyrics
+        // WITHOUT reloading the already-playing stream from 0:00.
+        _autoAdvanced = true;
+        _everPlayedCurrent = false;
+        _playerStateSubject.add(PlayerState(true, ProcessingState.completed));
+        _playbackEventSubject.add(
+          PlaybackEvent(
+            processingState: ProcessingState.completed,
+            updatePosition: pos,
+            bufferedPosition: dur ?? pos,
+            duration: dur ?? _durationSubject.value,
+          ),
+        );
+        return;
+      }
       _everPlayedCurrent = false;
     }
+
+    // Ignore stale Stopped/Idle frames for 800ms right after a seek (lyric tap)
+    final recentlySeeked =
+        DateTime.now().difference(_lastSeekAt).inMilliseconds < 800;
 
     bool isPlaying = false;
     ProcessingState procState = ProcessingState.idle;
@@ -394,12 +418,22 @@ class RustSoftifyAudioPlayer implements ISoftifyAudioPlayer {
         procState = ProcessingState.ready;
         break;
       case 'Error':
+        if (recentlySeeked && !_userStopped) {
+          isPlaying = true;
+          procState = ProcessingState.buffering;
+          break;
+        }
         isPlaying = false;
         procState = ProcessingState.idle;
         _stopPolling();
         break;
       case 'Stopped':
       default:
+        if (recentlySeeked && !_userStopped) {
+          isPlaying = true;
+          procState = ProcessingState.buffering;
+          break;
+        }
         isPlaying = false;
         if (!_userStopped && _everPlayedCurrent) {
           procState = ProcessingState.completed;
@@ -522,8 +556,14 @@ class RustSoftifyAudioPlayer implements ISoftifyAudioPlayer {
 
   @override
   Future<void> seek(Duration position) async {
+    final wasPlaying = _playerStateSubject.value.playing || !_userStopped;
+    _lastSeekAt = DateTime.now();
     final ms = position.inMilliseconds.clamp(0, 1 << 50);
     _seek(_handle, ms);
+    if (wasPlaying) {
+      _resume(_handle);
+      _ensurePolling();
+    }
     _positionSubject.add(position);
     _playbackEventSubject.add(
       PlaybackEvent(
@@ -582,12 +622,21 @@ class RustSoftifyAudioPlayer implements ISoftifyAudioPlayer {
   @override
   Future<void> playPreloadedNext({Duration crossfade = Duration.zero}) async {
     final src = _preloadedSource;
+    final alreadyAdvanced = _autoAdvanced;
+    _autoAdvanced = false;
     _preloadedSource = null;
     _hasPreloaded = false;
     if (crossfade > Duration.zero) {
       setMixConfig(gapless: false, crossfadeMs: crossfade.inMilliseconds);
     } else {
       setMixConfig(gapless: true, crossfadeMs: 0);
+    }
+    if (alreadyAdvanced) {
+      // Rust already transitioned seamlessly — just keep polling & stay Playing!
+      _everPlayedCurrent = true;
+      _playerStateSubject.add(PlayerState(true, ProcessingState.ready));
+      _ensurePolling();
+      return;
     }
     if (src != null) {
       await _loadInternal(src);

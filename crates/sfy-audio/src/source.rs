@@ -125,12 +125,18 @@ impl RangeFetcher for ReqwestRangeFetcher {
         start: u64,
         end_inclusive: u64,
     ) -> Result<Vec<u8>, FetchError> {
+        // Respect caller-provided User-Agent (crucial for googlevideo.com VISIONOS/ANDROID/IOS URLs)
+        // and send Range header cleanly without duplicate conflicting UA headers.
         let mut req = self.client().get(url).header(
             reqwest::header::RANGE,
             format!("bytes={start}-{end_inclusive}"),
         );
         for (k, v) in headers {
-            req = req.header(k, v);
+            if k.eq_ignore_ascii_case("user-agent") {
+                req = req.header(reqwest::header::USER_AGENT, v);
+            } else {
+                req = req.header(k, v);
+            }
         }
         let resp = req
             .send()
@@ -194,8 +200,9 @@ impl RecoverableRangeSource {
             refresher,
             pos: 0,
             total_len: None,
-            chunk_size: 512 * 1024,
-            max_retries: 5,
+            // 2 MiB chunks avoid googlevideo.com drops/throttling around ~00:47 on tiny 512 KiB ranges
+            chunk_size: 2 * 1024 * 1024,
+            max_retries: 6,
             cache_start: 0,
             cache_buf: Vec::new(),
             refresh_count: 0,

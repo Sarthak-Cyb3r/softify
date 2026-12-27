@@ -1102,7 +1102,13 @@ fn run_decode_loop(
                 delivered_samples.store(0, Ordering::SeqCst);
                 base_seek_ms = target_ms;
                 tail_buf.clear();
-                snap_tx.send_modify(|s| s.position_ms = target_ms);
+                let is_paused = paused.load(Ordering::Relaxed);
+                snap_tx.send_modify(|s| {
+                    s.position_ms = target_ms;
+                    if !is_paused {
+                        s.status = PlaybackStatus::Playing;
+                    }
+                });
             }
         }
 

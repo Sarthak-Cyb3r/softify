@@ -460,7 +460,7 @@ class TrackOptionsBottomSheet extends ConsumerWidget {
                       },
                     ),
 
-                    // 7c. Audio Lab
+                    // 7c. Audio Equalizer & Sound FX
                     ListTile(
                       leading: const Icon(Icons.tune_rounded, color: AppTheme.textPrimary),
                       title: const Text('Audio Lab', style: TextStyle(color: AppTheme.textPrimary)),
