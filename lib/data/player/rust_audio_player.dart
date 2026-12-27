@@ -326,8 +326,8 @@ class RustSoftifyAudioPlayer implements ISoftifyAudioPlayer {
 
   void _ensurePolling() {
     if (_disposed || _pollTimer != null) return;
-    // Calm 4 Hz (250 ms) poll only while playing/buffering; stops automatically when idle
-    _pollTimer = Timer.periodic(const Duration(milliseconds: 250), (_) {
+    // Calm ~2.8 Hz (350 ms) poll only while playing/buffering; stops automatically when idle
+    _pollTimer = Timer.periodic(const Duration(milliseconds: 350), (_) {
       _pollSnapshot();
     });
   }

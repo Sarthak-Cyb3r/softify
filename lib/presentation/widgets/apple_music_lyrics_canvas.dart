@@ -50,6 +50,9 @@ class _AppleMusicLyricsCanvasState extends ConsumerState<AppleMusicLyricsCanvas>
   int _lastScrolledIndex = -1;
   bool _userIsScrolling = false;
   Timer? _userScrollTimer;
+  List<LyricLine> _cachedLines = const [];
+  final Map<int, String> _romanizedCache = {};
+  bool _lastRomanizeSetting = false;
 
   @override
   void initState() {
@@ -63,6 +66,8 @@ class _AppleMusicLyricsCanvasState extends ConsumerState<AppleMusicLyricsCanvas>
       _lastActiveIndex = -1;
       _lastScrolledIndex = -1;
       _lineKeys.clear();
+      _romanizedCache.clear();
+      _cachedLines = const [];
       if (_scrollController.hasClients) {
         _scrollController.jumpTo(0.0);
       }
@@ -285,13 +290,34 @@ class _AppleMusicLyricsCanvasState extends ConsumerState<AppleMusicLyricsCanvas>
   @override
   Widget build(BuildContext context) {
     final lyricsAsync = ref.watch(trackLyricsProvider(widget.track));
-    final position = ref.watch(positionStreamProvider).value ?? Duration.zero;
     final offsetMs = ref.watch(lyricsOffsetProvider(widget.track.id));
+    final reduceEffects = ref.watch(shouldReduceEffectsProvider);
+    final romanizeEnabled = ref.watch(lyricsRomanizeProvider);
+
+    if (_lastRomanizeSetting != romanizeEnabled) {
+      _lastRomanizeSetting = romanizeEnabled;
+      _romanizedCache.clear();
+    }
+
+    // Listen instead of watch: rebuild the lyrics tree ONLY when the active line changes
+    // (~every 3-5s instead of 4x/sec -> ~15x fewer rebuilds & cached blurred line textures).
+    ref.listen<AsyncValue<Duration>>(positionStreamProvider, (_, next) {
+      final pos = next.value;
+      if (pos == null || _cachedLines.isEmpty) return;
+      final eff = Duration(milliseconds: (pos.inMilliseconds + offsetMs).clamp(0, 9999999));
+      final idx = SpotifyLyricsSynchronizer.findActiveLineIndex(_cachedLines, eff);
+      if (idx != _lastActiveIndex && idx >= 0) {
+        setState(() {
+          _lastActiveIndex = idx;
+        });
+        _scrollToActiveLine(idx);
+      }
+    });
+
+    final position = ref.read(positionStreamProvider).value ?? Duration.zero;
     final effectivePosition = Duration(
       milliseconds: (position.inMilliseconds + offsetMs).clamp(0, 9999999),
     );
-    final reduceEffects = ref.watch(shouldReduceEffectsProvider);
-    final romanizeEnabled = ref.watch(lyricsRomanizeProvider);
 
     return Stack(
       children: [
@@ -358,17 +384,17 @@ class _AppleMusicLyricsCanvasState extends ConsumerState<AppleMusicLyricsCanvas>
                 );
               }
 
+              if (_cachedLines.length != lines.length) {
+                _cachedLines = lines;
+                _romanizedCache.clear();
+              }
+
               final activeIdx =
                   SpotifyLyricsSynchronizer.findActiveLineIndex(lines, effectivePosition);
 
-              if (activeIdx >= 0) {
-                if (_lastActiveIndex == -1) {
-                  _lastActiveIndex = activeIdx;
-                  _scrollToActiveLine(activeIdx, force: true);
-                } else if (activeIdx != _lastActiveIndex) {
-                  _lastActiveIndex = activeIdx;
-                  _scrollToActiveLine(activeIdx);
-                }
+              if (activeIdx >= 0 && _lastActiveIndex == -1) {
+                _lastActiveIndex = activeIdx;
+                _scrollToActiveLine(activeIdx, force: true);
               }
 
               return NotificationListener<UserScrollNotification>(
@@ -416,7 +442,8 @@ class _AppleMusicLyricsCanvasState extends ConsumerState<AppleMusicLyricsCanvas>
                       }
 
                       final lineText = romanizeEnabled
-                          ? RomanizationService.romanize(line.text)
+                          ? _romanizedCache.putIfAbsent(
+                              i, () => RomanizationService.romanize(line.text))
                           : line.text;
 
                       Widget textWidget = Text(
@@ -431,10 +458,14 @@ class _AppleMusicLyricsCanvasState extends ConsumerState<AppleMusicLyricsCanvas>
                         ),
                       );
 
-                      if (blur > 0.0 && PerfBackdropBlur.supportsBlur) {
-                        textWidget = ImageFiltered(
-                          imageFilter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-                          child: textWidget,
+                      // Restore dreamy Apple-Music depth-of-field blur, wrapped in RepaintBoundary
+                      // so Flutter caches each blurred line texture between line changes.
+                      if (blur > 0.0 && !reduceEffects) {
+                        textWidget = RepaintBoundary(
+                          child: ImageFiltered(
+                            imageFilter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+                            child: textWidget,
+                          ),
                         );
                       }
 

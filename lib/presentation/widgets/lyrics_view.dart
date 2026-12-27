@@ -6,7 +6,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'shared/perf_blur.dart';
 
 import '../../domain/entities/track.dart';
 import '../../domain/ports/i_lyrics_provider.dart';
@@ -1415,10 +1414,12 @@ class _LyricsViewState extends ConsumerState<LyricsView>
                       );
 
                       if (isAppleLyrics) {
-                        if (appleBlur > 0.1 && !reduceEffects && PerfBackdropBlur.supportsBlur) {
-                          lineContent = ImageFiltered(
-                            imageFilter: ImageFilter.blur(sigmaX: appleBlur, sigmaY: appleBlur),
-                            child: lineContent,
+                        if (appleBlur > 0.1 && !reduceEffects) {
+                          lineContent = RepaintBoundary(
+                            child: ImageFiltered(
+                              imageFilter: ImageFilter.blur(sigmaX: appleBlur, sigmaY: appleBlur),
+                              child: lineContent,
+                            ),
                           );
                         }
                         lineContent = Opacity(
