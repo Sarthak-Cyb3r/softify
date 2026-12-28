@@ -339,14 +339,22 @@ class RustSoftifyAudioPlayer implements ISoftifyAudioPlayer {
           setMix: dylib.lookupFunction<_AudioSetMixNative, _AudioSetMixDart>(
             'sfy_audio_set_mix_config',
           ),
-          setLabConfig: _tryLookup<_AudioSetLabConfigNative, _AudioSetLabConfigDart>(
-            dylib,
-            'sfy_audio_set_lab_config',
-          ),
-          getTelemetry: _tryLookup<_AudioGetSnapshotNative, _AudioGetSnapshotDart>(
-            dylib,
-            'sfy_audio_get_telemetry_json',
-          ),
+          setLabConfig: () {
+            try {
+              return dylib.lookupFunction<_AudioSetLabConfigNative,
+                  _AudioSetLabConfigDart>('sfy_audio_set_lab_config');
+            } catch (_) {
+              return null;
+            }
+          }(),
+          getTelemetry: () {
+            try {
+              return dylib.lookupFunction<_AudioGetSnapshotNative,
+                  _AudioGetSnapshotDart>('sfy_audio_get_telemetry_json');
+            } catch (_) {
+              return null;
+            }
+          }(),
         );
         debugPrint('[RustSoftifyAudioPlayer] Active via $path');
         return player;
@@ -849,17 +857,6 @@ class RustSoftifyAudioPlayer implements ISoftifyAudioPlayer {
       return null;
     } finally {
       _freeString(ptr);
-    }
-  }
-
-  static D? _tryLookup<N extends Function, D extends Function>(
-    DynamicLibrary dylib,
-    String symbol,
-  ) {
-    try {
-      return dylib.lookupFunction<N, D>(symbol);
-    } catch (_) {
-      return null;
     }
   }
 
