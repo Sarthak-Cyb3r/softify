@@ -1,12 +1,16 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/native/softify_rust_core.dart';
+import '../../data/database/app_database.dart';
 import '../../data/player/rust_audio_player.dart';
+import '../../data/resolvers/monochrome_stream_resolver.dart';
 import '../../services/autoeq_service.dart';
 import '../providers/equalizer_providers.dart';
+import '../providers/player_providers.dart';
 import '../providers/settings_providers.dart';
 import '../providers/spatial_fx_provider.dart';
 
@@ -60,11 +64,48 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
   bool _autoEqLoading = false;
   bool _autoEqRemoteTried = false;
   String? _autoEqApplyingPath;
+  final TextEditingController _monochromeUrlCtrl = TextEditingController();
+  final Map<String, MonochromeServerStatus> _serverStatuses = {};
 
   @override
   void dispose() {
     _autoEqDebounce?.cancel();
+    _monochromeUrlCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _saveMonochromeServers(List<String> urls) async {
+    MonochromeStreamResolver.setServers(urls);
+    try {
+      final db = ref.read(databaseProvider);
+      await db.into(db.settings).insertOnConflictUpdate(
+            SettingRow(key: 'monochrome_servers', value: jsonEncode(MonochromeStreamResolver.servers)),
+          );
+    } catch (_) {}
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _addMonochromeServer() async {
+    final raw = _monochromeUrlCtrl.text.trim().replaceAll(RegExp(r'/+$'), '');
+    if (!raw.startsWith('http://') && !raw.startsWith('https://')) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a full https:// or http:// server URL')),
+      );
+      return;
+    }
+    final next = [...MonochromeStreamResolver.servers];
+    if (!next.contains(raw)) next.add(raw);
+    _monochromeUrlCtrl.clear();
+    await _saveMonochromeServers(next);
+    _probeMonochromeServer(raw);
+  }
+
+  Future<void> _probeMonochromeServer(String url) async {
+    if (!mounted) return;
+    setState(() => _serverStatuses[url] = MonochromeServerStatus.checking);
+    final status = await MonochromeStreamResolver.probeServer(url);
+    if (!mounted) return;
+    setState(() => _serverStatuses[url] = status);
   }
 
   Future<void> _runAutoEqSearch(String query) async {
@@ -1665,14 +1706,152 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
               ),
               const SizedBox(height: 8),
               row('Path', 'Direct Audio Output'),
-              row('Source', '320 kbps AAC / Opus'),
+              row('Source', MonochromeStreamResolver.servers.isNotEmpty
+                  ? 'FLAC (Monochrome) → 320k AAC'
+                  : '320 kbps AAC / Opus'),
               row('Resampling', '48 kHz Float'),
               row('Effects', activeEffects.isEmpty ? 'Bypassed (clean)' : activeEffects.join(', ')),
               row('Limiter', 'Active (peak safe)'),
             ],
           ),
         ),
+        const SizedBox(height: 14),
+        _buildMonochromeServersCard(),
       ],
+    );
+  }
+
+  Widget _buildMonochromeServersCard() {
+    final servers = MonochromeStreamResolver.servers;
+    (String, Color) statusBadge(MonochromeServerStatus s) => switch (s) {
+          MonochromeServerStatus.checking => ('Checking…', _muted),
+          MonochromeServerStatus.reachable => ('Reachable', const Color(0xFF4ADE80)),
+          MonochromeServerStatus.authRequired => ('Verification req.', const Color(0xFFFACC15)),
+          MonochromeServerStatus.rateLimited => ('Rate limited', const Color(0xFFFB923C)),
+          MonochromeServerStatus.unreachable => ('Unreachable', const Color(0xFFFB7185)),
+          MonochromeServerStatus.unknown => ('Tap to test', _muted),
+        };
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(24), border: Border.all(color: _border)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'FLAC SERVERS (MONOCHROME)',
+                style: TextStyle(color: _muted, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.0),
+              ),
+              Text(
+                servers.isEmpty ? 'Off' : '${servers.length} active',
+                style: TextStyle(
+                  color: servers.isEmpty ? _muted : const Color(0xFF4ADE80),
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Add a community or self-hosted Conductor v2, Streamer, or Relay server URL. Tried #1 above JioSaavn; falls back automatically if unavailable or gated.',
+            style: TextStyle(color: _muted, fontSize: 12, height: 1.35),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _monochromeUrlCtrl,
+                  onSubmitted: (_) => _addMonochromeServer(),
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                  decoration: InputDecoration(
+                    hintText: 'https://your-monochrome-server',
+                    hintStyle: const TextStyle(color: _muted),
+                    filled: true,
+                    fillColor: _well,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(18),
+                      borderSide: const BorderSide(color: _border),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(18),
+                      borderSide: const BorderSide(color: _border),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              ElevatedButton(
+                onPressed: _addMonochromeServer,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: Colors.black,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                ),
+                child: const Text('Add', style: TextStyle(fontWeight: FontWeight.w800)),
+              ),
+            ],
+          ),
+          if (servers.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            for (final url in servers)
+              Container(
+                margin: const EdgeInsets.only(top: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: _well,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: _border),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: InkWell(
+                        onTap: () => _probeMonochromeServer(url),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              url,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 2),
+                            Builder(builder: (_) {
+                              final (label, color) = statusBadge(_serverStatuses[url] ?? MonochromeServerStatus.unknown);
+                              return Text(label, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600));
+                            }),
+                          ],
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.refresh_rounded, color: Colors.white54, size: 18),
+                      tooltip: 'Test server',
+                      onPressed: () => _probeMonochromeServer(url),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFFB7185), size: 18),
+                      tooltip: 'Remove',
+                      onPressed: () {
+                        final next = [...servers]..remove(url);
+                        _serverStatuses.remove(url);
+                        _saveMonochromeServers(next);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ],
+      ),
     );
   }
 

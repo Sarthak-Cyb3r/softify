@@ -7,25 +7,74 @@ import '../../domain/entities/stream_info.dart';
 import '../../domain/entities/track.dart';
 import '../../domain/ports/i_stream_resolver.dart';
 
-/// Lossless FLAC stream resolver compatible with Monochrome Conductor v2,
-/// Streamer, and Relay server APIs (https://github.com/monochrome-music/monochrome).
+enum MonochromeServerStatus {
+  unknown,
+  checking,
+  reachable,
+  authRequired,
+  rateLimited,
+  unreachable,
+}
+
+/// Lossless FLAC stream resolver compatible with all three Monochrome server kinds:
+/// 1. Conductor v2 (`/catalog/search/tracks` -> `/v2/play/{id}?quality=lossless`)
+/// 2. Streamer / HiFi API (`/search/?s=...` -> `/track/?id=...&quality=LOSSLESS`)
+/// 3. Relay (`/search?q=...` -> `/s/{id}?q=flac`, supporting `X-Relay-Stream`)
 ///
-/// Respects server access controls: no anti-bot / Turnstile bypasses.
-/// Add any unauthenticated / self-hosted Monochrome server via [setServers].
-/// Wired #1 (above JioSaavn) in [HybridStreamResolver]; if no server is configured
-/// or reachable, throws quickly so playback falls through to JioSaavn 320 kbps AAC.
+/// Mirrors Mochy Music's user-configured `servers` list (no hardcoded gated servers,
+/// no Cloudflare Turnstile / anti-bot bypasses). If no server is configured or a server
+/// returns 401/403/429/error, skips quickly to JioSaavn 320 kbps AAC -> YT Music.
 class MonochromeStreamResolver implements IStreamResolver {
   static final List<String> _configuredServers = [];
+  static final Map<String, DateTime> _cooldownUntil = {};
 
   static void setServers(List<String> urls) {
+    final cleaned = urls
+        .map((u) => u.trim().replaceAll(RegExp(r'/+$'), ''))
+        .where((u) => u.startsWith('http://') || u.startsWith('https://'))
+        .toSet()
+        .toList();
     _configuredServers
       ..clear()
-      ..addAll(urls
-          .map((u) => u.trim().replaceAll(RegExp(r'/+$'), ''))
-          .where((u) => u.startsWith('http://') || u.startsWith('https://')));
+      ..addAll(cleaned);
+    _cooldownUntil.clear();
   }
 
   static List<String> get servers => List.unmodifiable(_configuredServers);
+
+  /// Lightweight reachability probe for Audio Lab UI. Never bypasses auth or Turnstile.
+  static Future<MonochromeServerStatus> probeServer(String rawUrl) async {
+    final base = rawUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    if (!base.startsWith('http://') && !base.startsWith('https://')) {
+      return MonochromeServerStatus.unreachable;
+    }
+    final client = HttpClient()..connectionTimeout = const Duration(milliseconds: 3000);
+    try {
+      for (final path in const [
+        '/catalog/search/tracks?q=test&limit=1',
+        '/search/?s=test',
+        '/search?q=test&n=1',
+      ]) {
+        try {
+          final req = await client
+              .getUrl(Uri.parse('$base$path'))
+              .timeout(const Duration(milliseconds: 3000));
+          req.headers.set('Accept', 'application/json');
+          req.headers.set('User-Agent', 'Softify/5.0');
+          final resp = await req.close().timeout(const Duration(milliseconds: 3000));
+          await resp.drain<void>();
+          if (resp.statusCode == 200) return MonochromeServerStatus.reachable;
+          if (resp.statusCode == 401 || resp.statusCode == 403) {
+            return MonochromeServerStatus.authRequired;
+          }
+          if (resp.statusCode == 429) return MonochromeServerStatus.rateLimited;
+        } catch (_) {}
+      }
+      return MonochromeServerStatus.unreachable;
+    } finally {
+      client.close(force: true);
+    }
+  }
 
   final HttpClient _client;
 
@@ -47,17 +96,33 @@ class MonochromeStreamResolver implements IStreamResolver {
       '${track.artist.split(',').first.trim()} ${track.title}'.trim(),
     );
 
+    final now = DateTime.now();
     for (final base in _configuredServers) {
+      final cooldown = _cooldownUntil[base];
+      if (cooldown != null && now.isBefore(cooldown)) continue;
       try {
-        // 1. Try Conductor v2 API (/catalog/search/tracks -> /v2/play/{id})
+        // 1. Conductor v2 API (/catalog/search/tracks -> /v2/play/{id})
         final conductor = await _tryConductor(base, query);
-        if (conductor != null) return conductor;
+        if (conductor != null) {
+          _cooldownUntil.remove(base);
+          return conductor;
+        }
 
-        // 2. Try Streamer / Relay fallback (/search -> /s/{id}?q=flac)
+        // 2. Streamer / HiFi API (/search/?s=... -> /track/?id=...&quality=LOSSLESS)
+        final streamer = await _tryStreamer(base, query);
+        if (streamer != null) {
+          _cooldownUntil.remove(base);
+          return streamer;
+        }
+
+        // 3. Relay API (/search?q=... -> /s/{id}?q=flac)
         final relay = await _tryRelay(base, query);
-        if (relay != null) return relay;
+        if (relay != null) {
+          _cooldownUntil.remove(base);
+          return relay;
+        }
       } catch (_) {
-        // Try next configured server
+        _cooldownUntil[base] = now.add(const Duration(seconds: 45));
       }
     }
     throw const HttpException('Track not available in FLAC on configured Monochrome servers');
@@ -89,6 +154,33 @@ class MonochromeStreamResolver implements IStreamResolver {
     );
   }
 
+  Future<StreamInfo?> _tryStreamer(String base, String query) async {
+    final searchJson = await _getJson(Uri.parse('$base/search/?s=$query'), base: base);
+    if (searchJson == null) return null;
+
+    final trackId = _extractFirstTrackId(searchJson);
+    if (trackId == null) return null;
+
+    final trackJson = await _getJson(
+      Uri.parse('$base/track/?id=${Uri.encodeComponent(trackId)}&quality=LOSSLESS'),
+      base: base,
+    );
+    if (trackJson == null) return null;
+
+    final streamUrl = _extractStreamerUrl(trackJson);
+    if (streamUrl == null) return null;
+
+    return StreamInfo(
+      url: Uri.parse(streamUrl),
+      container: 'flac',
+      bitrate: 1411000,
+      codec: 'flac',
+      expiresAt: DateTime.now().add(const Duration(minutes: 25)),
+      providerName: 'monochrome',
+      headers: const {'User-Agent': 'Softify/5.0'},
+    );
+  }
+
   Future<StreamInfo?> _tryRelay(String base, String query) async {
     final searchUri = Uri.parse('$base/search?q=$query&n=5');
     final req = await _client.getUrl(searchUri).timeout(const Duration(milliseconds: 2200));
@@ -96,14 +188,37 @@ class MonochromeStreamResolver implements IStreamResolver {
     req.headers.set('User-Agent', 'Softify/5.0');
     req.headers.set('X-Relay-Client', 'relay/2');
     final resp = await req.close().timeout(const Duration(milliseconds: 2200));
-    if (resp.statusCode != 200) return null;
+    if (resp.statusCode == 429 || resp.statusCode == 401 || resp.statusCode == 403) {
+      _markCooldownFromStatus(base, resp);
+      await resp.drain<void>();
+      return null;
+    }
+    if (resp.statusCode != 200) {
+      await resp.drain<void>();
+      return null;
+    }
     final body = await resp.transform(utf8.decoder).join();
     final json = jsonDecode(body);
     final trackId = _extractFirstTrackId(json);
     if (trackId == null) return null;
 
+    var streamUri = Uri.parse('$base/s/${Uri.encodeComponent(trackId)}?q=flac');
+    try {
+      final probeReq = await _client.getUrl(streamUri).timeout(const Duration(milliseconds: 2000));
+      probeReq.headers.set('User-Agent', 'Softify/5.0');
+      probeReq.headers.set('X-Relay-Client', 'relay/2');
+      probeReq.headers.set('Range', 'bytes=0-0');
+      final probeResp = await probeReq.close().timeout(const Duration(milliseconds: 2000));
+      final forwarded = probeResp.headers.value('x-relay-stream');
+      await probeResp.drain<void>();
+      final origin = Uri.parse(base).origin;
+      if (forwarded != null && forwarded.startsWith('$origin/')) {
+        streamUri = Uri.parse(forwarded);
+      }
+    } catch (_) {}
+
     return StreamInfo(
-      url: Uri.parse('$base/s/${Uri.encodeComponent(trackId)}?q=flac'),
+      url: streamUri,
       container: 'flac',
       bitrate: 1411000,
       codec: 'flac',
@@ -113,14 +228,32 @@ class MonochromeStreamResolver implements IStreamResolver {
     );
   }
 
-  Future<dynamic> _getJson(Uri uri) async {
+  Future<dynamic> _getJson(Uri uri, {String? base}) async {
     final req = await _client.getUrl(uri).timeout(const Duration(milliseconds: 2200));
     req.headers.set('Accept', 'application/json');
     req.headers.set('User-Agent', 'Softify/5.0');
     final resp = await req.close().timeout(const Duration(milliseconds: 2200));
-    if (resp.statusCode != 200) return null;
+    if (resp.statusCode == 429 || resp.statusCode == 401 || resp.statusCode == 403) {
+      if (base != null) _markCooldownFromStatus(base, resp);
+      await resp.drain<void>();
+      return null;
+    }
+    if (resp.statusCode != 200) {
+      await resp.drain<void>();
+      return null;
+    }
     final body = await resp.transform(utf8.decoder).join();
     return jsonDecode(body);
+  }
+
+  void _markCooldownFromStatus(String base, HttpClientResponse resp) {
+    if (resp.statusCode == 429) {
+      final retrySec = int.tryParse(resp.headers.value('retry-after') ?? '') ?? 60;
+      _cooldownUntil[base] = DateTime.now().add(Duration(seconds: retrySec.clamp(15, 300)));
+    } else {
+      // Auth/Turnstile required — do not spam or bypass; fall through to JioSaavn.
+      _cooldownUntil[base] = DateTime.now().add(const Duration(minutes: 10));
+    }
   }
 
   String? _extractFirstTrackId(dynamic data) {
@@ -129,6 +262,8 @@ class MonochromeStreamResolver implements IStreamResolver {
       final Map m when m['items'] is List => m['items'] as List,
       final Map m when m['tracks'] is List => m['tracks'] as List,
       final Map m when m['data'] is List => m['data'] as List,
+      final Map m when m['data'] is Map && m['data']['items'] is List => m['data']['items'] as List,
+      final Map m when m['data'] is Map && m['data']['tracks'] is List => m['data']['tracks'] as List,
       _ => const [],
     };
     if (list.isEmpty) return null;
@@ -139,9 +274,38 @@ class MonochromeStreamResolver implements IStreamResolver {
     return null;
   }
 
+  String? _extractStreamerUrl(dynamic data) {
+    final direct = _extractUrl(data);
+    if (direct != null) return direct;
+    if (data is Map && data['data'] is Map) {
+      final inner = data['data'] as Map;
+      final innerDirect = _extractUrl(inner);
+      if (innerDirect != null) return innerDirect;
+      final manifestB64 = inner['manifest'];
+      if (manifestB64 is String && manifestB64.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(utf8.decode(base64Decode(manifestB64)));
+          if (decoded is Map && decoded['urls'] is List && (decoded['urls'] as List).isNotEmpty) {
+            final first = (decoded['urls'] as List).first;
+            if (first is String && (first.startsWith('http://') || first.startsWith('https://'))) {
+              return first;
+            }
+          }
+        } catch (_) {}
+      }
+    }
+    if (data is List) {
+      for (final item in data) {
+        final u = _extractUrl(item);
+        if (u != null) return u;
+      }
+    }
+    return null;
+  }
+
   String? _extractUrl(dynamic data) {
     if (data is! Map) return null;
-    for (final key in const ['url', 'streamUrl', 'stream_url', 'audioUrl']) {
+    for (final key in const ['url', 'streamUrl', 'stream_url', 'audioUrl', 'OriginalTrackUrl']) {
       final v = data[key];
       if (v is String && (v.startsWith('http://') || v.startsWith('https://'))) {
         return v;

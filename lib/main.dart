@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -14,6 +15,7 @@ import 'data/repositories/drift_library_repository.dart';
 import 'data/recommendations/automix_tail_reorderer.dart';
 import 'data/recommendations/drift_taste_profile_repository.dart';
 import 'data/resolvers/hybrid_stream_resolver.dart';
+import 'data/resolvers/monochrome_stream_resolver.dart';
 import 'data/services/spotify_api_service.dart';
 import 'data/services/spotify_auth_service.dart';
 import 'features/podcasts/data/podcast_metadata_service.dart';
@@ -145,6 +147,21 @@ void main() async {
       androidStopForegroundOnPause: false,
     ),
   );
+
+  // Restore user-configured Monochrome FLAC servers (Conductor v2 / Streamer / Relay)
+  try {
+    final serversRow = await (db.select(db.settings)
+          ..where((t) => t.key.equals('monochrome_servers')))
+        .getSingleOrNull();
+    if (serversRow != null) {
+      final decoded = jsonDecode(serversRow.value);
+      if (decoded is List) {
+        MonochromeStreamResolver.setServers(
+          decoded.whereType<String>().toList(),
+        );
+      }
+    }
+  } catch (_) {}
 
   // Restore persisted DJ Crossfade duration into audio handler
   try {
