@@ -70,11 +70,18 @@ softify/
 
 ## Credits & Acknowledgments
 
-- **[Mochy Music](https://github.com/realidkroo/Mochy-Music)** (`GPL-3.0`) — DSP & Crossmix architecture adapted for Softify's Audio Lab:
-  - Crossmix equal-power transition math, overlap headroom protection (`1 / √(a² + b²)`), and vocal-yield curve design.
-  - 8-comb / 4-allpass Freeverb room reverb with 12 ms pre-delay and 180 Hz bass low-cut.
-  - Constant-power equal-power 8D orbital panning (`cos/sin`).
-  - 5 ms lookahead peak limiter with 25 ms bass-cycle hold, 150 ms release, and -1 dB soft knee.
+- **[Mochy Music](https://github.com/realidkroo/Mochy-Music)** (`GPL-3.0`) — Crossmix transition math, 8-comb/4-allpass stereo Freeverb, constant-power 8D panner, 5 ms lookahead bass-hold peak limiter, and modular architecture reference ([wiki](https://mochy.fun/wiki/#devs)).
+- **[Vivi-music](https://github.com/vivizzz007/vivi-music)** — Original base app foundation.
+- **[Metrolist](https://github.com/MetrolistGroup/Metrolist)** — Base framework inspiration.
+- **[ArchiveTune](https://github.com/rukamori/ArchiveTune)** — Design and UI inspiration.
+- **[Monochrome](https://github.com/monochrome-music/monochrome)** ([website](https://monochrome.st/)) — FLAC streaming reference.
+- **[AutoEq](https://autoeq.app/)** — Equalizer measurement & target database.
+- **[InnerTubeX](https://github.com/MetrolistGroup/innertubex)** — YouTube stream extraction reference.
+- **[Kurl](https://github.com/johnshields/kurl)** — Music link resolver reference.
+- **[Redomi](https://github.com/acszo/Redomi)** — Cross-service track matching reference.
+
+### Lyrics Ecosystem
+- **[SimpMusic](https://github.com/maxrave-dev/SimpMusic)** · **[LRCLib](https://github.com/tranxuanthang/lrclib)** ([lrclib.net](https://lrclib.net/)) · **[lrc.red](https://lrc.red/)** · **[LyricsPlus](https://github.com/ibratabian17/LyricsPlus)** · **[Better Lyrics API](https://github.com/better-lyrics/api)** · **[Unison Lyrics](https://github.com/better-lyrics/unison)**
 
 ---
 

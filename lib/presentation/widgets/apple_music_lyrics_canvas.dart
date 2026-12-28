@@ -441,32 +441,48 @@ class _AppleMusicLyricsCanvasState extends ConsumerState<AppleMusicLyricsCanvas>
                         fontWeight = FontWeight.w700;
                       }
 
-                      final lineText = romanizeEnabled
-                          ? _romanizedCache.putIfAbsent(
-                              i, () => RomanizationService.romanize(line.text))
-                          : line.text;
+                      final trimmedRaw = line.text.trim();
+                      final isInstrumental = trimmedRaw.isEmpty ||
+                          trimmedRaw == '♪' ||
+                          trimmedRaw == '♫' ||
+                          trimmedRaw == '...' ||
+                          trimmedRaw == '• • •';
 
-                      Widget textWidget = Text(
-                        lineText,
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontDisplay,
-                          fontSize: fontSize,
-                          fontWeight: fontWeight,
-                          letterSpacing: -0.4,
-                          height: 1.28,
-                          color: Colors.white.withValues(alpha: opacity),
-                        ),
-                      );
+                      final Widget textWidget;
+                      if (isInstrumental) {
+                        textWidget = _InstrumentalDots(
+                          isActive: isActive,
+                          opacity: isActive ? 1.0 : opacity,
+                        );
+                      } else {
+                        final lineText = romanizeEnabled
+                            ? _romanizedCache.putIfAbsent(
+                                i, () => RomanizationService.romanize(line.text))
+                            : line.text;
 
-                      // Restore dreamy Apple-Music depth-of-field blur, wrapped in RepaintBoundary
-                      // so Flutter caches each blurred line texture between line changes.
-                      if (blur > 0.0 && !reduceEffects) {
-                        textWidget = RepaintBoundary(
-                          child: ImageFiltered(
-                            imageFilter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-                            child: textWidget,
+                        Widget inner = Text(
+                          lineText,
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontSize: fontSize,
+                            fontWeight: fontWeight,
+                            letterSpacing: -0.4,
+                            height: 1.28,
+                            color: Colors.white.withValues(alpha: opacity),
                           ),
                         );
+
+                        // Restore dreamy Apple-Music depth-of-field blur, wrapped in RepaintBoundary
+                        // so Flutter caches each blurred line texture between line changes.
+                        if (blur > 0.0 && !reduceEffects) {
+                          inner = RepaintBoundary(
+                            child: ImageFiltered(
+                              imageFilter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+                              child: inner,
+                            ),
+                          );
+                        }
+                        textWidget = inner;
                       }
 
                       final animatedWidget = AnimatedScale(
@@ -476,6 +492,9 @@ class _AppleMusicLyricsCanvasState extends ConsumerState<AppleMusicLyricsCanvas>
                         alignment: Alignment.centerLeft,
                         child: textWidget,
                       );
+
+                      final nextGapLong = i < lines.length - 1 &&
+                          (lines[i + 1].timestamp - line.timestamp) >= const Duration(seconds: 12);
 
                       return GestureDetector(
                         key: _getKeyForIndex(i),
@@ -488,7 +507,21 @@ class _AppleMusicLyricsCanvasState extends ConsumerState<AppleMusicLyricsCanvas>
                         },
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: animatedWidget,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              animatedWidget,
+                              if (nextGapLong && !isInstrumental)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 14, bottom: 4),
+                                  child: _InstrumentalDots(
+                                    isActive: isActive,
+                                    opacity: isActive ? 0.9 : opacity,
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
                       );
                     }),
@@ -627,5 +660,105 @@ class _AppleMusicLyricsCanvasState extends ConsumerState<AppleMusicLyricsCanvas>
       );
     }
     return button;
+  }
+}
+
+/// Apple-Music-style animated pulsing dots shown during instrumental breaks / long lyric gaps.
+/// Only ticks its AnimationController while active (0% CPU otherwise).
+class _InstrumentalDots extends StatefulWidget {
+  final bool isActive;
+  final double opacity;
+
+  const _InstrumentalDots({
+    required this.isActive,
+    required this.opacity,
+  });
+
+  @override
+  State<_InstrumentalDots> createState() => _InstrumentalDotsState();
+}
+
+class _InstrumentalDotsState extends State<_InstrumentalDots>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1400),
+    );
+    if (widget.isActive) _ctrl.repeat();
+  }
+
+  @override
+  void didUpdateWidget(_InstrumentalDots oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isActive && !_ctrl.isAnimating) {
+      _ctrl.repeat();
+    } else if (!widget.isActive && _ctrl.isAnimating) {
+      _ctrl.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.isActive) {
+      return Opacity(
+        opacity: widget.opacity.clamp(0.2, 0.55),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: List.generate(
+            3,
+            (_) => Container(
+              width: 9,
+              height: 9,
+              margin: const EdgeInsets.only(right: 10),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (context, _) {
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: List.generate(3, (index) {
+            final phase = (_ctrl.value * 3.0 - index).clamp(-1.0, 2.0);
+            final wave = (1.0 - (phase - 0.5).abs() * 1.4).clamp(0.0, 1.0);
+            final dotOpacity = 0.35 + wave * 0.65;
+            final scale = 0.85 + wave * 0.42;
+            return Container(
+              width: 10 * scale,
+              height: 10 * scale,
+              margin: const EdgeInsets.only(right: 10),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: dotOpacity),
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.white.withValues(alpha: wave * 0.35),
+                    blurRadius: 8,
+                  ),
+                ],
+              ),
+            );
+          }),
+        );
+      },
+    );
   }
 }

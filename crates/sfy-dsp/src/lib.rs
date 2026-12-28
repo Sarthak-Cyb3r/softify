@@ -570,7 +570,10 @@ pub struct SpatialEngine {
     itd_idx: usize,
     rev_hp_x1: f32,
     rev_hp_y1: f32,
+    rev_hp_r_x1: f32,
+    rev_hp_r_y1: f32,
     pre_delay_buf: Vec<f32>,
+    pre_delay_r_buf: Vec<f32>,
     pre_delay_idx: usize,
     haas_buf: Vec<f32>,
     haas_idx: usize,
@@ -626,7 +629,10 @@ impl SpatialEngine {
             itd_idx: 0,
             rev_hp_x1: 0.0,
             rev_hp_y1: 0.0,
+            rev_hp_r_x1: 0.0,
+            rev_hp_r_y1: 0.0,
             pre_delay_buf: vec![0.0; pre_delay_len],
+            pre_delay_r_buf: vec![0.0; pre_delay_len],
             pre_delay_idx: 0,
             haas_buf: vec![0.0; haas_len],
             haas_idx: 0,
@@ -790,52 +796,15 @@ impl SpatialEngine {
                 r = mid - wide_side;
             }
 
-            // 2. Mochy-spec 8-comb/4-allpass Freeverb with 12ms pre-delay & 180Hz low-cut
-            //    Runs BEFORE 8D so the reverb tail orbits cleanly with the 8D panner.
-            if self.reverb_enabled && self.reverb_mix > 0.001 {
-                let raw_mono = 0.5 * (l + r);
-                let hp_out = hp_alpha * (self.rev_hp_y1 + raw_mono - self.rev_hp_x1);
-                self.rev_hp_x1 = raw_mono;
-                self.rev_hp_y1 = hp_out;
-
-                let delayed_in = self.pre_delay_buf[self.pre_delay_idx];
-                self.pre_delay_buf[self.pre_delay_idx] = hp_out;
-                self.pre_delay_idx += 1;
-                if self.pre_delay_idx == self.pre_delay_buf.len() {
-                    self.pre_delay_idx = 0;
-                }
-
-                let tank_in = delayed_in * 0.085;
-                let mut wet_l = 0.0;
-                let mut wet_r = 0.0;
-                for c in &mut self.combs_l {
-                    wet_l += c.process(tank_in, feedback, damp);
-                }
-                for c in &mut self.combs_r {
-                    wet_r += c.process(tank_in, feedback, damp);
-                }
-                for a in &mut self.allpass_l {
-                    wet_l = a.process(wet_l);
-                }
-                for a in &mut self.allpass_r {
-                    wet_r = a.process(wet_r);
-                }
-                let dry = (1.0 - self.reverb_mix * 0.30).max(0.50);
-                // When 8D is also active, trim wet slightly so spatial cues stay razor-sharp
-                let wet_scale = if self.eight_d_enabled { 0.85 } else { 1.10 };
-                let wet = self.reverb_mix * wet_scale;
-                l = l * dry + wet_l * wet;
-                r = r * dry + wet_r * wet;
-            }
-
-            // 3. True Cranial 8D Orbital Auto-Panner (travels around & through the skull)
+            // 2. True Cranial 8D Orbital Auto-Panner BEFORE stereo reverb
+            //    So the orbiting L/R signal feeds true stereo reverb tails:
+            //    sound hits your left ear -> blooms on the left and glides naturally across to the right!
             if self.eight_d_enabled {
                 let raw_sin = self.phase_8d.sin();
                 let raw_cos = self.phase_8d.cos();
                 let pan = raw_sin * self.eight_d_depth;
-                // back = 0 in front of face, 1 deep inside / behind the skull crossing
+                // back = 0 in front of face, 1 behind head
                 let back = ((-raw_cos) * 0.5 + 0.5) * self.eight_d_depth;
-                // center_cross peaks (1.0) right as the sound passes through the brain L <-> R
                 let center_cross = (1.0 - raw_sin.abs()).powf(1.6) * self.eight_d_depth;
                 self.phase_8d += phase_step;
                 if self.phase_8d >= 2.0 * PI {
@@ -855,8 +824,8 @@ impl SpatialEngine {
                     buf[idx0] * (1.0 - frac) + buf[idx1] * frac
                 };
 
-                // Stronger ITD (up to 0.85ms) for deep lateralization
-                let cranial_itd = (0.00085 * self.sample_rate as f32).min((itd_len - 3) as f32);
+                // Cranial ITD (up to 0.78ms) for unmistakable left-right orbital movement
+                let cranial_itd = (0.00078 * self.sample_rate as f32).min((itd_len - 3) as f32);
                 let delay_l = if pan > 0.0 { pan * cranial_itd } else { 0.0 };
                 let delay_r = if pan < 0.0 { (-pan) * cranial_itd } else { 0.0 };
                 let del_l = read_delayed(&self.itd_buf_l, self.itd_idx, delay_l);
@@ -865,36 +834,90 @@ impl SpatialEngine {
 
                 // Mochy-spec constant-power equal-power panning (theta = (pan + 1) * PI / 4)
                 let theta = (pan + 1.0) * std::f32::consts::FRAC_PI_4;
-                let gain_l = theta.cos() * 1.18;
-                let gain_r = theta.sin() * 1.18;
+                let gain_l = theta.cos() * 1.15;
+                let gain_r = theta.sin() * 1.15;
                 let raw_l = del_l * gain_l;
                 let raw_r = del_r * gain_r;
 
-                // Cranial head-absorption low-pass (tucks highs inside the skull when crossing)
-                let lp_mix = (back * 0.55 + center_cross * back * 0.35).clamp(0.0, 0.82);
+                // Keep highs cleaner when Reverb is also active so both effects stay crisp & separated
+                let max_lp = if self.reverb_enabled { 0.42 } else { 0.78 };
+                let lp_mix = (back * 0.48 + center_cross * back * 0.25).clamp(0.0, max_lp);
                 let lp_a = 0.86;
                 self.lp_back_l = self.lp_back_l * lp_a + raw_l * (1.0 - lp_a);
                 self.lp_back_r = self.lp_back_r * lp_a + raw_r * (1.0 - lp_a);
                 let mut ox_l = raw_l * (1.0 - lp_mix) + self.lp_back_l * lp_mix;
                 let mut ox_r = raw_r * (1.0 - lp_mix) + self.lp_back_r * lp_mix;
 
-                // Opposing-phase allpass swirl during rear/center crossing -> inside-the-head feel
-                let ap_coeff = 0.55;
-                let next_ap_l = -ap_coeff * ox_l + self.ap_8d_l;
-                self.ap_8d_l = ox_l + ap_coeff * next_ap_l;
-                let next_ap_r = -ap_coeff * ox_r + self.ap_8d_r;
-                self.ap_8d_r = ox_r + ap_coeff * next_ap_r;
-                let swirl = (back * center_cross * 0.45).clamp(0.0, 0.5);
-                ox_l = ox_l * (1.0 - swirl) + next_ap_l * swirl;
-                ox_r = ox_r * (1.0 - swirl) - next_ap_r * (swirl * 0.65);
+                // Only add opposing-phase allpass swirl when reverb isn't already diffusing the tail
+                if !self.reverb_enabled {
+                    let ap_coeff = 0.55;
+                    let next_ap_l = -ap_coeff * ox_l + self.ap_8d_l;
+                    self.ap_8d_l = ox_l + ap_coeff * next_ap_l;
+                    let next_ap_r = -ap_coeff * ox_r + self.ap_8d_r;
+                    self.ap_8d_r = ox_r + ap_coeff * next_ap_r;
+                    let swirl = (back * center_cross * 0.40).clamp(0.0, 0.45);
+                    ox_l = ox_l * (1.0 - swirl) + next_ap_l * swirl;
+                    ox_r = ox_r * (1.0 - swirl) - next_ap_r * (swirl * 0.65);
+                }
 
-                // Collapse into phantom center-skull point on back crossing, explode wide at ears
+                // Preserve full L/R separation when paired with reverb
                 let mid_c = 0.5 * (ox_l + ox_r);
                 let side_c = 0.5 * (ox_l - ox_r);
-                let width = (1.0 - back * center_cross * 0.38) + pan.abs() * 0.25;
-                let dist = 1.0 - back * 0.08;
+                let width = if self.reverb_enabled {
+                    1.05 + pan.abs() * 0.30
+                } else {
+                    (1.0 - back * center_cross * 0.32) + pan.abs() * 0.25
+                };
+                let dist = 1.0 - back * 0.06;
                 l = (mid_c + side_c * width) * dist;
                 r = (mid_c - side_c * width) * dist;
+            }
+
+            // 3. True Stereo Mochy-spec 8-comb/4-allpass Freeverb with 12ms pre-delay & 180Hz low-cut
+            //    Does NOT collapse L+R to mono -> preserves exact 8D ear-to-ear position!
+            if self.reverb_enabled && self.reverb_mix > 0.001 {
+                let hp_l = hp_alpha * (self.rev_hp_y1 + l - self.rev_hp_x1);
+                self.rev_hp_x1 = l;
+                self.rev_hp_y1 = hp_l;
+
+                let hp_r = hp_alpha * (self.rev_hp_r_y1 + r - self.rev_hp_r_x1);
+                self.rev_hp_r_x1 = r;
+                self.rev_hp_r_y1 = hp_r;
+
+                let delayed_l = self.pre_delay_buf[self.pre_delay_idx];
+                let delayed_r = self.pre_delay_r_buf[self.pre_delay_idx];
+                self.pre_delay_buf[self.pre_delay_idx] = hp_l;
+                self.pre_delay_r_buf[self.pre_delay_idx] = hp_r;
+                self.pre_delay_idx += 1;
+                if self.pre_delay_idx == self.pre_delay_buf.len() {
+                    self.pre_delay_idx = 0;
+                }
+
+                // True Freeverb gain staging (0.045 per side avoids mud & limiter pumping across 8 combs)
+                let tank_l = delayed_l * 0.045;
+                let tank_r = delayed_r * 0.045;
+                let mut wet_l = 0.0;
+                let mut wet_r = 0.0;
+                for c in &mut self.combs_l {
+                    wet_l += c.process(tank_l, feedback, damp);
+                }
+                for c in &mut self.combs_r {
+                    wet_r += c.process(tank_r, feedback, damp);
+                }
+                for a in &mut self.allpass_l {
+                    wet_l = a.process(wet_l);
+                }
+                for a in &mut self.allpass_r {
+                    wet_r = a.process(wet_r);
+                }
+                // Slight cross-feed (12%) glues the room naturally while keeping strong 8D localization
+                let room_l = wet_l * 0.88 + wet_r * 0.12;
+                let room_r = wet_r * 0.88 + wet_l * 0.12;
+                let dry = (1.0 - self.reverb_mix * 0.25).max(0.55);
+                let wet_scale = if self.eight_d_enabled { 0.72 } else { 1.05 };
+                let wet = self.reverb_mix * wet_scale;
+                l = l * dry + room_l * wet;
+                r = r * dry + room_r * wet;
             }
 
             // 4. Mono collapse (if enabled, collapse after spatial/reverb so output is true mono)
