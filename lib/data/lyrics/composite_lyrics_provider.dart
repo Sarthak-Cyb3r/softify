@@ -19,6 +19,8 @@ class CompositeLyricsProvider implements ILyricsProvider {
   final ILyricsProvider? _spotify;
   final ILyricsProvider? _betterLyrics;
   final ILyricsProvider? _paxsenix;
+  final ILyricsProvider? _lyricsPlus;
+  final ILyricsProvider? _simpmusic;
   final ILyricsProvider _lrclib;
   final ILyricsProvider _netease;
   final ILyricsProvider _kugou;
@@ -34,6 +36,8 @@ class CompositeLyricsProvider implements ILyricsProvider {
     ILyricsProvider? spotify,
     ILyricsProvider? betterLyrics,
     ILyricsProvider? paxsenix,
+    ILyricsProvider? lyricsPlus,
+    ILyricsProvider? simpmusic,
     ILyricsProvider? primary,
     ILyricsProvider? netease,
     ILyricsProvider? secondary,
@@ -44,6 +48,8 @@ class CompositeLyricsProvider implements ILyricsProvider {
         _spotify = spotify,
         _betterLyrics = betterLyrics,
         _paxsenix = paxsenix,
+        _lyricsPlus = lyricsPlus,
+        _simpmusic = simpmusic,
         _lrclib = primary ?? LrclibLyricsProvider(httpClient: httpClient),
         _netease = netease ?? NeteaseLyricsProvider(httpClient: httpClient),
         _kugou = secondary ?? KugouLyricsProvider(httpClient: httpClient),
@@ -123,6 +129,20 @@ class CompositeLyricsProvider implements ILyricsProvider {
             .catchError((_) => null)
       else
         Future<SyncedLyrics?>.value(null),
+      if (_lyricsPlus != null)
+        _lyricsPlus!
+            .getLyrics(track)
+            .timeout(const Duration(milliseconds: 2600), onTimeout: () => null)
+            .catchError((_) => null)
+      else
+        Future<SyncedLyrics?>.value(null),
+      if (_simpmusic != null)
+        _simpmusic!
+            .getLyrics(track)
+            .timeout(const Duration(milliseconds: 2500), onTimeout: () => null)
+            .catchError((_) => null)
+      else
+        Future<SyncedLyrics?>.value(null),
     ]);
 
     SyncedLyrics? lrclibResult;
@@ -130,6 +150,8 @@ class CompositeLyricsProvider implements ILyricsProvider {
     SyncedLyrics? kugouResult;
     SyncedLyrics? paxResult;
     SyncedLyrics? betterResult;
+    SyncedLyrics? lyricsPlusResult;
+    SyncedLyrics? simpmusicResult;
 
     try {
       final fastResults = await fastTierFuture;
@@ -138,8 +160,10 @@ class CompositeLyricsProvider implements ILyricsProvider {
       kugouResult = _sanitize(fastResults[2], track);
       paxResult = _sanitize(fastResults[3], track);
       betterResult = _sanitize(fastResults[4], track);
+      lyricsPlusResult = _sanitize(fastResults[5], track);
+      simpmusicResult = _sanitize(fastResults[6], track);
 
-      // 1. Syllable/Karaoke sync preference (Paxsenix Apple Music or BetterLyrics)
+      // 1. Syllable/Karaoke sync preference (Paxsenix Apple Music, BetterLyrics, LyricsPlus)
       if (paxResult != null &&
           paxResult.isSynced &&
           paxResult.lines.isNotEmpty &&
@@ -154,11 +178,24 @@ class CompositeLyricsProvider implements ILyricsProvider {
         return betterResult;
       }
 
-      // 2. Line-synced preference (LRCLIB, NetEase, Kugou, Paxsenix, BetterLyrics)
+      if (lyricsPlusResult != null &&
+          lyricsPlusResult.isSynced &&
+          lyricsPlusResult.lines.isNotEmpty &&
+          lyricsPlusResult.isSyllableSynced) {
+        return lyricsPlusResult;
+      }
+
+      // 2. Line-synced preference (LRCLIB, SimpMusic, NetEase, Kugou, Paxsenix, BetterLyrics, LyricsPlus)
       if (lrclibResult != null &&
           lrclibResult.isSynced &&
           lrclibResult.lines.isNotEmpty) {
         return lrclibResult;
+      }
+
+      if (simpmusicResult != null &&
+          simpmusicResult.isSynced &&
+          simpmusicResult.lines.isNotEmpty) {
+        return simpmusicResult;
       }
 
       if (neteaseResult != null &&
@@ -184,6 +221,12 @@ class CompositeLyricsProvider implements ILyricsProvider {
           betterResult.lines.isNotEmpty) {
         return betterResult;
       }
+
+      if (lyricsPlusResult != null &&
+          lyricsPlusResult.isSynced &&
+          lyricsPlusResult.lines.isNotEmpty) {
+        return lyricsPlusResult;
+      }
     } catch (_) {}
 
     // Tier 2: Query Spotify official color-lyrics v2
@@ -206,6 +249,7 @@ class CompositeLyricsProvider implements ILyricsProvider {
     // Tier 4: Fallback to verified plain lyrics across existing results
     final plainCandidates = [
       lrclibResult,
+      simpmusicResult,
       neteaseResult,
       kugouResult,
       spotifyResult,

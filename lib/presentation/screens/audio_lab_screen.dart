@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/native/softify_rust_core.dart';
 import '../../data/player/rust_audio_player.dart';
+import '../../services/autoeq_service.dart';
 import '../providers/equalizer_providers.dart';
 import '../providers/settings_providers.dart';
 import '../providers/spatial_fx_provider.dart';
@@ -53,6 +55,36 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
   int _crossfeedPreset = 1; // 0 Light, 1 Natural, 2 Strong
   bool _exponentialVolume = false;
   String _autoEqQuery = '';
+  Timer? _autoEqDebounce;
+  List<AutoEqEntry> _autoEqResults = const [];
+  bool _autoEqLoading = false;
+  bool _autoEqRemoteTried = false;
+  String? _autoEqApplyingPath;
+
+  @override
+  void dispose() {
+    _autoEqDebounce?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _runAutoEqSearch(String query) async {
+    if (!mounted) return;
+    setState(() {
+      _autoEqLoading = true;
+      _autoEqRemoteTried = true;
+    });
+    try {
+      final results = await AutoEqService.instance.search(query, limit: 35);
+      if (!mounted || query != _autoEqQuery) return;
+      setState(() {
+        _autoEqResults = results;
+        _autoEqLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _autoEqLoading = false);
+    }
+  }
   double _nodeQ = 1.41;
   int _nodeType = 1; // 0 Low shelf, 1 Peak, 2 High shelf
   bool _dacAutoUse = false;
@@ -450,7 +482,12 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
             children: [
               _segTab('Graph', _eqTab == _EqTab.graph, () => setState(() => _eqTab = _EqTab.graph)),
               _segTab('Bands', _eqTab == _EqTab.bands, () => setState(() => _eqTab = _EqTab.bands)),
-              _segTab('AutoEQ', _eqTab == _EqTab.autoeq, () => setState(() => _eqTab = _EqTab.autoeq)),
+              _segTab('AutoEQ', _eqTab == _EqTab.autoeq, () {
+                setState(() => _eqTab = _EqTab.autoeq);
+                if (!_autoEqRemoteTried && !_autoEqLoading) {
+                  _runAutoEqSearch(_autoEqQuery);
+                }
+              }),
             ],
           ),
         ),
@@ -786,10 +823,17 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
         ),
         const SizedBox(height: 10),
         TextField(
-          onChanged: (v) => setState(() => _autoEqQuery = v),
+          onChanged: (v) {
+            setState(() => _autoEqQuery = v);
+            _autoEqDebounce?.cancel();
+            _autoEqDebounce = Timer(
+              const Duration(milliseconds: 240),
+              () => _runAutoEqSearch(v),
+            );
+          },
           style: const TextStyle(color: Colors.white, fontSize: 13.5),
           decoration: InputDecoration(
-            hintText: 'Search model (e.g. HD 600)',
+            hintText: 'Search 5,000+ models (e.g. HD 600, Rockerz)',
             hintStyle: const TextStyle(color: _muted),
             prefixIcon: const Icon(Icons.search_rounded, color: _muted, size: 19),
             filled: true,
@@ -806,28 +850,77 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        for (final p in profiles)
-          Container(
-            margin: const EdgeInsets.only(bottom: 10),
-            decoration: BoxDecoration(
-              color: _card,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: _border),
-            ),
-            child: ListTile(
-              title: Text(p.$1, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-              subtitle: Text(p.$2, style: const TextStyle(color: _muted, fontSize: 12)),
-              trailing: const Icon(Icons.check_circle_outline_rounded, color: Colors.white54),
-              onTap: () {
-                for (int i = 0; i < 10; i++) {
-                  eqNotifier.setBandGain(i, p.$3[i]);
-                }
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Applied AutoEQ: ${p.$1}')),
-                );
-              },
+        if (_autoEqLoading)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 10),
+            child: LinearProgressIndicator(
+              minHeight: 2,
+              backgroundColor: Colors.white12,
+              valueColor: AlwaysStoppedAnimation<Color>(Colors.white70),
             ),
           ),
+        if (_autoEqResults.isNotEmpty)
+          for (final entry in _autoEqResults)
+            Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              decoration: BoxDecoration(
+                color: _card,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: _border),
+              ),
+              child: ListTile(
+                title: Text(entry.name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                subtitle: Text('${entry.source} · AutoEq DB', style: const TextStyle(color: _muted, fontSize: 12)),
+                trailing: _autoEqApplyingPath == entry.path
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white70),
+                      )
+                    : const Icon(Icons.download_done_rounded, color: Colors.white54),
+                onTap: () async {
+                  setState(() => _autoEqApplyingPath = entry.path);
+                  final gains = await AutoEqService.instance.fetch10BandCurve(entry);
+                  if (!mounted) return;
+                  setState(() => _autoEqApplyingPath = null);
+                  if (gains == null) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Could not fetch AutoEQ curve for ${entry.name}')),
+                    );
+                    return;
+                  }
+                  for (int i = 0; i < 10 && i < gains.length; i++) {
+                    eqNotifier.setBandGain(i, gains[i]);
+                  }
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Applied AutoEQ: ${entry.name}')),
+                  );
+                },
+              ),
+            )
+        else
+          for (final p in profiles)
+            Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              decoration: BoxDecoration(
+                color: _card,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: _border),
+              ),
+              child: ListTile(
+                title: Text(p.$1, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                subtitle: Text(p.$2, style: const TextStyle(color: _muted, fontSize: 12)),
+                trailing: const Icon(Icons.check_circle_outline_rounded, color: Colors.white54),
+                onTap: () {
+                  for (int i = 0; i < 10; i++) {
+                    eqNotifier.setBandGain(i, p.$3[i]);
+                  }
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Applied AutoEQ: ${p.$1}')),
+                  );
+                },
+              ),
+            ),
       ],
     );
   }

@@ -5,10 +5,12 @@ import '../../domain/entities/stream_info.dart';
 import '../../domain/entities/track.dart';
 import '../../domain/ports/i_stream_resolver.dart';
 import '../../features/podcasts/data/podcast_rss_resolver.dart';
+import 'monochrome_stream_resolver.dart';
 import 'saavn_stream_resolver.dart';
 import 'youtube_stream_resolver.dart';
 
 class HybridStreamResolver implements IStreamResolver {
+  final MonochromeStreamResolver _monochromeResolver;
   final SaavnStreamResolver _saavnResolver;
   final YoutubeStreamResolver _ytResolver;
   final PodcastRssResolver _podcastResolver;
@@ -16,10 +18,12 @@ class HybridStreamResolver implements IStreamResolver {
   final Map<String, Future<StreamInfo>> _inFlight = {};
 
   HybridStreamResolver({
+    MonochromeStreamResolver? monochromeResolver,
     SaavnStreamResolver? saavnResolver,
     YoutubeStreamResolver? ytResolver,
     PodcastRssResolver? podcastResolver,
-  })  : _saavnResolver = saavnResolver ?? SaavnStreamResolver(),
+  })  : _monochromeResolver = monochromeResolver ?? MonochromeStreamResolver(),
+        _saavnResolver = saavnResolver ?? SaavnStreamResolver(),
         _ytResolver = ytResolver ?? YoutubeStreamResolver(),
         _podcastResolver = podcastResolver ??
             PodcastRssResolver(ytResolver: ytResolver ?? YoutubeStreamResolver());
@@ -73,6 +77,28 @@ class HybridStreamResolver implements IStreamResolver {
     required AudioQualityPreset quality,
     required bool forceFresh,
   }) async {
+    // Podcast tracks route to PodcastRssResolver
+    if (track.sourceId.startsWith('podcast_')) {
+      return await _podcastResolver.resolve(
+        track,
+        quality: quality,
+        forceFresh: forceFresh,
+      );
+    }
+
+    // Priority #1: Monochrome Lossless FLAC (above JioSaavn when server(s) configured)
+    if (MonochromeStreamResolver.servers.isNotEmpty) {
+      try {
+        return await _monochromeResolver.resolve(
+          track,
+          quality: quality,
+          forceFresh: forceFresh,
+        );
+      } catch (_) {
+        // Fall through cleanly to JioSaavn / YT Music
+      }
+    }
+
     // Direct YouTube / YouTube Music link tracks bypass Saavn to avoid wasted lookup
     if (track.sourceId.startsWith('yt_') ||
         track.sourceId.startsWith('ytm_') ||
@@ -84,17 +110,7 @@ class HybridStreamResolver implements IStreamResolver {
       );
     }
 
-    // Podcast tracks route to PodcastRssResolver
-    if (track.sourceId.startsWith('podcast_')) {
-      return await _podcastResolver.resolve(
-        track,
-        quality: quality,
-        forceFresh: forceFresh,
-      );
-    }
-
-    // Phase 8 Architecture:
-    // Primary: JioSaavn Studio Audio Master (320kbps / 160kbps CD-quality AAC).
+    // Priority #2: JioSaavn Studio Audio Master (320kbps / 160kbps CD-quality AAC).
     // Provides pure studio recordings with zero dialogue and instantaneous CDNs.
     try {
       return await _saavnResolver.resolve(
@@ -123,6 +139,7 @@ class HybridStreamResolver implements IStreamResolver {
   }
 
   void close() {
+    _monochromeResolver.close();
     _ytResolver.close();
     _podcastResolver.close();
   }

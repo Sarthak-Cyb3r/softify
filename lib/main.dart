@@ -32,7 +32,9 @@ import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 import 'presentation/screens/app_scaffold.dart';
 import 'domain/entities/audio_quality_preset.dart';
 import 'services/lyrics/better_lyrics_provider.dart';
+import 'services/lyrics/lyricsplus_lyrics_provider.dart';
 import 'services/lyrics/paxsenix_lyrics_provider.dart';
+import 'services/lyrics/simpmusic_lyrics_provider.dart';
 import 'services/animated_artwork_service.dart';
 
 void main() async {
@@ -96,6 +98,8 @@ void main() async {
   final compositeLyricsEngine = CompositeLyricsProvider(
     betterLyrics: BetterLyricsProvider(),
     paxsenix: PaxsenixLyricsProvider(),
+    lyricsPlus: LyricsPlusLyricsProvider(),
+    simpmusic: SimpMusicLyricsProvider(),
     spotify: SpotifyLyricsProvider(
       spotifyApi: spotifyApi,
       authService: authService,
