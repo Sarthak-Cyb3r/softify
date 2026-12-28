@@ -404,6 +404,54 @@ pub extern "C" fn sfy_audio_set_eq_bands(
 }
 
 #[no_mangle]
+pub extern "C" fn sfy_audio_set_lab_config(
+    handle: *const SfyAudioHandle,
+    bit_perfect: bool,
+    preamp_db: f32,
+    loudness_contour: bool,
+    loudness_norm: bool,
+    crossfeed_enabled: bool,
+    crossfeed_pct: u32,
+    pitch_semitones: f32,
+) -> c_int {
+    guard_int(|| {
+        if handle.is_null() {
+            return -1;
+        }
+        let h = unsafe { &*handle };
+        h.engine.set_lab_config(
+            bit_perfect,
+            preamp_db,
+            loudness_contour,
+            loudness_norm,
+            crossfeed_enabled,
+            crossfeed_pct,
+            pitch_semitones,
+        );
+        0
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn sfy_audio_get_telemetry_json(handle: *const SfyAudioHandle) -> *mut c_char {
+    guard_ptr(|| {
+        if handle.is_null() {
+            return ptr::null_mut();
+        }
+        let h = unsafe { &*handle };
+        let (bpm, vocal, beat, bit_perfect) = h.engine.lab_telemetry();
+        let json = serde_json::json!({
+            "bpm": bpm,
+            "vocal": vocal,
+            "beat": beat,
+            "bit_perfect": bit_perfect,
+        })
+        .to_string();
+        string_to_cstr(json)
+    })
+}
+
+#[no_mangle]
 pub extern "C" fn sfy_audio_set_spatial_config(
     handle: *const SfyAudioHandle,
     widening_enabled: bool,

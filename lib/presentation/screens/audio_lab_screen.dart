@@ -74,6 +74,19 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
     super.dispose();
   }
 
+  void _syncLabDsp() {
+    final cfPct = switch (_crossfeedPreset) { 0 => 20, 2 => 50, _ => 35 };
+    RustSoftifyAudioPlayer.activeInstance?.setLabConfig(
+      bitPerfect: _bitPerfect,
+      preampDb: _preampDb,
+      loudnessContour: _loudnessOn,
+      loudnessNorm: _normalizationOn,
+      crossfeedEnabled: _crossfeedEnabled,
+      crossfeedPct: cfPct,
+      pitchSemitones: _pitchSemitones,
+    );
+  }
+
   Future<void> _saveMonochromeServers(List<String> urls) async {
     MonochromeStreamResolver.setServers(urls);
     try {
@@ -772,7 +785,10 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
             max: 12,
             activeColor: Colors.white,
             inactiveColor: Colors.white12,
-            onChanged: (v) => setState(() => _preampDb = v),
+            onChanged: (v) {
+              setState(() => _preampDb = v);
+              _syncLabDsp();
+            },
           ),
           Row(
             children: [
@@ -785,7 +801,13 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
                   ],
                 ),
               ),
-              _whiteToggle(_autoPreamp, (v) => setState(() => _autoPreamp = v)),
+              _whiteToggle(_autoPreamp, (v) {
+                setState(() {
+                  _autoPreamp = v;
+                  if (v) _preampDb = 0.0;
+                });
+                _syncLabDsp();
+              }),
             ],
           ),
         ],
@@ -1197,7 +1219,10 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
                       ],
                     ),
                   ),
-                  _whiteToggle(_crossfeedEnabled, (v) => setState(() => _crossfeedEnabled = v)),
+                  _whiteToggle(_crossfeedEnabled, (v) {
+                    setState(() => _crossfeedEnabled = v);
+                    _syncLabDsp();
+                  }),
                 ],
               ),
               if (_crossfeedEnabled) ...[
@@ -1207,9 +1232,18 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
                   decoration: BoxDecoration(color: _well, borderRadius: BorderRadius.circular(22)),
                   child: Row(
                     children: [
-                      _segTab('Light', _crossfeedPreset == 0, () => setState(() => _crossfeedPreset = 0)),
-                      _segTab('Natural', _crossfeedPreset == 1, () => setState(() => _crossfeedPreset = 1)),
-                      _segTab('Strong', _crossfeedPreset == 2, () => setState(() => _crossfeedPreset = 2)),
+                      _segTab('Light', _crossfeedPreset == 0, () {
+                        setState(() => _crossfeedPreset = 0);
+                        _syncLabDsp();
+                      }),
+                      _segTab('Natural', _crossfeedPreset == 1, () {
+                        setState(() => _crossfeedPreset = 1);
+                        _syncLabDsp();
+                      }),
+                      _segTab('Strong', _crossfeedPreset == 2, () {
+                        setState(() => _crossfeedPreset = 2);
+                        _syncLabDsp();
+                      }),
                     ],
                   ),
                 ),
@@ -1249,14 +1283,20 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
                 children: [
                   const Text('Loudness', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 15)),
                   const Spacer(),
-                  _whiteToggle(_loudnessOn, (v) => setState(() => _loudnessOn = v)),
+                  _whiteToggle(_loudnessOn, (v) {
+                    setState(() => _loudnessOn = v);
+                    _syncLabDsp();
+                  }),
                 ],
               ),
               Row(
                 children: [
                   const Text('Audio normalization', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 15)),
                   const Spacer(),
-                  _whiteToggle(_normalizationOn, (v) => setState(() => _normalizationOn = v)),
+                  _whiteToggle(_normalizationOn, (v) {
+                    setState(() => _normalizationOn = v);
+                    _syncLabDsp();
+                  }),
                 ],
               ),
               const SizedBox(height: 8),
@@ -1352,7 +1392,10 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
                 divisions: 12,
                 activeColor: Colors.white,
                 inactiveColor: Colors.white12,
-                onChanged: (v) => setState(() => _pitchSemitones = v),
+                onChanged: (v) {
+                  setState(() => _pitchSemitones = v);
+                  _syncLabDsp();
+                },
               ),
             ],
           ),
@@ -1684,7 +1727,10 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
               Row(
                 children: [
                   const Expanded(child: Text('Bit-perfect passthrough', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600))),
-                  _whiteToggle(_bitPerfect, (v) => setState(() => _bitPerfect = v)),
+                  _whiteToggle(_bitPerfect, (v) {
+                    setState(() => _bitPerfect = v);
+                    _syncLabDsp();
+                  }),
                 ],
               ),
             ],
@@ -1705,13 +1751,24 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
                 ],
               ),
               const SizedBox(height: 8),
-              row('Path', 'Direct Audio Output'),
+              row('Path', _bitPerfect ? 'Bit-Perfect Passthrough' : 'Direct Audio Output'),
               row('Source', MonochromeStreamResolver.servers.isNotEmpty
                   ? 'FLAC (Monochrome) → 320k AAC'
                   : '320 kbps AAC / Opus'),
-              row('Resampling', '48 kHz Float'),
-              row('Effects', activeEffects.isEmpty ? 'Bypassed (clean)' : activeEffects.join(', ')),
-              row('Limiter', 'Active (peak safe)'),
+              row('Resampling', _bitPerfect ? 'Bypassed' : '48 kHz Float'),
+              row('Effects', _bitPerfect
+                  ? 'Bypassed (Bit-Perfect)'
+                  : (activeEffects.isEmpty ? 'Bypassed (clean)' : activeEffects.join(', '))),
+              row('Limiter', _bitPerfect ? 'Bypassed' : 'Active (peak safe)'),
+              Builder(builder: (_) {
+                final t = RustSoftifyAudioPlayer.activeInstance?.getTelemetry();
+                final bpm = (t?['bpm'] as num?)?.toDouble() ?? 0.0;
+                final vocal = ((t?['vocal'] as num?)?.toDouble() ?? 0.0) * 100.0;
+                return row(
+                  'Live Analysis',
+                  bpm > 40 ? '${bpm.toStringAsFixed(0)} BPM · ${vocal.toStringAsFixed(0)}% vocal' : 'Listening…',
+                );
+              }),
             ],
           ),
         ),

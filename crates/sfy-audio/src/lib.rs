@@ -8,7 +8,9 @@ use rtrb::RingBuffer;
 use rubato::{FftFixedInOut, Resampler};
 use serde::{Deserialize, Serialize};
 use sfy_domain::{BitrateSource, Codec, StreamCandidate};
-use sfy_dsp::{Equalizer14, SharedEqState, SharedSpatialState, SpatialEngine};
+use sfy_dsp::{
+    AudioLabDsp, Equalizer14, SharedAudioLabState, SharedEqState, SharedSpatialState, SpatialEngine,
+};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -97,6 +99,7 @@ pub trait AudioSink: Send {
         seek_flush: Arc<AtomicBool>,
         eq_state: Arc<SharedEqState>,
         spatial_state: Arc<SharedSpatialState>,
+        lab_state: Arc<SharedAudioLabState>,
     ) -> Result<(), EngineError>;
     fn stop(&mut self);
 }
@@ -142,12 +145,14 @@ impl AudioSink for FakeSink {
         seek_flush: Arc<AtomicBool>,
         eq_state: Arc<SharedEqState>,
         spatial_state: Arc<SharedSpatialState>,
+        lab_state: Arc<SharedAudioLabState>,
     ) -> Result<(), EngineError> {
         self.stop_flag.store(false, Ordering::SeqCst);
         let stop = self.stop_flag.clone();
         let captured = self.captured.clone();
         let mut eq = Equalizer14::new(self.sample_rate, self.channels);
         let mut spatial = SpatialEngine::new(self.sample_rate, self.channels);
+        let mut lab = AudioLabDsp::new(self.sample_rate, self.channels);
         self.worker = Some(std::thread::spawn(move || {
             let mut batch = Vec::with_capacity(2048);
             while !stop.load(Ordering::Relaxed) {
@@ -168,10 +173,14 @@ impl AudioSink for FakeSink {
                 }
                 if !batch.is_empty() {
                     let drained = batch.len() as u64;
-                    eq.sync_from(&eq_state);
-                    eq.process_interleaved(&mut batch);
-                    spatial.sync_from(&spatial_state);
-                    spatial.process_interleaved(&mut batch);
+                    if !lab_state.is_bit_perfect() {
+                        eq.sync_from(&eq_state);
+                        eq.process_interleaved(&mut batch);
+                        spatial.sync_from(&spatial_state);
+                        spatial.process_interleaved(&mut batch);
+                        lab.sync_from(&lab_state);
+                        lab.process_interleaved(&mut batch, eq_state.master_volume(), &lab_state);
+                    }
                     captured.lock().unwrap().extend_from_slice(&batch);
                     delivered_samples.fetch_add(drained, Ordering::Relaxed);
                 } else {
@@ -237,6 +246,7 @@ impl AudioSink for CpalSink {
         seek_flush: Arc<AtomicBool>,
         eq_state: Arc<SharedEqState>,
         spatial_state: Arc<SharedSpatialState>,
+        lab_state: Arc<SharedAudioLabState>,
     ) -> Result<(), EngineError> {
         let (stop_tx, stop_rx) = std::sync::mpsc::channel::<()>();
         let (init_tx, init_rx) = std::sync::mpsc::channel::<Result<(), EngineError>>();
@@ -266,6 +276,7 @@ impl AudioSink for CpalSink {
                     };
                     let mut eq = Equalizer14::new(sample_rate, channels);
                     let mut spatial = SpatialEngine::new(sample_rate, channels);
+                    let mut lab = AudioLabDsp::new(sample_rate, channels);
                     let mut local_consumer: Option<rtrb::Consumer<f32>> = None;
                     let consumer_slot = shared_consumer.clone();
                     let paused_cb = paused.clone();
@@ -273,6 +284,7 @@ impl AudioSink for CpalSink {
                     let delivered_cb = delivered_samples.clone();
                     let eq_cb = eq_state.clone();
                     let spatial_cb = spatial_state.clone();
+                    let lab_cb = lab_state.clone();
                     match device.build_output_stream(
                         &config,
                         move |data: &mut [f32], _| {
@@ -309,16 +321,28 @@ impl AudioSink for CpalSink {
                                 data.fill(0.0);
                             }
                             if count > 0 {
-                                eq.sync_from(&eq_cb);
-                                eq.process_interleaved(data);
-                                spatial.sync_from(&spatial_cb);
-                                spatial.process_interleaved(data);
-                                let master_vol = eq_cb.master_volume();
-                                for s in data.iter_mut() {
-                                    if !s.is_finite() {
-                                        *s = 0.0;
-                                    } else {
-                                        *s = (*s * master_vol).clamp(-1.0, 1.0);
+                                if lab_cb.is_bit_perfect() {
+                                    for s in data.iter_mut() {
+                                        if !s.is_finite() {
+                                            *s = 0.0;
+                                        } else {
+                                            *s = s.clamp(-1.0, 1.0);
+                                        }
+                                    }
+                                } else {
+                                    eq.sync_from(&eq_cb);
+                                    eq.process_interleaved(data);
+                                    spatial.sync_from(&spatial_cb);
+                                    spatial.process_interleaved(data);
+                                    let master_vol = eq_cb.master_volume();
+                                    lab.sync_from(&lab_cb);
+                                    lab.process_interleaved(data, master_vol, &lab_cb);
+                                    for s in data.iter_mut() {
+                                        if !s.is_finite() {
+                                            *s = 0.0;
+                                        } else {
+                                            *s = (*s * master_vol).clamp(-1.0, 1.0);
+                                        }
                                     }
                                 }
                             }
@@ -439,6 +463,7 @@ pub struct EngineHandle {
     pub snapshots: watch::Receiver<PlaybackSnapshot>,
     pub eq_state: Arc<SharedEqState>,
     pub spatial_state: Arc<SharedSpatialState>,
+    pub lab_state: Arc<SharedAudioLabState>,
     pub mix_config: Arc<SharedMixConfig>,
 }
 
@@ -463,10 +488,12 @@ impl EngineHandle {
         let (snap_tx, snap_rx) = watch::channel(PlaybackSnapshot::default());
         let eq_state = Arc::new(SharedEqState::new());
         let spatial_state = Arc::new(SharedSpatialState::new());
+        let lab_state = Arc::new(SharedAudioLabState::new());
         let mix_config = Arc::new(SharedMixConfig::new());
         let track_seq = Arc::new(AtomicU64::new(0));
         let worker_eq = eq_state.clone();
         let worker_spatial = spatial_state.clone();
+        let worker_lab = lab_state.clone();
         let worker_mix = mix_config.clone();
 
         tokio::spawn(async move {
@@ -516,6 +543,7 @@ impl EngineHandle {
 
                         let eq_for_worker = worker_eq.clone();
                         let spatial_for_worker = worker_spatial.clone();
+                        let lab_for_worker = worker_lab.clone();
                         let mix_for_worker = worker_mix.clone();
                         let seq_for_worker = track_seq.clone();
                         std::thread::spawn(move || {
@@ -532,6 +560,7 @@ impl EngineHandle {
                                 seek_pending,
                                 eq_for_worker,
                                 spatial_for_worker,
+                                lab_for_worker,
                                 mix_for_worker,
                                 queued_next,
                                 seq_for_worker,
@@ -600,8 +629,36 @@ impl EngineHandle {
             snapshots: snap_rx,
             eq_state,
             spatial_state,
+            lab_state,
             mix_config,
         }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_lab_config(
+        &self,
+        bit_perfect: bool,
+        preamp_db: f32,
+        loudness_contour: bool,
+        loudness_norm: bool,
+        crossfeed_enabled: bool,
+        crossfeed_pct: u32,
+        pitch_semitones: f32,
+    ) {
+        self.lab_state.set_config(
+            bit_perfect,
+            preamp_db,
+            loudness_contour,
+            loudness_norm,
+            crossfeed_enabled,
+            crossfeed_pct,
+            pitch_semitones,
+        );
+    }
+
+    pub fn lab_telemetry(&self) -> (f32, f32, f32, bool) {
+        let (bpm, vocal, beat) = self.lab_state.telemetry();
+        (bpm, vocal, beat, self.lab_state.is_bit_perfect())
     }
 
     pub fn set_eq_enabled(&self, enabled: bool) {
@@ -1019,6 +1076,7 @@ fn run_decode_loop(
     seek_pending: Arc<AtomicBool>,
     eq_state: Arc<SharedEqState>,
     spatial_state: Arc<SharedSpatialState>,
+    lab_state: Arc<SharedAudioLabState>,
     mix_config: Arc<SharedMixConfig>,
     queued_next: Arc<Mutex<Option<QueuedTrack>>>,
     track_seq: Arc<AtomicU64>,
@@ -1071,6 +1129,7 @@ fn run_decode_loop(
         seek_flush.clone(),
         eq_state,
         spatial_state,
+        lab_state,
     ) {
         snap_tx.send_modify(|s| {
             s.status = PlaybackStatus::Error;

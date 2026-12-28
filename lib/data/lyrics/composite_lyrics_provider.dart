@@ -20,6 +20,7 @@ class CompositeLyricsProvider implements ILyricsProvider {
   final ILyricsProvider? _betterLyrics;
   final ILyricsProvider? _paxsenix;
   final ILyricsProvider? _lyricsPlus;
+  final ILyricsProvider? _unison;
   final ILyricsProvider? _simpmusic;
   final ILyricsProvider _lrclib;
   final ILyricsProvider _netease;
@@ -37,6 +38,7 @@ class CompositeLyricsProvider implements ILyricsProvider {
     ILyricsProvider? betterLyrics,
     ILyricsProvider? paxsenix,
     ILyricsProvider? lyricsPlus,
+    ILyricsProvider? unison,
     ILyricsProvider? simpmusic,
     ILyricsProvider? primary,
     ILyricsProvider? netease,
@@ -49,6 +51,7 @@ class CompositeLyricsProvider implements ILyricsProvider {
         _betterLyrics = betterLyrics,
         _paxsenix = paxsenix,
         _lyricsPlus = lyricsPlus,
+        _unison = unison,
         _simpmusic = simpmusic,
         _lrclib = primary ?? LrclibLyricsProvider(httpClient: httpClient),
         _netease = netease ?? NeteaseLyricsProvider(httpClient: httpClient),
@@ -143,6 +146,13 @@ class CompositeLyricsProvider implements ILyricsProvider {
             .catchError((_) => null)
       else
         Future<SyncedLyrics?>.value(null),
+      if (_unison != null)
+        _unison!
+            .getLyrics(track)
+            .timeout(const Duration(milliseconds: 2500), onTimeout: () => null)
+            .catchError((_) => null)
+      else
+        Future<SyncedLyrics?>.value(null),
     ]);
 
     SyncedLyrics? lrclibResult;
@@ -152,6 +162,7 @@ class CompositeLyricsProvider implements ILyricsProvider {
     SyncedLyrics? betterResult;
     SyncedLyrics? lyricsPlusResult;
     SyncedLyrics? simpmusicResult;
+    SyncedLyrics? unisonResult;
 
     try {
       final fastResults = await fastTierFuture;
@@ -162,8 +173,9 @@ class CompositeLyricsProvider implements ILyricsProvider {
       betterResult = _sanitize(fastResults[4], track);
       lyricsPlusResult = _sanitize(fastResults[5], track);
       simpmusicResult = _sanitize(fastResults[6], track);
+      unisonResult = _sanitize(fastResults[7], track);
 
-      // 1. Syllable/Karaoke sync preference (Paxsenix Apple Music, BetterLyrics, LyricsPlus)
+      // 1. Syllable/Karaoke sync preference (Paxsenix, BetterLyrics, Unison, LyricsPlus)
       if (paxResult != null &&
           paxResult.isSynced &&
           paxResult.lines.isNotEmpty &&
@@ -178,6 +190,13 @@ class CompositeLyricsProvider implements ILyricsProvider {
         return betterResult;
       }
 
+      if (unisonResult != null &&
+          unisonResult.isSynced &&
+          unisonResult.lines.isNotEmpty &&
+          unisonResult.isSyllableSynced) {
+        return unisonResult;
+      }
+
       if (lyricsPlusResult != null &&
           lyricsPlusResult.isSynced &&
           lyricsPlusResult.lines.isNotEmpty &&
@@ -185,7 +204,7 @@ class CompositeLyricsProvider implements ILyricsProvider {
         return lyricsPlusResult;
       }
 
-      // 2. Line-synced preference (LRCLIB, SimpMusic, NetEase, Kugou, Paxsenix, BetterLyrics, LyricsPlus)
+      // 2. Line-synced preference (LRCLIB, SimpMusic, Unison, NetEase, Kugou, Paxsenix, BetterLyrics, LyricsPlus)
       if (lrclibResult != null &&
           lrclibResult.isSynced &&
           lrclibResult.lines.isNotEmpty) {
@@ -196,6 +215,12 @@ class CompositeLyricsProvider implements ILyricsProvider {
           simpmusicResult.isSynced &&
           simpmusicResult.lines.isNotEmpty) {
         return simpmusicResult;
+      }
+
+      if (unisonResult != null &&
+          unisonResult.isSynced &&
+          unisonResult.lines.isNotEmpty) {
+        return unisonResult;
       }
 
       if (neteaseResult != null &&
@@ -249,6 +274,7 @@ class CompositeLyricsProvider implements ILyricsProvider {
     // Tier 4: Fallback to verified plain lyrics across existing results
     final plainCandidates = [
       lrclibResult,
+      unisonResult,
       simpmusicResult,
       neteaseResult,
       kugouResult,

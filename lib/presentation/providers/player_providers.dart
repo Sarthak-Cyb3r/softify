@@ -24,6 +24,7 @@ import '../../services/lyrics/lyrics_provider_registry.dart';
 import '../../services/lyrics/lyricsplus_lyrics_provider.dart';
 import '../../services/lyrics/paxsenix_lyrics_provider.dart';
 import '../../services/lyrics/simpmusic_lyrics_provider.dart';
+import '../../services/lyrics/unison_lyrics_provider.dart';
 import '../../domain/ports/i_catalog_repository.dart';
 import '../../domain/ports/i_download_repository.dart';
 import '../../domain/ports/i_event_logger.dart';
@@ -276,6 +277,7 @@ final lyricsProvider = Provider<ILyricsProvider>((ref) {
   return CompositeLyricsProvider(
     paxsenix: PaxsenixLyricsProvider(),
     lyricsPlus: LyricsPlusLyricsProvider(),
+    unison: UnisonLyricsProvider(),
     simpmusic: SimpMusicLyricsProvider(),
     spotify: SpotifyLyricsProvider(
       db: db,

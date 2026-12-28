@@ -126,6 +126,27 @@ typedef _AudioSetMixDart = int Function(
   int crossfadeMs,
 );
 
+typedef _AudioSetLabConfigNative = Int32 Function(
+  Pointer<Void> handle,
+  Bool bitPerfect,
+  Float preampDb,
+  Bool loudnessContour,
+  Bool loudnessNorm,
+  Bool crossfeedEnabled,
+  Uint32 crossfeedPct,
+  Float pitchSemitones,
+);
+typedef _AudioSetLabConfigDart = int Function(
+  Pointer<Void> handle,
+  bool bitPerfect,
+  double preampDb,
+  bool loudnessContour,
+  bool loudnessNorm,
+  bool crossfeedEnabled,
+  int crossfeedPct,
+  double pitchSemitones,
+);
+
 /// Production Linux audio engine backed directly by Rust `sfy-audio` (`libsoftify_capi.so`):
 /// Symphonia decoder + `rubato` resampler + lock-free `rtrb` ring buffer + `cpal` output +
 /// Mochy-spec real-time DSP (8-comb/4-allpass Freeverb, constant-power 8D, 5 ms lookahead
@@ -164,6 +185,8 @@ class RustSoftifyAudioPlayer implements ISoftifyAudioPlayer {
   final _AudioSetSpatialDart _setSpatial;
   final _AudioSetVocalSepDart _setVocalSep;
   final _AudioSetMixDart _setMix;
+  final _AudioSetLabConfigDart? _setLabConfig;
+  final _AudioGetSnapshotDart? _getTelemetry;
 
   final BehaviorSubject<PlayerState> _playerStateSubject =
       BehaviorSubject.seeded(PlayerState(false, ProcessingState.idle));
@@ -215,6 +238,8 @@ class RustSoftifyAudioPlayer implements ISoftifyAudioPlayer {
     required _AudioSetSpatialDart setSpatial,
     required _AudioSetVocalSepDart setVocalSep,
     required _AudioSetMixDart setMix,
+    _AudioSetLabConfigDart? setLabConfig,
+    _AudioGetSnapshotDart? getTelemetry,
   })  : _handle = handle,
         _free = free,
         _freeString = freeString,
@@ -230,7 +255,9 @@ class RustSoftifyAudioPlayer implements ISoftifyAudioPlayer {
         _setEqBands = setEqBands,
         _setSpatial = setSpatial,
         _setVocalSep = setVocalSep,
-        _setMix = setMix {
+        _setMix = setMix,
+        _setLabConfig = setLabConfig,
+        _getTelemetry = getTelemetry {
     activeInstance = this;
   }
 
@@ -311,6 +338,14 @@ class RustSoftifyAudioPlayer implements ISoftifyAudioPlayer {
           ),
           setMix: dylib.lookupFunction<_AudioSetMixNative, _AudioSetMixDart>(
             'sfy_audio_set_mix_config',
+          ),
+          setLabConfig: _tryLookup<_AudioSetLabConfigNative, _AudioSetLabConfigDart>(
+            dylib,
+            'sfy_audio_set_lab_config',
+          ),
+          getTelemetry: _tryLookup<_AudioGetSnapshotNative, _AudioGetSnapshotDart>(
+            dylib,
+            'sfy_audio_get_telemetry_json',
           ),
         );
         debugPrint('[RustSoftifyAudioPlayer] Active via $path');
@@ -778,6 +813,54 @@ class RustSoftifyAudioPlayer implements ISoftifyAudioPlayer {
 
   void setMixConfig({required bool gapless, required int crossfadeMs}) {
     _setMix(_handle, gapless, crossfadeMs.clamp(0, 15000));
+  }
+
+  void setLabConfig({
+    required bool bitPerfect,
+    required double preampDb,
+    required bool loudnessContour,
+    required bool loudnessNorm,
+    required bool crossfeedEnabled,
+    required int crossfeedPct,
+    required double pitchSemitones,
+  }) {
+    _setLabConfig?.call(
+      _handle,
+      bitPerfect,
+      preampDb.clamp(-12.0, 12.0),
+      loudnessContour,
+      loudnessNorm,
+      crossfeedEnabled,
+      crossfeedPct.clamp(0, 70),
+      pitchSemitones.clamp(-6.0, 6.0),
+    );
+  }
+
+  Map<String, dynamic>? getTelemetry() {
+    final fn = _getTelemetry;
+    if (fn == null || _disposed) return null;
+    final ptr = fn(_handle);
+    if (ptr == nullptr) return null;
+    try {
+      final raw = ptr.toDartString();
+      final decoded = jsonDecode(raw);
+      return decoded is Map<String, dynamic> ? decoded : null;
+    } catch (_) {
+      return null;
+    } finally {
+      _freeString(ptr);
+    }
+  }
+
+  static D? _tryLookup<N extends Function, D extends Function>(
+    DynamicLibrary dylib,
+    String symbol,
+  ) {
+    try {
+      return dylib.lookupFunction<N, D>(symbol);
+    } catch (_) {
+      return null;
+    }
   }
 
   @override

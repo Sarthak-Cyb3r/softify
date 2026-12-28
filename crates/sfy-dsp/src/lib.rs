@@ -1133,4 +1133,374 @@ mod tests {
         eq.process_interleaved(&mut buf);
         assert_eq!(buf, orig, "disabled EQ must pass audio unchanged");
     }
+
+    #[test]
+    fn crossfeed_blends_opposite_channel_smoothly() {
+        let shared = SharedAudioLabState::new();
+        shared.set_config(false, 0.0, false, false, true, 40, 0.0);
+        let mut dsp = AudioLabDsp::new(48_000, 2);
+        dsp.sync_from(&shared);
+
+        let mut buf = vec![0.0f32; 2048 * 2];
+        for i in 0..2048 {
+            buf[i * 2] = 0.4 * (2.0 * PI * 250.0 * (i as f32) / 48_000.0).sin();
+            buf[i * 2 + 1] = 0.0;
+        }
+        dsp.process_interleaved(&mut buf, 1.0, &shared);
+        let r_energy: f32 = buf.iter().skip(1).step_by(2).map(|v| v.abs()).sum();
+        assert!(r_energy > 5.0, "crossfeed should feed low-freq L into R, got {r_energy}");
+    }
+
+    #[test]
+    fn beat_tracker_reports_vocal_and_bpm_safely() {
+        let shared = SharedAudioLabState::new();
+        let mut dsp = AudioLabDsp::new(48_000, 2);
+        dsp.sync_from(&shared);
+
+        // 2 seconds of pulsing 120 BPM bass + center vocal tone
+        let n = 48_000 * 2;
+        let mut buf = vec![0.0f32; n * 2];
+        for i in 0..n {
+            let t = i as f32 / 48_000.0;
+            let pulse = if (t * 2.0).fract() < 0.08 { 0.8 } else { 0.05 };
+            let kick = pulse * (2.0 * PI * 70.0 * t).sin();
+            let vox = 0.25 * (2.0 * PI * 1000.0 * t).sin();
+            buf[i * 2] = (kick + vox) * 0.5;
+            buf[i * 2 + 1] = (kick + vox) * 0.5;
+        }
+        dsp.process_interleaved(&mut buf, 1.0, &shared);
+        let (bpm, vocal, _beat) = shared.telemetry();
+        assert!(bpm.is_finite() && (bpm == 0.0 || (50.0..=220.0).contains(&bpm)));
+        assert!(vocal > 0.1, "expected vocal energy detected, got {vocal}");
+    }
+}
+
+/// Lock-free Audio Lab parameters + lightweight real-time beat/vocal telemetry.
+pub struct SharedAudioLabState {
+    bit_perfect: AtomicBool,
+    preamp_mdb: AtomicI32,
+    loudness_contour: AtomicBool,
+    loudness_norm: AtomicBool,
+    crossfeed_enabled: AtomicBool,
+    crossfeed_pct: AtomicU32,
+    pitch_centi: AtomicI32, // semitones * 100 (-600..=600)
+    version: AtomicU64,
+    // Lock-free telemetry updated periodically by the audio thread
+    estimated_bpm_x10: AtomicU32,
+    vocal_activity_pct: AtomicU32,
+    beat_strength_pct: AtomicU32,
+}
+
+impl Default for SharedAudioLabState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl SharedAudioLabState {
+    pub fn new() -> Self {
+        Self {
+            bit_perfect: AtomicBool::new(false),
+            preamp_mdb: AtomicI32::new(0),
+            loudness_contour: AtomicBool::new(false),
+            loudness_norm: AtomicBool::new(false),
+            crossfeed_enabled: AtomicBool::new(false),
+            crossfeed_pct: AtomicU32::new(35),
+            pitch_centi: AtomicI32::new(0),
+            version: AtomicU64::new(1),
+            estimated_bpm_x10: AtomicU32::new(0),
+            vocal_activity_pct: AtomicU32::new(0),
+            beat_strength_pct: AtomicU32::new(0),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_config(
+        &self,
+        bit_perfect: bool,
+        preamp_db: f32,
+        loudness_contour: bool,
+        loudness_norm: bool,
+        crossfeed_enabled: bool,
+        crossfeed_pct: u32,
+        pitch_semitones: f32,
+    ) {
+        self.bit_perfect.store(bit_perfect, Ordering::Relaxed);
+        self.preamp_mdb.store(
+            (preamp_db.clamp(-12.0, 12.0) * 1000.0).round() as i32,
+            Ordering::Relaxed,
+        );
+        self.loudness_contour.store(loudness_contour, Ordering::Relaxed);
+        self.loudness_norm.store(loudness_norm, Ordering::Relaxed);
+        self.crossfeed_enabled.store(crossfeed_enabled, Ordering::Relaxed);
+        self.crossfeed_pct.store(crossfeed_pct.min(70), Ordering::Relaxed);
+        self.pitch_centi.store(
+            (pitch_semitones.clamp(-6.0, 6.0) * 100.0).round() as i32,
+            Ordering::Relaxed,
+        );
+        self.version.fetch_add(1, Ordering::Release);
+    }
+
+    pub fn is_bit_perfect(&self) -> bool {
+        self.bit_perfect.load(Ordering::Relaxed)
+    }
+
+    pub fn telemetry(&self) -> (f32, f32, f32) {
+        let bpm = self.estimated_bpm_x10.load(Ordering::Relaxed) as f32 / 10.0;
+        let vocal = self.vocal_activity_pct.load(Ordering::Relaxed) as f32 / 100.0;
+        let beat = self.beat_strength_pct.load(Ordering::Relaxed) as f32 / 100.0;
+        (bpm, vocal, beat)
+    }
+}
+
+/// Real-time Audio Lab processor:
+/// - BS2B Bauer crossfeed (~700 Hz LPF into opposite ear)
+/// - Fletcher-Munson loudness contour (active at lower listening volumes)
+/// - Gentle RMS auto-leveler (ReplayGain/normalization style, zero pumping)
+/// - Global preamp (-12..+12 dB)
+/// - Lightweight dual-tap fractional-delay pitch shifter (-6..+6 semitones)
+/// - Lock-free onset/BPM & center-vocal-band activity analyzer for Crossmix
+pub struct AudioLabDsp {
+    sr: f32,
+    channels: usize,
+    last_version: u64,
+    preamp_lin: f32,
+    loudness_contour: bool,
+    loudness_norm: bool,
+    crossfeed_enabled: bool,
+    crossfeed_mix: f32,
+    pitch_ratio: f32,
+    // Crossfeed 1-pole LPF states (~700 Hz)
+    cf_alpha: f32,
+    cf_l: f32,
+    cf_r: f32,
+    // Loudness contour 1-pole LPF/HPF states
+    lc_lp_a: f32,
+    lc_lp_l: f32,
+    lc_lp_r: f32,
+    // RMS auto-leveler state
+    rms_sq: f32,
+    norm_gain: f32,
+    // Dual-grain pitch shifter ring buffer (64 ms window)
+    pitch_buf_l: Vec<f32>,
+    pitch_buf_r: Vec<f32>,
+    pitch_write: usize,
+    pitch_phase: f32,
+    // Lightweight beat / vocal tracker state
+    bt_bass_lp: f32,
+    bt_bass_env: f32,
+    bt_prev_env: f32,
+    bt_vox_lp: f32,
+    bt_vox_hp: f32,
+    bt_mid_env: f32,
+    bt_side_env: f32,
+    bt_frames: u64,
+    bt_last_onset: u64,
+    bt_bpm_ema: f32,
+    bt_beat_strength: f32,
+    limiter: PeakLimiter,
+}
+
+impl AudioLabDsp {
+    pub fn new(sample_rate: u32, channels: u16) -> Self {
+        let sr = sample_rate.max(8_000) as f32;
+        let grain = ((0.064 * sr) as usize).max(256);
+        let cf_alpha = 1.0 - (-2.0 * PI * 700.0 / sr).exp();
+        let lc_lp_a = 1.0 - (-2.0 * PI * 140.0 / sr).exp();
+        Self {
+            sr,
+            channels: channels.max(1) as usize,
+            last_version: 0,
+            preamp_lin: 1.0,
+            loudness_contour: false,
+            loudness_norm: false,
+            crossfeed_enabled: false,
+            crossfeed_mix: 0.35,
+            pitch_ratio: 1.0,
+            cf_alpha,
+            cf_l: 0.0,
+            cf_r: 0.0,
+            lc_lp_a,
+            lc_lp_l: 0.0,
+            lc_lp_r: 0.0,
+            rms_sq: 0.04,
+            norm_gain: 1.0,
+            pitch_buf_l: vec![0.0; grain],
+            pitch_buf_r: vec![0.0; grain],
+            pitch_write: 0,
+            pitch_phase: 0.0,
+            bt_bass_lp: 0.0,
+            bt_bass_env: 0.0,
+            bt_prev_env: 0.0,
+            bt_vox_lp: 0.0,
+            bt_vox_hp: 0.0,
+            bt_mid_env: 0.0,
+            bt_side_env: 0.0,
+            bt_frames: 0,
+            bt_last_onset: 0,
+            bt_bpm_ema: 0.0,
+            bt_beat_strength: 0.0,
+            limiter: PeakLimiter::new(sample_rate),
+        }
+    }
+
+    pub fn sync_from(&mut self, shared: &SharedAudioLabState) {
+        let v = shared.version.load(Ordering::Acquire);
+        if v == self.last_version {
+            return;
+        }
+        self.last_version = v;
+        let preamp_db = shared.preamp_mdb.load(Ordering::Relaxed) as f32 / 1000.0;
+        self.preamp_lin = 10.0f32.powf(preamp_db / 20.0);
+        self.loudness_contour = shared.loudness_contour.load(Ordering::Relaxed);
+        self.loudness_norm = shared.loudness_norm.load(Ordering::Relaxed);
+        self.crossfeed_enabled = shared.crossfeed_enabled.load(Ordering::Relaxed);
+        self.crossfeed_mix = (shared.crossfeed_pct.load(Ordering::Relaxed) as f32 / 100.0).clamp(0.0, 0.7);
+        let semi = shared.pitch_centi.load(Ordering::Relaxed) as f32 / 100.0;
+        self.pitch_ratio = 2.0f32.powf(semi / 12.0);
+    }
+
+    #[inline]
+    fn sample_ring(buf: &[f32], pos: f32) -> f32 {
+        let len = buf.len();
+        let p = pos.rem_euclid(len as f32);
+        let i0 = p as usize;
+        let i1 = (i0 + 1) % len;
+        let f = p - i0 as f32;
+        buf[i0] * (1.0 - f) + buf[i1] * f
+    }
+
+    pub fn process_interleaved(
+        &mut self,
+        samples: &mut [f32],
+        master_vol: f32,
+        shared: &SharedAudioLabState,
+    ) {
+        if self.channels < 2 {
+            return;
+        }
+        let pitch_active = (self.pitch_ratio - 1.0).abs() > 0.005;
+        let contour_amt = if self.loudness_contour {
+            ((0.80 - master_vol) / 0.80).clamp(0.0, 1.0) * 0.45
+        } else {
+            0.0
+        };
+        let norm_alpha = 1.0 - (-1.0 / (0.8 * self.sr)).exp();
+        let gain_alpha = 1.0 - (-1.0 / (1.2 * self.sr)).exp();
+        let bass_a = 1.0 - (-2.0 * PI * 160.0 / self.sr).exp();
+        let vox_lp_a = 1.0 - (-2.0 * PI * 3200.0 / self.sr).exp();
+        let vox_hp_a = 1.0 - (-2.0 * PI * 300.0 / self.sr).exp();
+        let min_gap = (0.28 * self.sr) as u64; // <= 214 BPM
+        let max_gap = (1.15 * self.sr) as u64; // >= 52 BPM
+        let grain_len = self.pitch_buf_l.len() as f32;
+
+        for frame in samples.chunks_exact_mut(self.channels) {
+            let mut l = frame[0];
+            let mut r = frame[1];
+
+            // 1. Lightweight BPM & vocal-activity analysis (pre-FX)
+            let mid = 0.5 * (l + r);
+            let side = 0.5 * (l - r);
+            self.bt_bass_lp += bass_a * (mid - self.bt_bass_lp);
+            self.bt_bass_env += 0.002 * (self.bt_bass_lp.abs() - self.bt_bass_env);
+            let flux = (self.bt_bass_env - self.bt_prev_env).max(0.0);
+            self.bt_prev_env = self.bt_bass_env;
+            if flux > 0.00045 && self.bt_bass_env > 0.05 {
+                let gap = self.bt_frames.saturating_sub(self.bt_last_onset);
+                if gap >= min_gap {
+                    self.bt_last_onset = self.bt_frames;
+                    self.bt_beat_strength = (self.bt_beat_strength + 0.55).min(1.0);
+                    if gap <= max_gap {
+                        let inst_bpm = 60.0 * self.sr / gap as f32;
+                        self.bt_bpm_ema = if self.bt_bpm_ema < 40.0 {
+                            inst_bpm
+                        } else {
+                            self.bt_bpm_ema * 0.85 + inst_bpm * 0.15
+                        };
+                    }
+                }
+            }
+            self.bt_beat_strength *= 0.99992;
+
+            self.bt_vox_lp += vox_lp_a * (mid - self.bt_vox_lp);
+            self.bt_vox_hp += vox_hp_a * (self.bt_vox_lp - self.bt_vox_hp);
+            let vox_band = self.bt_vox_lp - self.bt_vox_hp;
+            self.bt_mid_env += 0.0005 * (vox_band.abs() - self.bt_mid_env);
+            self.bt_side_env += 0.0005 * (side.abs() - self.bt_side_env);
+            self.bt_frames += 1;
+
+            // 2. Dual-grain pitch shifter (active only when pitch != 0 semitones)
+            if pitch_active {
+                self.pitch_buf_l[self.pitch_write] = l;
+                self.pitch_buf_r[self.pitch_write] = r;
+                let step = 1.0 - self.pitch_ratio;
+                self.pitch_phase = (self.pitch_phase + step / grain_len).rem_euclid(1.0);
+                let p1 = self.pitch_phase;
+                let p2 = (p1 + 0.5).rem_euclid(1.0);
+                let w1 = (PI * p1).sin();
+                let w2 = (PI * p2).sin();
+                let wsum = (w1 + w2).max(1e-4);
+                let idx1 = self.pitch_write as f32 - p1 * grain_len;
+                let idx2 = self.pitch_write as f32 - p2 * grain_len;
+                l = (Self::sample_ring(&self.pitch_buf_l, idx1) * w1
+                    + Self::sample_ring(&self.pitch_buf_l, idx2) * w2)
+                    / wsum;
+                r = (Self::sample_ring(&self.pitch_buf_r, idx1) * w1
+                    + Self::sample_ring(&self.pitch_buf_r, idx2) * w2)
+                    / wsum;
+                self.pitch_write = (self.pitch_write + 1) % self.pitch_buf_l.len();
+            }
+
+            // 3. BS2B Bauer Crossfeed (700 Hz LPF into opposite ear)
+            if self.crossfeed_enabled && self.crossfeed_mix > 0.01 {
+                self.cf_l += self.cf_alpha * (l - self.cf_l);
+                self.cf_r += self.cf_alpha * (r - self.cf_r);
+                let m = self.crossfeed_mix;
+                let nl = l * (1.0 - m * 0.45) + self.cf_r * m;
+                let nr = r * (1.0 - m * 0.45) + self.cf_l * m;
+                l = nl;
+                r = nr;
+            }
+
+            // 4. Fletcher-Munson loudness contour at low listening volumes
+            if contour_amt > 0.001 {
+                self.lc_lp_l += self.lc_lp_a * (l - self.lc_lp_l);
+                self.lc_lp_r += self.lc_lp_a * (r - self.lc_lp_r);
+                l += self.lc_lp_l * contour_amt;
+                r += self.lc_lp_r * contour_amt;
+            }
+
+            // 5. Gentle RMS loudness normalization (-14 dBFS target ~0.20 RMS)
+            if self.loudness_norm {
+                let p = 0.5 * (l * l + r * r);
+                self.rms_sq += norm_alpha * (p - self.rms_sq);
+                let rms = self.rms_sq.sqrt().max(0.01);
+                let target = (0.20 / rms).clamp(0.25, 2.0);
+                self.norm_gain += gain_alpha * (target - self.norm_gain);
+                l *= self.norm_gain;
+                r *= self.norm_gain;
+            }
+
+            // 6. Global preamp + peak limiter when any gain stage is active
+            if (self.preamp_lin - 1.0).abs() > 0.005 || self.loudness_norm || contour_amt > 0.001 {
+                let (ol, or) = self.limiter.process_stereo(l * self.preamp_lin, r * self.preamp_lin);
+                l = ol;
+                r = or;
+            }
+
+            frame[0] = l;
+            frame[1] = r;
+        }
+
+        // Publish telemetry atomically at the end of each block (zero audio-thread contention)
+        if self.bt_frames > 0 && self.bt_frames % 2048 < (samples.len() / self.channels.max(1)) as u64 + 1 {
+            let bpm_x10 = (self.bt_bpm_ema.clamp(0.0, 240.0) * 10.0).round() as u32;
+            let vocal_ratio = (self.bt_mid_env / (self.bt_mid_env + self.bt_side_env + 0.02))
+                .clamp(0.0, 1.0);
+            let vocal_gate = if self.bt_mid_env > 0.015 { vocal_ratio } else { 0.0 };
+            shared.estimated_bpm_x10.store(bpm_x10, Ordering::Relaxed);
+            shared.vocal_activity_pct.store((vocal_gate * 100.0).round() as u32, Ordering::Relaxed);
+            shared.beat_strength_pct.store((self.bt_beat_strength.clamp(0.0, 1.0) * 100.0).round() as u32, Ordering::Relaxed);
+        }
+    }
 }

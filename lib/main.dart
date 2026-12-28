@@ -37,6 +37,7 @@ import 'services/lyrics/better_lyrics_provider.dart';
 import 'services/lyrics/lyricsplus_lyrics_provider.dart';
 import 'services/lyrics/paxsenix_lyrics_provider.dart';
 import 'services/lyrics/simpmusic_lyrics_provider.dart';
+import 'services/lyrics/unison_lyrics_provider.dart';
 import 'services/animated_artwork_service.dart';
 
 void main() async {
@@ -101,6 +102,7 @@ void main() async {
     betterLyrics: BetterLyricsProvider(),
     paxsenix: PaxsenixLyricsProvider(),
     lyricsPlus: LyricsPlusLyricsProvider(),
+    unison: UnisonLyricsProvider(),
     simpmusic: SimpMusicLyricsProvider(),
     spotify: SpotifyLyricsProvider(
       spotifyApi: spotifyApi,
