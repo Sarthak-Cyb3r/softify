@@ -8,7 +8,6 @@ import '../theme/app_theme.dart';
 import 'lyrics_view.dart';
 import 'wrapped_insights_dialog.dart';
 import '../../features/qol/keyboard_shortcuts_dialog.dart';
-import '../../features/qol/qol_features.dart';
 import 'shared/app_surface.dart';
 
 /// Desktop Sidebar adhering to Content-First Spotify-inspired design:

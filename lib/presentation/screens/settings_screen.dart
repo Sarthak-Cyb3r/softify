@@ -33,7 +33,6 @@ import 'onboarding_screen.dart';
 import '../providers/spotify_import_providers.dart';
 import '../../data/services/spotify_auth_service.dart';
 import 'spotify_import_screen.dart';
-import '../../features/qol/qol_features.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});

@@ -105,7 +105,9 @@ jobs:
           shared-key: "android-arm64-sfy-capi"
 
       - name: Install cargo-ndk
-        uses: taiki-e/install-action@cargo-ndk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
 
       - name: Build Rust sfy-audio/sfy-dsp (libsoftify_capi.so for arm64-v8a)
         shell: bash
