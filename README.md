@@ -71,6 +71,8 @@ softify/
 ## Credits & Acknowledgments
 
 - **[Mochy Music](https://github.com/realidkroo/Mochy-Music)** (`GPL-3.0`) — Crossmix transition math, 8-comb/4-allpass stereo Freeverb, constant-power 8D panner, 5 ms lookahead bass-hold peak limiter, and modular architecture reference ([wiki](https://mochy.fun/wiki/#devs)).
+- **[mochy-deepmix](https://github.com/realidkroo/mochy-deepmix)** (`GPL-3.0`) — On-demand INT8 ONNX beat/bar/vocal analysis using **Beat This!** (CPJKU, `MIT`) and **Open-Unmix UMX-HQ** (Inria, `MIT`).
+- **[mochy-innertube](https://github.com/realidkroo/mochy-innertube)** & **[mochypck](https://github.com/realidkroo/mochypck)** (`GPL-3.0`) — 2026 InnerTube client matrix, `AdaptiveClientHealth` circuit breaker, and multi-signal `TrackMatcher`.
 - **[Vivi-music](https://github.com/vivizzz007/vivi-music)** — Original base app foundation.
 - **[Metrolist](https://github.com/MetrolistGroup/Metrolist)** — Base framework inspiration.
 - **[ArchiveTune](https://github.com/rukamori/ArchiveTune)** — Design and UI inspiration.

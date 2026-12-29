@@ -452,7 +452,7 @@ impl MusicProvider for YtMusicProvider {
             "context": {
                 "client": {
                     "clientName": "WEB_REMIX",
-                    "clientVersion": "1.20240610.01.00",
+                    "clientVersion": "1.20260707.12.00",
                     "hl": "en",
                     "gl": "IN"
                 }
@@ -467,7 +467,7 @@ impl MusicProvider for YtMusicProvider {
                 "context": {
                     "client": {
                         "clientName": "WEB_REMIX",
-                        "clientVersion": "1.20240610.01.00",
+                        "clientVersion": "1.20260707.12.00",
                         "hl": "en",
                         "gl": "IN"
                     }
@@ -489,7 +489,7 @@ impl MusicProvider for YtMusicProvider {
             "context": {
                 "client": {
                     "clientName": "WEB_REMIX",
-                    "clientVersion": "1.20240610.01.00",
+                    "clientVersion": "1.20260707.12.00",
                     "hl": "en",
                     "gl": "IN"
                 }
@@ -636,7 +636,7 @@ impl MusicProvider for YtMusicProvider {
             "context": {
                 "client": {
                     "clientName": "WEB_REMIX",
-                    "clientVersion": "1.20240724.01.00",
+                    "clientVersion": "1.20260707.12.00",
                     "hl": "en",
                     "gl": "IN"
                 }

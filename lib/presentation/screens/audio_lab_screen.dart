@@ -9,6 +9,7 @@ import '../../data/database/app_database.dart';
 import '../../data/player/rust_audio_player.dart';
 import '../../data/resolvers/monochrome_stream_resolver.dart';
 import '../../services/autoeq_service.dart';
+import '../../services/deepmix_model_service.dart';
 import '../providers/equalizer_providers.dart';
 import '../providers/player_providers.dart';
 import '../providers/settings_providers.dart';
@@ -66,6 +67,43 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
   String? _autoEqApplyingPath;
   final TextEditingController _monochromeUrlCtrl = TextEditingController();
   final Map<String, MonochromeServerStatus> _serverStatuses = {};
+  DeepMixModelState _deepMixState = DeepMixModelState.notDownloaded;
+  double _deepMixProgress = 0.0;
+  String _deepMixLabel = '';
+  bool _deepMixChecked = false;
+
+  Future<void> _checkDeepMixModels() async {
+    if (_deepMixChecked) return;
+    _deepMixChecked = true;
+    final ready = await DeepMixModelService.instance.isReady();
+    if (!mounted) return;
+    setState(() {
+      _deepMixState = ready ? DeepMixModelState.ready : DeepMixModelState.notDownloaded;
+    });
+  }
+
+  Future<void> _downloadDeepMixModels() async {
+    if (_deepMixState == DeepMixModelState.downloading) return;
+    setState(() {
+      _deepMixState = DeepMixModelState.downloading;
+      _deepMixProgress = 0.0;
+      _deepMixLabel = 'Starting download…';
+    });
+    final ok = await DeepMixModelService.instance.downloadAll(
+      onProgress: (progress, label) {
+        if (!mounted) return;
+        setState(() {
+          _deepMixProgress = progress;
+          _deepMixLabel = label;
+        });
+      },
+    );
+    if (!mounted) return;
+    setState(() {
+      _deepMixState = ok ? DeepMixModelState.ready : DeepMixModelState.error;
+      _deepMixLabel = ok ? '3 MIT ONNX models ready' : 'Download failed — retry';
+    });
+  }
 
   @override
   void dispose() {
@@ -1660,6 +1698,96 @@ class _AudioLabScreenState extends ConsumerState<AudioLabScreen> {
             ],
           ),
         ),
+        const SizedBox(height: 12),
+        Builder(builder: (_) {
+          if (!_deepMixChecked) {
+            Future.microtask(_checkDeepMixModels);
+          }
+          final ready = _deepMixState == DeepMixModelState.ready;
+          final downloading = _deepMixState == DeepMixModelState.downloading;
+          return Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: _card,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: _border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Deep Mix Models (On-Demand)',
+                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14.5),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'Beat This! + Open-Unmix INT8 ONNX · 12.4 MB (MIT)',
+                            style: TextStyle(color: _muted, fontSize: 11.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (ready)
+                      TextButton(
+                        onPressed: () async {
+                          await DeepMixModelService.instance.clearModels();
+                          if (!mounted) return;
+                          setState(() {
+                            _deepMixState = DeepMixModelState.notDownloaded;
+                            _deepMixProgress = 0.0;
+                            _deepMixLabel = '';
+                          });
+                        },
+                        child: const Text('Remove', style: TextStyle(color: Color(0xFFFB7185), fontWeight: FontWeight.w700)),
+                      )
+                    else
+                      ElevatedButton(
+                        onPressed: downloading ? null : _downloadDeepMixModels,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          foregroundColor: Colors.black,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        ),
+                        child: Text(
+                          downloading ? '${(_deepMixProgress * 100).round()}%' : 'Download',
+                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
+                        ),
+                      ),
+                  ],
+                ),
+                if (downloading) ...[
+                  const SizedBox(height: 10),
+                  LinearProgressIndicator(
+                    value: _deepMixProgress,
+                    minHeight: 3,
+                    backgroundColor: Colors.white12,
+                    valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
+                  ),
+                ],
+                const SizedBox(height: 8),
+                Text(
+                  ready
+                      ? 'Cached locally (beats_front, beats_main, voice). Active Rust real-time beat/vocal tracker remains enabled.'
+                      : (_deepMixLabel.isNotEmpty
+                          ? _deepMixLabel
+                          : 'Zero APK bloat: downloads optional MIT models from realidkroo/mochy-deepmix only when requested.'),
+                  style: TextStyle(
+                    color: ready ? const Color(0xFF4ADE80) : _muted,
+                    fontSize: 11.5,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          );
+        }),
       ],
     );
   }

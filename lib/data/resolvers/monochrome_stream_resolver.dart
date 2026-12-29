@@ -6,6 +6,7 @@ import '../../domain/entities/audio_quality_preset.dart';
 import '../../domain/entities/stream_info.dart';
 import '../../domain/entities/track.dart';
 import '../../domain/ports/i_stream_resolver.dart';
+import '../../services/interop/redomi_track_matcher.dart';
 
 enum MonochromeServerStatus {
   unknown,
@@ -102,21 +103,21 @@ class MonochromeStreamResolver implements IStreamResolver {
       if (cooldown != null && now.isBefore(cooldown)) continue;
       try {
         // 1. Conductor v2 API (/catalog/search/tracks -> /v2/play/{id})
-        final conductor = await _tryConductor(base, query);
+        final conductor = await _tryConductor(base, query, track);
         if (conductor != null) {
           _cooldownUntil.remove(base);
           return conductor;
         }
 
         // 2. Streamer / HiFi API (/search/?s=... -> /track/?id=...&quality=LOSSLESS)
-        final streamer = await _tryStreamer(base, query);
+        final streamer = await _tryStreamer(base, query, track);
         if (streamer != null) {
           _cooldownUntil.remove(base);
           return streamer;
         }
 
         // 3. Relay API (/search?q=... -> /s/{id}?q=flac)
-        final relay = await _tryRelay(base, query);
+        final relay = await _tryRelay(base, query, track);
         if (relay != null) {
           _cooldownUntil.remove(base);
           return relay;
@@ -128,12 +129,12 @@ class MonochromeStreamResolver implements IStreamResolver {
     throw const HttpException('Track not available in FLAC on configured Monochrome servers');
   }
 
-  Future<StreamInfo?> _tryConductor(String base, String query) async {
+  Future<StreamInfo?> _tryConductor(String base, String query, Track target) async {
     final searchUri = Uri.parse('$base/catalog/search/tracks?q=$query&limit=5');
-    final searchJson = await _getJson(searchUri);
+    final searchJson = await _getJson(searchUri, base: base);
     if (searchJson == null) return null;
 
-    final trackId = _extractFirstTrackId(searchJson);
+    final trackId = _extractBestTrackId(searchJson, target);
     if (trackId == null) return null;
 
     final playUri = Uri.parse('$base/v2/play/${Uri.encodeComponent(trackId)}?quality=lossless');
@@ -154,11 +155,11 @@ class MonochromeStreamResolver implements IStreamResolver {
     );
   }
 
-  Future<StreamInfo?> _tryStreamer(String base, String query) async {
+  Future<StreamInfo?> _tryStreamer(String base, String query, Track target) async {
     final searchJson = await _getJson(Uri.parse('$base/search/?s=$query'), base: base);
     if (searchJson == null) return null;
 
-    final trackId = _extractFirstTrackId(searchJson);
+    final trackId = _extractBestTrackId(searchJson, target);
     if (trackId == null) return null;
 
     final trackJson = await _getJson(
@@ -181,7 +182,7 @@ class MonochromeStreamResolver implements IStreamResolver {
     );
   }
 
-  Future<StreamInfo?> _tryRelay(String base, String query) async {
+  Future<StreamInfo?> _tryRelay(String base, String query, Track target) async {
     final searchUri = Uri.parse('$base/search?q=$query&n=5');
     final req = await _client.getUrl(searchUri).timeout(const Duration(milliseconds: 2200));
     req.headers.set('Accept', 'application/json');
@@ -199,7 +200,7 @@ class MonochromeStreamResolver implements IStreamResolver {
     }
     final body = await resp.transform(utf8.decoder).join();
     final json = jsonDecode(body);
-    final trackId = _extractFirstTrackId(json);
+    final trackId = _extractBestTrackId(json, target);
     if (trackId == null) return null;
 
     var streamUri = Uri.parse('$base/s/${Uri.encodeComponent(trackId)}?q=flac');
@@ -256,7 +257,7 @@ class MonochromeStreamResolver implements IStreamResolver {
     }
   }
 
-  String? _extractFirstTrackId(dynamic data) {
+  String? _extractBestTrackId(dynamic data, Track target) {
     final list = switch (data) {
       final List l => l,
       final Map m when m['items'] is List => m['items'] as List,
@@ -266,12 +267,44 @@ class MonochromeStreamResolver implements IStreamResolver {
       final Map m when m['data'] is Map && m['data']['tracks'] is List => m['data']['tracks'] as List,
       _ => const [],
     };
-    if (list.isEmpty) return null;
-    final first = list.first;
-    if (first is Map && first['id'] != null) {
-      return first['id'].toString();
+    String? bestId;
+    double bestScore = 0.0;
+    for (final item in list) {
+      if (item is! Map || item['id'] == null) continue;
+      final title = (item['title'] ?? item['name'] ?? '').toString();
+      final rawArtist = item['artist'];
+      final artist = switch (rawArtist) {
+        final String s => s,
+        final Map m => (m['name'] ?? '').toString(),
+        _ when item['artists'] is List => (item['artists'] as List)
+            .map((a) => a is Map ? (a['name'] ?? '').toString() : a.toString())
+            .where((s) => s.isNotEmpty)
+            .join(', '),
+        _ => '',
+      };
+      final rawDur = item['duration'] ?? item['duration_ms'];
+      Duration? dur;
+      if (rawDur is num) {
+        dur = rawDur > 1000
+            ? Duration(milliseconds: rawDur.round())
+            : Duration(seconds: rawDur.round());
+      }
+      final s = RedomiTrackMatcher.scoreRaw(
+        targetTitle: target.title,
+        targetArtist: target.artist,
+        targetDuration: target.duration,
+        targetAlbum: target.album,
+        candTitle: title,
+        candArtist: artist,
+        candDuration: dur,
+        candIsrc: item['isrc']?.toString(),
+      );
+      if (s > bestScore) {
+        bestScore = s;
+        bestId = item['id'].toString();
+      }
     }
-    return null;
+    return bestScore >= 0.68 ? bestId : null;
   }
 
   String? _extractStreamerUrl(dynamic data) {

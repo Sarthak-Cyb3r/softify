@@ -4,6 +4,7 @@ import 'dart:io';
 import '../../domain/entities/audio_quality_preset.dart';
 import '../../domain/entities/stream_info.dart';
 import '../../domain/entities/track.dart';
+import 'adaptive_client_health.dart';
 import '../../features/youtube/domain/youtube_failure.dart';
 
 class YtmTrackCandidate {
@@ -75,6 +76,9 @@ class YoutubeInnertubeService {
       'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)';
   static const String visionosUserAgent =
       'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15';
+  static const String webEmbeddedUserAgent =
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.5 Safari/605.1.15,gzip(gfe)';
+  static const String webRemixClientVersion = '1.20260707.12.00';
 
   static String? _cachedVisitorData;
 
@@ -115,85 +119,129 @@ class YoutubeInnertubeService {
   }
 
   /// Fetches video metadata and direct stream info via YouTube's InnerTube API.
-  /// Completely bypasses web watch-page HTML scraping and bot-detection rate limits.
+  /// Uses [AdaptiveClientHealth] (EWMA latency + circuit breaker) across VISIONOS,
+  /// ANDROID, IOS, and WEB_EMBEDDED_PLAYER (2026 client matrix from mochy-innertube).
   Future<Map<String, dynamic>?> queryPlayer(String videoId) async {
-    // 1. Priority 0: Apple VisionOS Client with visitorData (unthrottled, direct audio playback)
-    try {
-      final visitor = await _getVisitorData();
-      final visionosData = await _postPlayer(
-        videoId: videoId,
-        userAgent: visionosUserAgent,
-        clientContext: {
-          'clientName': 'VISIONOS',
-          'clientVersion': '1.02',
-          'deviceMake': 'Apple',
-          'deviceModel': 'RealityDevice17,1',
-          'osName': 'visionOS',
-          'osVersion': '26.5.23O471',
-          'hl': 'en',
-          'gl': 'US',
-          if (visitor != null) 'visitorData': visitor,
-        },
-        extraHeaders: {
-          'X-YouTube-Client-Name': '101',
-          'X-YouTube-Client-Version': '1.02',
-          'Origin': 'https://www.youtube.com',
-          if (visitor != null) 'X-Goog-Visitor-Id': visitor,
-        },
-      );
+    final health = AdaptiveClientHealth.instance;
+    final order = health.orderClients(
+      const ['VISIONOS', 'ANDROID', 'IOS', 'WEB_EMBEDDED_PLAYER'],
+    );
+    Map<String, dynamic>? lastResponse;
 
-      if (visionosData != null && _isPlayable(visionosData)) {
-        visionosData['_clientUserAgent'] = visionosUserAgent;
-        visionosData['_clientName'] = 'VISIONOS';
-        return visionosData;
+    for (final clientId in order) {
+      final sw = Stopwatch()..start();
+      Map<String, dynamic>? data;
+      try {
+        switch (clientId) {
+          case 'VISIONOS':
+            final visitor = await _getVisitorData();
+            data = await _postPlayer(
+              videoId: videoId,
+              userAgent: visionosUserAgent,
+              clientContext: {
+                'clientName': 'VISIONOS',
+                'clientVersion': '1.02',
+                'deviceMake': 'Apple',
+                'deviceModel': 'RealityDevice17,1',
+                'osName': 'visionOS',
+                'osVersion': '26.5.23O471',
+                'hl': 'en',
+                'gl': 'US',
+                if (visitor != null) 'visitorData': visitor,
+              },
+              extraHeaders: {
+                'X-YouTube-Client-Name': '101',
+                'X-YouTube-Client-Version': '1.02',
+                'Origin': 'https://www.youtube.com',
+                if (visitor != null) 'X-Goog-Visitor-Id': visitor,
+              },
+            );
+            if (data != null) {
+              data['_clientUserAgent'] = visionosUserAgent;
+              data['_clientName'] = 'VISIONOS';
+            }
+            break;
+          case 'ANDROID':
+            data = await _postPlayer(
+              videoId: videoId,
+              userAgent: androidUserAgent,
+              clientContext: {
+                'clientName': 'ANDROID',
+                'clientVersion': '20.10.38',
+                'osName': 'Android',
+                'osVersion': '11',
+                'hl': 'en',
+                'timeZone': 'UTC',
+                'utcOffsetMinutes': 0,
+              },
+            );
+            if (data != null) {
+              data['_clientUserAgent'] = androidUserAgent;
+              data['_clientName'] = 'ANDROID';
+            }
+            break;
+          case 'IOS':
+            data = await _postPlayer(
+              videoId: videoId,
+              userAgent: iosUserAgent,
+              clientContext: {
+                'clientName': 'IOS',
+                'clientVersion': '20.10.4',
+                'deviceMake': 'Apple',
+                'deviceModel': 'iPhone16,2',
+                'osName': 'IOS',
+                'osVersion': '18.1.0.22B83',
+                'hl': 'en',
+                'timeZone': 'UTC',
+                'utcOffsetMinutes': 0,
+              },
+            );
+            if (data != null) {
+              data['_clientUserAgent'] = iosUserAgent;
+              data['_clientName'] = 'IOS';
+            }
+            break;
+          case 'WEB_EMBEDDED_PLAYER':
+            data = await _postPlayer(
+              videoId: videoId,
+              userAgent: webEmbeddedUserAgent,
+              clientContext: {
+                'clientName': 'WEB_EMBEDDED_PLAYER',
+                'clientVersion': '2.20260708.00.00',
+                'hl': 'en',
+                'gl': 'US',
+              },
+              extraHeaders: {
+                'X-YouTube-Client-Name': '56',
+                'X-YouTube-Client-Version': '2.20260708.00.00',
+                'Origin': 'https://www.youtube.com',
+              },
+            );
+            if (data != null) {
+              data['_clientUserAgent'] = webEmbeddedUserAgent;
+              data['_clientName'] = 'WEB_EMBEDDED_PLAYER';
+            }
+            break;
+        }
+      } catch (_) {}
+      sw.stop();
+
+      if (data != null && _isPlayable(data)) {
+        health.recordSuccess(clientId, sw.elapsed);
+        return data;
       }
-    } catch (_) {}
 
-    // 2. Fallback to Android Client
-    final androidData = await _postPlayer(
-      videoId: videoId,
-      userAgent: androidUserAgent,
-      clientContext: {
-        'clientName': 'ANDROID',
-        'clientVersion': '20.10.38',
-        'osName': 'Android',
-        'osVersion': '11',
-        'hl': 'en',
-        'timeZone': 'UTC',
-        'utcOffsetMinutes': 0,
-      },
-    );
-
-    if (androidData != null && _isPlayable(androidData)) {
-      androidData['_clientUserAgent'] = androidUserAgent;
-      androidData['_clientName'] = 'ANDROID';
-      return androidData;
+      final statusStr = (data?['playabilityStatus'] is Map)
+          ? (data!['playabilityStatus']['status']?.toString() ?? '')
+          : '';
+      health.recordFailure(
+        clientId,
+        loginRequired: statusStr == 'LOGIN_REQUIRED',
+      );
+      lastResponse = data ?? lastResponse;
     }
 
-    // 3. Fallback to iOS Client
-    final iosData = await _postPlayer(
-      videoId: videoId,
-      userAgent: iosUserAgent,
-      clientContext: {
-        'clientName': 'IOS',
-        'clientVersion': '20.10.4',
-        'deviceMake': 'Apple',
-        'deviceModel': 'iPhone16,2',
-        'osName': 'IOS',
-        'osVersion': '18.1.0.22B83',
-        'hl': 'en',
-        'timeZone': 'UTC',
-        'utcOffsetMinutes': 0,
-      },
-    );
-
-    if (iosData != null && _isPlayable(iosData)) {
-      iosData['_clientUserAgent'] = iosUserAgent;
-      iosData['_clientName'] = 'IOS';
-      return iosData;
-    }
-
-    return androidData ?? iosData;
+    return lastResponse;
   }
 
   Future<Map<String, dynamic>?> _postPlayer({
@@ -487,7 +535,7 @@ class YoutubeInnertubeService {
         'context': {
           'client': {
             'clientName': 'WEB_REMIX',
-            'clientVersion': '1.20240422.01.00',
+            'clientVersion': webRemixClientVersion,
             'hl': 'en',
             'gl': gl,
           }
@@ -676,7 +724,7 @@ class YoutubeInnertubeService {
         'context': {
           'client': {
             'clientName': 'WEB_REMIX',
-            'clientVersion': '1.20240422.01.00',
+            'clientVersion': webRemixClientVersion,
             'hl': 'en',
             'gl': gl,
           }
