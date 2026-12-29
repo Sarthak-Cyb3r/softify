@@ -172,6 +172,30 @@ fn build_candidate(
     }
 }
 
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "C" fn Java_com_softify_softify_MainActivity_initRustAudio(
+    env: jni::JNIEnv,
+    _class: jni::objects::JObject,
+    context: jni::objects::JObject,
+) {
+    use std::sync::Once;
+    static INIT: Once = Once::new();
+    INIT.call_once(|| {
+        if let (Ok(vm), Ok(ctx_ref)) = (env.get_java_vm(), env.new_global_ref(context)) {
+            let ctx_ptr = ctx_ref.as_obj().as_raw() as *mut std::ffi::c_void;
+            // Leak global ref intentionally: ndk_context holds it for process lifetime.
+            std::mem::forget(ctx_ref);
+            unsafe {
+                ndk_context::initialize_android_context(
+                    vm.get_java_vm_pointer() as *mut std::ffi::c_void,
+                    ctx_ptr,
+                );
+            }
+        }
+    });
+}
+
 // ============================================================================
 // Standalone Lightweight Audio Engine C-ABI (`sfy_audio_*`)
 // ============================================================================
@@ -289,6 +313,18 @@ pub extern "C" fn sfy_audio_queue_next_url(
             duration_ms: dur,
             refresher: None,
         }));
+        0
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn sfy_audio_clear_next(handle: *const SfyAudioHandle) -> c_int {
+    guard_int(|| {
+        if handle.is_null() {
+            return -1;
+        }
+        let h = unsafe { &*handle };
+        h.runtime.block_on(h.engine.send(EngineCommand::ClearNext));
         0
     })
 }

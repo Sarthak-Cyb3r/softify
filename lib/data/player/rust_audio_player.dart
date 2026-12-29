@@ -185,6 +185,7 @@ class RustSoftifyAudioPlayer implements ISoftifyAudioPlayer {
   final _AudioSetSpatialDart _setSpatial;
   final _AudioSetVocalSepDart _setVocalSep;
   final _AudioSetMixDart _setMix;
+  final _AudioSimpleCmdDart? _clearNext;
   final _AudioSetLabConfigDart? _setLabConfig;
   final _AudioGetSnapshotDart? _getTelemetry;
 
@@ -238,6 +239,7 @@ class RustSoftifyAudioPlayer implements ISoftifyAudioPlayer {
     required _AudioSetSpatialDart setSpatial,
     required _AudioSetVocalSepDart setVocalSep,
     required _AudioSetMixDart setMix,
+    _AudioSimpleCmdDart? clearNext,
     _AudioSetLabConfigDart? setLabConfig,
     _AudioGetSnapshotDart? getTelemetry,
   })  : _handle = handle,
@@ -256,6 +258,7 @@ class RustSoftifyAudioPlayer implements ISoftifyAudioPlayer {
         _setSpatial = setSpatial,
         _setVocalSep = setVocalSep,
         _setMix = setMix,
+        _clearNext = clearNext,
         _setLabConfig = setLabConfig,
         _getTelemetry = getTelemetry {
     activeInstance = this;
@@ -265,13 +268,14 @@ class RustSoftifyAudioPlayer implements ISoftifyAudioPlayer {
   /// Returns `null` if `libsoftify_capi.so` is absent or cannot initialize, so
   /// callers fall back cleanly to `JustAudioPlayerAdapter`.
   static RustSoftifyAudioPlayer? tryCreate() {
-    if (!Platform.isLinux) return null;
-    final exeDir = p.dirname(Platform.resolvedExecutable);
-    final candidates = [
-      p.join(exeDir, 'lib', 'libsoftify_capi.so'),
-      p.join(exeDir, 'libsoftify_capi.so'),
-      'libsoftify_capi.so',
-    ];
+    if (!Platform.isLinux && !Platform.isAndroid) return null;
+    final candidates = <String>[];
+    if (Platform.isLinux) {
+      final exeDir = p.dirname(Platform.resolvedExecutable);
+      candidates.add(p.join(exeDir, 'lib', 'libsoftify_capi.so'));
+      candidates.add(p.join(exeDir, 'libsoftify_capi.so'));
+    }
+    candidates.add('libsoftify_capi.so');
     for (final path in candidates) {
       try {
         final dylib = DynamicLibrary.open(path);
@@ -339,6 +343,14 @@ class RustSoftifyAudioPlayer implements ISoftifyAudioPlayer {
           setMix: dylib.lookupFunction<_AudioSetMixNative, _AudioSetMixDart>(
             'sfy_audio_set_mix_config',
           ),
+          clearNext: () {
+            try {
+              return dylib.lookupFunction<_AudioSimpleCmdNative,
+                  _AudioSimpleCmdDart>('sfy_audio_clear_next');
+            } catch (_) {
+              return null;
+            }
+          }(),
           setLabConfig: () {
             try {
               return dylib.lookupFunction<_AudioSetLabConfigNative,
@@ -654,7 +666,7 @@ class RustSoftifyAudioPlayer implements ISoftifyAudioPlayer {
     _preloadedSource = null;
     _hasPreloaded = false;
     if (crossfade > Duration.zero) {
-      setMixConfig(gapless: false, crossfadeMs: crossfade.inMilliseconds);
+      setMixConfig(gapless: true, crossfadeMs: crossfade.inMilliseconds);
     } else {
       setMixConfig(gapless: true, crossfadeMs: 0);
     }
@@ -674,6 +686,7 @@ class RustSoftifyAudioPlayer implements ISoftifyAudioPlayer {
   void clearPreloadedNext() {
     _preloadedSource = null;
     _hasPreloaded = false;
+    _clearNext?.call(_handle);
   }
 
   @override

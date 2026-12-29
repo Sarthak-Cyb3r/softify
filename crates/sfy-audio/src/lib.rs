@@ -448,6 +448,7 @@ pub enum EngineCommand {
         duration_ms: Option<u64>,
         refresher: Option<UrlRefresher>,
     },
+    ClearNext,
     Pause,
     Resume,
     Seek(u64),
@@ -578,6 +579,11 @@ impl EngineHandle {
                                 duration_ms,
                                 refresher,
                             });
+                        }
+                    }
+                    EngineCommand::ClearNext => {
+                        if let Some(q) = &active_queued_next {
+                            *q.lock().unwrap() = None;
                         }
                     }
                     EngineCommand::Pause => {
@@ -1321,12 +1327,22 @@ fn run_decode_loop(
                         let mut out_lp = vec![0.0f32; ch];
                         for f in 0..mix_frames {
                             let t = (f as f32 + 0.5) / (mix_frames as f32);
-                            // Equal-power raised-cosine overlap WITHOUT a mid-transition dip so vocals stay clear.
-                            let s = t * t * (3.0 - 2.0 * t);
-                            let fade_out = (s * std::f32::consts::FRAC_PI_2).cos();
-                            let fade_in = (s * std::f32::consts::FRAC_PI_2).sin();
+                            // Mochy equal-power vocal-overlap S-curve:
+                            // - Incoming vocals & groove enter strong over the first 58%
+                            // - Outgoing vocals stay full strength through the first 42% so BOTH overlap
+                            let in_phase = (t / 0.58).clamp(0.0, 1.0);
+                            let out_phase = ((t - 0.42) / 0.58).clamp(0.0, 1.0);
+                            let in_s = in_phase * in_phase * (3.0 - 2.0 * in_phase);
+                            let out_s = out_phase * out_phase * (3.0 - 2.0 * out_phase);
+                            let raw_in = (in_s * std::f32::consts::FRAC_PI_2).sin();
+                            let raw_out = (out_s * std::f32::consts::FRAC_PI_2).cos();
+                            // Overlap RMS headroom clamp prevents loud dual-chorus clipping
+                            let power = raw_out * raw_out + raw_in * raw_in;
+                            let headroom = if power > 1.0 { 1.0 / power.sqrt() } else { 1.0 };
+                            let fade_out = raw_out * headroom;
+                            let fade_in = raw_in * headroom;
                             // Progressively thin outgoing sub-bass past 35% of the transition
-                            let bass_cut = ((t - 0.35) / 0.65).clamp(0.0, 1.0) * 0.72;
+                            let bass_cut = ((t - 0.35) / 0.65).clamp(0.0, 1.0) * 0.78;
                             for lp in out_lp.iter_mut().take(ch) {
                                 let a = tail_buf.pop_front().unwrap_or(0.0);
                                 let b = incoming.pop_front().unwrap_or(0.0);

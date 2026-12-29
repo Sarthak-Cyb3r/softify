@@ -94,6 +94,31 @@ jobs:
           flutter analyze --no-fatal-infos || true
           flutter test test/keyboard_shortcuts_and_stream_matching_test.dart test/update_changelog_test.dart test/remote_config_and_updater_test.dart test/acoustic_recognition_test.dart test/spotify_playlist_sync_test.dart test/spotify_importer_test.dart || true
 
+      - name: Set up Rust toolchain for Android ARM64
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "android-arm64-sfy-capi"
+
+      - name: Install cargo-ndk
+        uses: taiki-e/install-action@cargo-ndk
+
+      - name: Build Rust sfy-audio/sfy-dsp (libsoftify_capi.so for arm64-v8a)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${ANDROID_NDK_HOME:-}" ] && [ -d "${ANDROID_HOME:-}/ndk" ]; then
+            ANDROID_NDK_HOME="$(ls -d "${ANDROID_HOME}/ndk/"* | sort -V | tail -n1)"
+            export ANDROID_NDK_HOME
+          fi
+          echo "Using ANDROID_NDK_HOME=${ANDROID_NDK_HOME:-unset}"
+          cargo ndk -t arm64-v8a -P 26 -o android/app/src/main/jniLibs build --release -p sfy-capi --features cpal-out
+          ls -lh android/app/src/main/jniLibs/arm64-v8a/libsoftify_capi.so
+
       - name: Build Android Release APK (ARM64, Android 8+)
         run: flutter build apk --release --target-platform android-arm64 --android-skip-build-dependency-validation --obfuscate --split-debug-info=build/app/outputs/symbols
 

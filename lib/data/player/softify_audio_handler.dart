@@ -116,8 +116,17 @@ class SoftifyAudioHandler extends BaseAudioHandler
   int get crossfadeSeconds => _crossfadeSuppressed ? 0 : _crossfadeSeconds;
   bool get isCrossfadeSuppressed => _crossfadeSuppressed;
 
+  void _syncMixConfigToPlayer() {
+    final p = _player;
+    if (p is RustSoftifyAudioPlayer) {
+      final effectiveSec = _crossfadeSuppressed ? 0 : _crossfadeSeconds;
+      p.setMixConfig(gapless: true, crossfadeMs: effectiveSec * 1000);
+    }
+  }
+
   void setCrossfadeSuppressed(bool suppressed) {
     _crossfadeSuppressed = suppressed;
+    _syncMixConfigToPlayer();
   }
   final BehaviorSubject<int> _crossfadeSecondsSubject =
       BehaviorSubject<int>.seeded(0);
@@ -130,6 +139,7 @@ class SoftifyAudioHandler extends BaseAudioHandler
     final clamped = seconds.clamp(0, 12);
     _crossfadeSeconds = clamped;
     _crossfadeSecondsSubject.add(clamped);
+    _syncMixConfigToPlayer();
   }
 
   StreamSubscription? _playerStateSubscription;
@@ -151,7 +161,7 @@ class SoftifyAudioHandler extends BaseAudioHandler
     bool enableAudioSession = true,
     bool autoRestoreState = true,
   })  : _player = player ??
-            (Platform.isLinux
+            ((Platform.isLinux || Platform.isAndroid)
                 ? RustSoftifyAudioPlayer.createOrFallback()
                 : JustAudioPlayerAdapter()),
         _streamResolver = streamResolver,
@@ -418,26 +428,30 @@ class SoftifyAudioHandler extends BaseAudioHandler
       }
       final dur = _player.duration ?? currentTrack?.duration;
       if (dur != null) {
-        // 1. Speculative prefetch triggers proactively at pos >= dur - 35s so buffer is hot before Crossmix
-        if (pos >= dur - const Duration(seconds: 35) &&
+        // 1. Eagerly queue the next track early (pos >= 4s) so Rust / standby buffer is ALWAYS hot
+        //    before the Crossmix window, preventing accidental hard-skip without vocal overlap.
+        if (pos >= const Duration(seconds: 4) &&
             !_player.hasPreloadedNext &&
             !_isPrefetching) {
           unawaited(_prefetchNextTrackStream());
         }
 
-        // 2. Context-aware crossfade cutover
-        final nextTrack = _peekNextTrack();
-        final effectiveCrossfade = _computeEffectiveCrossfade(currentTrack, nextTrack);
-        if (effectiveCrossfade > Duration.zero &&
-            pos >= dur - effectiveCrossfade) {
-          if (_player.hasPreloadedNext) {
-            final remaining = dur - pos;
-            final actualFade = (remaining > Duration.zero && remaining < effectiveCrossfade)
-                ? remaining
-                : effectiveCrossfade;
-            _onTrackCompleted(crossfade: actualFade);
-          } else if (!_isPrefetching) {
-            unawaited(_prefetchNextTrackStream());
+        // 2. On RustSoftifyAudioPlayer, Rust's decode thread performs the exact sample-accurate
+        //    equal-power bass-swap vocal-overlap Crossmix natively at EOF — NEVER cut early from Dart!
+        if (_player is! RustSoftifyAudioPlayer) {
+          final nextTrack = _peekNextTrack();
+          final effectiveCrossfade = _computeEffectiveCrossfade(currentTrack, nextTrack);
+          if (effectiveCrossfade > Duration.zero &&
+              pos >= dur - effectiveCrossfade) {
+            if (_player.hasPreloadedNext) {
+              final remaining = dur - pos;
+              final actualFade = (remaining > Duration.zero && remaining < effectiveCrossfade)
+                  ? remaining
+                  : effectiveCrossfade;
+              _onTrackCompleted(crossfade: actualFade);
+            } else if (!_isPrefetching) {
+              unawaited(_prefetchNextTrackStream());
+            }
           }
         }
       }

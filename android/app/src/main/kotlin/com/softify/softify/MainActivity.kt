@@ -62,8 +62,16 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
+    private external fun initRustAudio(context: Context)
+
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
+        try {
+            System.loadLibrary("softify_capi")
+            initRustAudio(applicationContext)
+        } catch (_: Throwable) {
+            // Degrades cleanly to JustAudioPlayerAdapter if native library is absent.
+        }
         handleSendIntent(intent)
     }
 

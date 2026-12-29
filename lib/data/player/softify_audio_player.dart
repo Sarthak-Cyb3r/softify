@@ -430,14 +430,16 @@ class JustAudioPlayerAdapter implements ISoftifyAudioPlayer {
         // Smooth S-curve shaping for Mochy equal-power handover
         final s = t * t * (3.0 - 2.0 * t);
 
-        // Incoming ramps smoothly in early so beat & vocals enter upfront
-        final double inPhase = (t / 0.65).clamp(0.0, 1.0);
-        final double rawIn = math.sin(inPhase * (math.pi / 2.0));
+        // Incoming ramps smoothly in early over the first 58% so vocals & beat enter upfront
+        final double inPhase = (t / 0.58).clamp(0.0, 1.0);
+        final double inS = inPhase * inPhase * (3.0 - 2.0 * inPhase);
+        final double rawIn = math.sin(inS * (math.pi / 2.0));
 
-        // Outgoing holds strong through the first 35%, then equal-power fades out cleanly
-        final double outPhase = ((t - 0.35) / 0.65).clamp(0.0, 1.0);
+        // Outgoing holds strong through the first 42%, then equal-power fades out cleanly
+        final double outPhase = ((t - 0.42) / 0.58).clamp(0.0, 1.0);
+        final double outS = outPhase * outPhase * (3.0 - 2.0 * outPhase);
         final double rawOut =
-            math.cos(outPhase * (math.pi / 2.0)) * (1.0 - 0.12 * s);
+            math.cos(outS * (math.pi / 2.0)) * (1.0 - 0.08 * s);
 
         // Mochy overlap headroom: prevent combined RMS power > 1.0 from clipping/tearing
         final power = rawOut * rawOut + rawIn * rawIn;
