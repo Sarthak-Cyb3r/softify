@@ -340,22 +340,8 @@ final trackLyricsProvider =
           providerName: 'Local Cache',
         );
       }
-    } else if (cached.plainText != null && cached.plainText!.trim().isNotEmpty) {
-      // Synthesize progressive kinetic lines from plain lyrics so Apple Music animations work
-      final paced = SpotifyLyricsSynchronizer.synthesizePacedLines(
-        cached.plainText!,
-        track.duration,
-      );
-      if (paced.isNotEmpty) {
-        return SyncedLyrics(
-          trackId: track.id,
-          lines: paced,
-          plainLyrics: cached.plainText,
-          syncType: 'LINE_SYNCED',
-          providerName: 'Local Cache (Kinetic Paced)',
-        );
-      }
     }
+    // Plain-only cached lyrics are kept as a fallback so live providers can upgrade them to synced lyrics.
   }
 
   // 2. Query multi-source lyrics engine with resilient 12-second safeguard

@@ -733,17 +733,24 @@ class YoutubeStreamResolver implements IStreamResolver {
     try {
       final res = await Process.run(
         'yt-dlp',
-        ['-g', '-f', 'ba/b', 'https://www.youtube.com/watch?v=$videoId'],
-      ).timeout(const Duration(seconds: 6));
+        [
+          '--no-warnings',
+          '-g',
+          '-f',
+          'bestaudio[ext=m4a]/bestaudio',
+          'https://www.youtube.com/watch?v=$videoId',
+        ],
+      ).timeout(const Duration(seconds: 9));
       if (res.exitCode == 0) {
-        final urlStr = (res.stdout as String).trim();
+        final urlStr = (res.stdout as String).trim().split('\n').first.trim();
         if (urlStr.startsWith('http')) {
           final uri = Uri.parse(urlStr);
+          final isWebm = urlStr.contains('mime=audio%2Fwebm') || urlStr.contains('.webm');
           return StreamInfo(
             url: uri,
-            container: urlStr.contains('.webm') ? 'webm' : 'm4a',
-            bitrate: 160000,
-            codec: urlStr.contains('.webm') ? 'opus' : 'aac',
+            container: isWebm ? 'webm' : 'm4a',
+            bitrate: isWebm ? 160000 : 129000,
+            codec: isWebm ? 'opus' : 'aac',
             expiresAt: DateTime.now().add(const Duration(hours: 4)),
             providerName: 'yt_dlp (desktop)',
             headers: const {

@@ -124,7 +124,7 @@ class YoutubeInnertubeService {
   Future<Map<String, dynamic>?> queryPlayer(String videoId) async {
     final health = AdaptiveClientHealth.instance;
     final order = health.orderClients(
-      const ['VISIONOS', 'ANDROID', 'IOS', 'WEB_EMBEDDED_PLAYER'],
+      const ['ANDROID', 'IOS', 'VISIONOS', 'WEB_EMBEDDED_PLAYER'],
     );
     Map<String, dynamic>? lastResponse;
 
@@ -407,11 +407,16 @@ class YoutubeInnertubeService {
     final effectiveAudio = nonDubbedAudio.isNotEmpty ? nonDubbedAudio : audioFormats;
 
     if (effectiveAudio.isNotEmpty) {
-      // Prioritize M4A (AAC itag 140 / 139) for container consistency
+      // Prioritize M4A (AAC itag 140 mp4a.40.2) for reliable Symphonia decoding on Linux & Android
       final m4aFormats = effectiveAudio
           .where((f) => (f['mimeType'] as String? ?? '').contains('mp4'))
           .toList();
-      final candidates = m4aFormats.isNotEmpty ? m4aFormats : effectiveAudio;
+      final aacLcFormats = m4aFormats
+          .where((f) => (f['mimeType'] as String? ?? '').contains('mp4a.40.2'))
+          .toList();
+      final candidates = (quality != AudioQualityPreset.low && aacLcFormats.isNotEmpty)
+          ? aacLcFormats
+          : (m4aFormats.isNotEmpty ? m4aFormats : effectiveAudio);
 
       final targetBitrate = quality == AudioQualityPreset.high
           ? 160000

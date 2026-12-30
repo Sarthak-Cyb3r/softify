@@ -181,8 +181,11 @@ class LrclibLyricsProvider implements ILyricsProvider {
         if (syncedLrc != null && syncedLrc.trim().isNotEmpty) {
           final lines = parseLrc(syncedLrc);
           if (lines.isNotEmpty) {
-            final isValid = isLrcCoverageValid(lines, targetSec) &&
-                (candDur <= 0 || isDurationAcceptable(candDur, targetSec));
+            if (candDur > 0 && !isDurationAcceptable(candDur, targetSec)) {
+              // Reject wrong recording with matching title (e.g. Veer-Zaara 331s vs Prince 280s)
+              return null;
+            }
+            final isValid = isLrcCoverageValid(lines, targetSec);
             final adaptedLines = isValid
                 ? lines
                 : SpotifyLyricsSynchronizer.adaptLrcToDuration(

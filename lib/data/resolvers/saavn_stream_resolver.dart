@@ -9,6 +9,7 @@ import '../../domain/entities/audio_quality_preset.dart';
 import '../../domain/entities/stream_info.dart';
 import '../../domain/entities/track.dart';
 import '../../domain/ports/i_stream_resolver.dart';
+import '../../services/interop/redomi_track_matcher.dart';
 
 class SaavnStreamResolver implements IStreamResolver {
   final HttpClient _httpClient;
@@ -138,22 +139,27 @@ class SaavnStreamResolver implements IStreamResolver {
       if (pid == null) continue;
 
       final moreInfo = r['more_info'] as Map<String, dynamic>?;
-      final rawCandTitle = (r['title'] ?? r['song'] ?? '').toString().toLowerCase();
-      final candSubtitle = (r['subtitle'] ?? '').toString().toLowerCase();
-      final rawCandAlbum = ((moreInfo?['album'] ?? r['more_info']?['album'] ?? r['subtitle'] ?? '')).toString().toLowerCase();
+      final rawCandTitleRaw = _unescapeHtml((r['title'] ?? r['song'] ?? '').toString());
+      final candSubtitleRaw = _unescapeHtml((r['subtitle'] ?? '').toString());
+      final rawCandAlbumRaw = _unescapeHtml(
+        ((moreInfo?['album'] ?? r['more_info']?['album'] ?? r['subtitle'] ?? '')).toString(),
+      );
+      final rawCandTitle = rawCandTitleRaw.toLowerCase();
+      final candSubtitle = candSubtitleRaw.toLowerCase();
+      final rawCandAlbum = rawCandAlbumRaw.toLowerCase();
       final candTitle = _normalize(rawCandTitle);
       final candLanguage = (r['language'] ?? '').toString().toLowerCase();
 
       // Extract candidate artists across primary_artists, featured_artists, artists (excluding actors/starring), singers, or subtitle
       final primaryArtistsList = (moreInfo?['artistMap']?['primary_artists'] as List<dynamic>?)
-          ?.map((a) => (a['name'] ?? '').toString())
+          ?.map((a) => _unescapeHtml((a['name'] ?? '').toString()))
           .join(', ');
       final featuredArtistsList = (moreInfo?['artistMap']?['featured_artists'] as List<dynamic>?)
-          ?.map((a) => (a['name'] ?? '').toString())
+          ?.map((a) => _unescapeHtml((a['name'] ?? '').toString()))
           .join(', ');
       final legitimateArtistsList = (moreInfo?['artistMap']?['artists'] as List<dynamic>?)
           ?.where((a) => a is Map<String, dynamic> && a['role'] != 'starring')
-          .map((a) => (a['name'] ?? '').toString())
+          .map((a) => _unescapeHtml((a['name'] ?? '').toString()))
           .join(', ');
       final subtitleArtist = candSubtitle.contains(' - ')
           ? candSubtitle.split(' - ').first.trim()
@@ -325,6 +331,28 @@ class SaavnStreamResolver implements IStreamResolver {
         }
       }
 
+      // 9. Rust cross-service Redomi/Mochy sanity gate (blocks composer-only remixes/wrong singers)
+      final matcherArtist = [
+        primaryArtistsList ?? '',
+        featuredArtistsList ?? '',
+        legitimateArtistsList ?? '',
+        if ((primaryArtistsList ?? '').isEmpty && (legitimateArtistsList ?? '').isEmpty)
+          subtitleArtist,
+      ].where((s) => s.trim().isNotEmpty).join(', ');
+      final matcherScore = RedomiTrackMatcher.scoreRaw(
+        targetTitle: track.title,
+        targetArtist: track.artist,
+        targetDuration: track.duration > Duration.zero ? track.duration : null,
+        targetAlbum: track.album,
+        candTitle: rawCandTitleRaw,
+        candArtist: matcherArtist,
+        candDuration: candDurSec > 0 ? Duration(seconds: candDurSec) : null,
+        candAlbum: rawCandAlbumRaw.isNotEmpty ? rawCandAlbumRaw : null,
+      );
+      if (matcherScore < 0.62) {
+        continue;
+      }
+
       if (score > bestScore) {
         bestScore = score;
         bestPid = pid;
@@ -431,6 +459,18 @@ class SaavnStreamResolver implements IStreamResolver {
       providerName: 'jiosaavn_studio (${bitrate ~/ 1000}kbps)',
       headers: null,
     );
+  }
+
+  String _unescapeHtml(String raw) {
+    return raw
+        .replaceAll('&quot;', '"')
+        .replaceAll('&amp;', '&')
+        .replaceAll('&#039;', "'")
+        .replaceAll('&apos;', "'")
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&nbsp;', ' ')
+        .trim();
   }
 
   String _normalize(String str) {

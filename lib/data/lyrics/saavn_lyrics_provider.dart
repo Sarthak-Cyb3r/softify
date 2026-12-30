@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../../domain/entities/track.dart';
 import '../../domain/ports/i_lyrics_provider.dart';
+import '../../services/interop/redomi_track_matcher.dart';
 import 'spotify_lyrics_synchronizer.dart';
 
 /// Official JioSaavn verified lyrics provider.
@@ -83,7 +84,6 @@ class SaavnLyricsProvider implements ILyricsProvider {
       final cleanTitle = SpotifyLyricsSynchronizer.cleanTrackTitle(track.title);
       final cleanArtist = SpotifyLyricsSynchronizer.cleanArtistName(track.artist);
       final primaryArtist = cleanArtist.split(RegExp(r'[,&/]')).first.trim();
-      final normTarget = _normalize(cleanTitle);
 
       final queries = [
         if (primaryArtist.isNotEmpty) '$cleanTitle $primaryArtist'.trim(),
@@ -104,63 +104,75 @@ class SaavnLyricsProvider implements ILyricsProvider {
         final json = jsonDecode(body) as Map<String, dynamic>;
         final results = (json['results'] as List<dynamic>?)?.cast<Map<String, dynamic>>() ?? [];
 
-        final simpleTarget = _phoneticSimplify(normTarget);
-
-        // 1. First pass: Exact, substring, or phonetic title match that has verified lyrics
+        // Strict cross-service scoring (title + artist + duration + album + version guard)
+        // prevents cross-movie collisions such as Prince "Tere Liye" vs Veer-Zaara "Tere Liye".
+        double bestScore = -1.0;
+        String? bestPid;
         for (final song in results) {
-          final candTitle = _normalize((song['title'] ?? song['song'] ?? '').toString());
-          final simpleCand = _phoneticSimplify(candTitle);
           final moreInfo = song['more_info'] as Map<String, dynamic>? ?? {};
+          final rawTitle = _unescapeHtml((song['title'] ?? song['song'] ?? '').toString());
+          final rawSubtitle = _unescapeHtml((song['subtitle'] ?? '').toString());
+          final rawAlbum = _unescapeHtml((moreInfo['album'] ?? '').toString());
+          final primaryArtists = (moreInfo['artistMap']?['primary_artists'] as List<dynamic>?)
+                  ?.map((a) => _unescapeHtml((a['name'] ?? '').toString()))
+                  .where((s) => s.isNotEmpty)
+                  .join(', ') ??
+              '';
+          final featuredArtists = (moreInfo['artistMap']?['featured_artists'] as List<dynamic>?)
+                  ?.map((a) => _unescapeHtml((a['name'] ?? '').toString()))
+                  .where((s) => s.isNotEmpty)
+                  .join(', ') ??
+              '';
+          final singers = (moreInfo['artistMap']?['artists'] as List<dynamic>?)
+                  ?.where((a) => a is Map<String, dynamic> && a['role'] != 'starring')
+                  .map((a) => _unescapeHtml((a['name'] ?? '').toString()))
+                  .where((s) => s.isNotEmpty)
+                  .join(', ') ??
+              '';
+          final fallbackArtist = rawSubtitle.contains(' - ')
+              ? rawSubtitle.split(' - ').first.trim()
+              : rawSubtitle;
+          final candArtist = [
+            primaryArtists,
+            featuredArtists,
+            singers,
+            _unescapeHtml((song['primary_artists'] ?? song['singers'] ?? '').toString()),
+            if (primaryArtists.isEmpty && singers.isEmpty) fallbackArtist,
+          ].where((s) => s.trim().isNotEmpty).join(', ');
+
+          final candDurSec = int.tryParse(moreInfo['duration']?.toString() ?? '') ?? 0;
+          final score = RedomiTrackMatcher.scoreRaw(
+            targetTitle: track.title,
+            targetArtist: track.artist,
+            targetDuration: track.duration > Duration.zero ? track.duration : null,
+            targetAlbum: track.album,
+            candTitle: rawTitle,
+            candArtist: candArtist,
+            candDuration: candDurSec > 0 ? Duration(seconds: candDurSec) : null,
+            candAlbum: rawAlbum.isNotEmpty ? rawAlbum : null,
+          );
+          if (score < 0.68) continue;
+
           final hasLyrics = moreInfo['has_lyrics'] == 'true' ||
               moreInfo['has_lyrics'] == true ||
               song['has_lyrics'] == 'true' ||
               song['has_lyrics'] == true;
-
-          final matches = candTitle == normTarget ||
-              candTitle.contains(normTarget) ||
-              normTarget.contains(candTitle) ||
-              (simpleTarget.isNotEmpty &&
-                  (simpleCand == simpleTarget ||
-                      simpleCand.contains(simpleTarget) ||
-                      simpleTarget.contains(simpleCand)));
-
-          if (hasLyrics && matches) {
+          final weighted = score + (hasLyrics ? 0.05 : 0.0);
+          if (weighted > bestScore) {
             final lid = moreInfo['lyrics_id']?.toString().trim();
             final pid = (lid != null && lid.isNotEmpty && lid != 'null')
                 ? lid
                 : song['id']?.toString();
             if (pid != null && pid.isNotEmpty) {
-              return pid;
+              bestScore = weighted;
+              bestPid = pid;
             }
           }
         }
-
-        // 2. Second pass: Try any matching title in search results
-        for (final song in results) {
-          final candTitle = _normalize((song['title'] ?? song['song'] ?? '').toString());
-          final simpleCand = _phoneticSimplify(candTitle);
-          final matches = candTitle == normTarget ||
-              candTitle.contains(normTarget) ||
-              normTarget.contains(candTitle) ||
-              (simpleTarget.isNotEmpty &&
-                  (simpleCand == simpleTarget ||
-                      simpleCand.contains(simpleTarget) ||
-                      simpleTarget.contains(simpleCand)));
-
-          if (matches) {
-            final moreInfo = song['more_info'] as Map<String, dynamic>? ?? {};
-            final lid = moreInfo['lyrics_id']?.toString().trim();
-            final pid = (lid != null && lid.isNotEmpty && lid != 'null')
-                ? lid
-                : song['id']?.toString();
-            if (pid != null && pid.isNotEmpty) {
-              return pid;
-            }
-          }
-        }
+        if (bestPid != null) return bestPid;
       }
 
-      // Fallback: autocomplete endpoint
+      // Fallback: autocomplete endpoint (strictly validated; never blindly pick first result)
       final acUri = Uri.parse(
         'https://www.jiosaavn.com/api.php?__call=autocomplete.get&query=${Uri.encodeComponent(cleanTitle)}&_format=json&_marker=0&ctx=web6dot0',
       );
@@ -173,20 +185,33 @@ class SaavnLyricsProvider implements ILyricsProvider {
         final songsObj = acJson['songs'];
         if (songsObj is Map<String, dynamic>) {
           final songList = (songsObj['data'] as List<dynamic>?)?.cast<Map<String, dynamic>>() ?? [];
+          double bestScore = -1.0;
+          String? bestPid;
           for (final song in songList) {
-            final candTitle = _normalize((song['title'] ?? '').toString());
-            if (candTitle == normTarget ||
-                candTitle.contains(normTarget) ||
-                normTarget.contains(candTitle)) {
+            final moreInfo = song['more_info'] as Map<String, dynamic>? ?? {};
+            final rawTitle = _unescapeHtml((song['title'] ?? '').toString());
+            final rawArtist = _unescapeHtml(
+              (moreInfo['primary_artists'] ?? moreInfo['singers'] ?? song['description'] ?? '').toString(),
+            );
+            final rawAlbum = _unescapeHtml((moreInfo['album'] ?? '').toString());
+            final score = RedomiTrackMatcher.scoreRaw(
+              targetTitle: track.title,
+              targetArtist: track.artist,
+              targetDuration: track.duration > Duration.zero ? track.duration : null,
+              targetAlbum: track.album,
+              candTitle: rawTitle,
+              candArtist: rawArtist,
+              candAlbum: rawAlbum.isNotEmpty ? rawAlbum : null,
+            );
+            if (score >= 0.72 && score > bestScore) {
               final pid = song['id']?.toString();
               if (pid != null && pid.isNotEmpty) {
-                return pid;
+                bestScore = score;
+                bestPid = pid;
               }
             }
           }
-          if (songList.isNotEmpty) {
-            return songList.first['id']?.toString();
-          }
+          if (bestPid != null) return bestPid;
         }
       }
 
@@ -210,23 +235,15 @@ class SaavnLyricsProvider implements ILyricsProvider {
         .trim();
   }
 
-  String _normalize(String input) {
-    return input
-        .replaceAll(RegExp(r'[\u00A0\u2000-\u200B\u202F\u205F\u3000]'), ' ')
-        .toLowerCase()
-        .replaceAll(RegExp(r'\s*[\(\[].*?[\)\]]'), ' ')
-        .replaceAll(RegExp(r'[^a-z0-9 ]'), ' ')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-  }
-
-  static String _phoneticSimplify(String s) {
-    return s
-        .replaceAll(RegExp(r'[\u00A0\u2000-\u200B\u202F\u205F\u3000]'), ' ')
-        .toLowerCase()
-        .replaceAll(RegExp(r'([aeiou])\1+'), r'$1')
-        .replaceAll(RegExp(r'[^a-z0-9 ]'), ' ')
-        .replaceAll(RegExp(r'\s+'), ' ')
+  String _unescapeHtml(String raw) {
+    return raw
+        .replaceAll('&quot;', '"')
+        .replaceAll('&amp;', '&')
+        .replaceAll('&#039;', "'")
+        .replaceAll('&apos;', "'")
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&nbsp;', ' ')
         .trim();
   }
 }

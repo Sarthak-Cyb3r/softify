@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../../domain/entities/track.dart';
 import '../../domain/ports/i_lyrics_provider.dart';
+import '../../services/interop/redomi_track_matcher.dart';
 import 'spotify_lyrics_synchronizer.dart';
 
 /// Unofficial Genius lyrics provider for extensive global song coverage.
@@ -20,7 +21,7 @@ class GeniusLyricsProvider implements ILyricsProvider {
       final cleanArtist = SpotifyLyricsSynchronizer.cleanArtistName(track.artist);
       final primaryArtist = cleanArtist.split(RegExp(r'[,&/]')).first.trim();
       final query = '$cleanTitle $primaryArtist'.trim();
-      final songPath = await _searchSongPath(query);
+      final songPath = await _searchSongPath(query, track);
       if (songPath == null) return null;
 
       final lyrics = await _scrapeLyrics(songPath);
@@ -36,7 +37,7 @@ class GeniusLyricsProvider implements ILyricsProvider {
     }
   }
 
-  Future<String?> _searchSongPath(String query) async {
+  Future<String?> _searchSongPath(String query, Track track) async {
     try {
       final uri = Uri.parse(
         'https://genius.com/api/search/multi?q=${Uri.encodeComponent(query)}',
@@ -60,12 +61,32 @@ class GeniusLyricsProvider implements ILyricsProvider {
         if (sec['type'] == 'song') {
           final hits = sec['hits'] as List<dynamic>?;
           if (hits != null && hits.isNotEmpty) {
-            final firstHit = hits.first as Map<String, dynamic>?;
-            final result = firstHit?['result'] as Map<String, dynamic>?;
-            final path = result?['path'] as String?;
-            if (path != null && path.isNotEmpty) {
-              return path;
+            double bestScore = -1.0;
+            String? bestPath;
+            for (final h in hits.take(6)) {
+              final result = (h as Map<String, dynamic>?)?['result'] as Map<String, dynamic>?;
+              if (result == null) continue;
+              final path = result['path'] as String?;
+              if (path == null || path.isEmpty) continue;
+              final candTitle = (result['title'] ?? result['title_with_featured'] ?? '').toString();
+              final candArtist = (result['artist_names'] ??
+                      (result['primary_artist'] as Map<String, dynamic>?)?['name'] ??
+                      '')
+                  .toString();
+              final score = RedomiTrackMatcher.scoreRaw(
+                targetTitle: track.title,
+                targetArtist: track.artist,
+                targetDuration: track.duration > Duration.zero ? track.duration : null,
+                targetAlbum: track.album,
+                candTitle: candTitle,
+                candArtist: candArtist,
+              );
+              if (score >= 0.68 && score > bestScore) {
+                bestScore = score;
+                bestPath = path;
+              }
             }
+            if (bestPath != null) return bestPath;
           }
         }
       }
