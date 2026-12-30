@@ -57,8 +57,13 @@ void main() {
 
   test('EOF awaits in-flight background recommendation fetch instead of double-fetching or stopping', () async {
     final completer = Completer<List<Track>>();
-    final catalog = ProgrammableCatalogRepo()
-      ..onRelated = (_) => completer.future;
+    final requestedIds = <String>[];
+    final catalog = ProgrammableCatalogRepo();
+    catalog.onRelated = (t) {
+      requestedIds.add(t.id);
+      if (t.id == 'id-1') return completer.future;
+      return Future.value(const []);
+    };
 
     final handler = SoftifyAudioHandler(
       player: player,
@@ -77,7 +82,11 @@ void main() {
     completer.complete([t2]);
     await advanceFut;
 
-    expect(catalog.relatedCalls, 1, reason: 'must reuse in-flight recommendation request');
+    expect(
+      requestedIds.where((id) => id == 'id-1').length,
+      1,
+      reason: 'must reuse in-flight recommendation request for seed track id-1',
+    );
     expect(handler.currentTrack?.id, 'id-2');
     expect(player.playing, isTrue);
     await handler.dispose();

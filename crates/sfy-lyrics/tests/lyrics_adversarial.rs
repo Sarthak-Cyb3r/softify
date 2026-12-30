@@ -1,11 +1,11 @@
 use async_trait::async_trait;
-use sfy_domain::{ArtistRef, PlaylistId, ProviderId, ProviderTrackId, TrackId, TrackMeta};
+use sfy_domain::{
+    ArtistRef, PlaylistId, ProviderId, ProviderTrackId, StoreError, TrackId, TrackMeta,
+};
 use sfy_lyrics::{
     score_candidate, LyricsCandidate, LyricsError, LyricsService, LyricsSource,
 };
-use sfy_ports::{
-    CachedLyrics, PlaylistSummary, SavedPlaybackState, Store, StoreError,
-};
+use sfy_ports::{CachedLyrics, PlaylistSummary, SavedPlaybackState, Store};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
