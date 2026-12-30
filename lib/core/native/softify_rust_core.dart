@@ -156,6 +156,10 @@ class SoftifyRustCore {
 
   bool get isAvailable => _handle != nullptr && _lib != null;
 
+  DynamicLibrary? get library => _lib;
+  Pointer<Void> get coreHandle => _handle;
+  void freeNativeString(Pointer<Utf8> ptr) => _freeString?.call(ptr);
+
   bool get isLibraryLoaded {
     _ensureLibrary();
     return _lib != null;

@@ -1264,19 +1264,6 @@ fn run_decode_loop(
                 delivered_samples.store(0, Ordering::SeqCst);
                 base_seek_ms = 0;
 
-                let next_seq = track_seq.fetch_add(1, Ordering::SeqCst) + 1;
-                snap_tx.send_modify(|s| {
-                    s.status = if paused.load(Ordering::Relaxed) {
-                        PlaybackStatus::Paused
-                    } else {
-                        PlaybackStatus::Playing
-                    };
-                    s.position_ms = 0;
-                    s.duration_ms = next_track.duration_ms;
-                    s.format_report = Some(next_track.report.clone());
-                    s.track_seq = next_seq;
-                });
-
                 if crossfade_ms > 0 && !tail_buf.is_empty() {
                     let ch = out_channels.max(1) as usize;
                     // Trim only true dead silence at the end of outgoing tail so vocals actually overlap.
@@ -1324,9 +1311,23 @@ fn run_decode_loop(
                     }
 
                     if incoming_failed && incoming.is_empty() {
+                        // Do NOT bump track_seq or report Playing when incoming track failed to decode.
                         push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop, &paused, None);
                         break;
                     }
+
+                    let next_seq = track_seq.fetch_add(1, Ordering::SeqCst) + 1;
+                    snap_tx.send_modify(|s| {
+                        s.status = if paused.load(Ordering::Relaxed) {
+                            PlaybackStatus::Paused
+                        } else {
+                            PlaybackStatus::Playing
+                        };
+                        s.position_ms = 0;
+                        s.duration_ms = next_track.duration_ms;
+                        s.format_report = Some(next_track.report.clone());
+                        s.track_seq = next_seq;
+                    });
 
                     let mix_frames = tail_buf.len().min(incoming.len()) / ch;
                     if mix_frames > 0 {
@@ -1372,6 +1373,18 @@ fn run_decode_loop(
                     // Retain any leftover incoming samples in tail_buf for the new track.
                     tail_buf = incoming;
                 } else {
+                    let next_seq = track_seq.fetch_add(1, Ordering::SeqCst) + 1;
+                    snap_tx.send_modify(|s| {
+                        s.status = if paused.load(Ordering::Relaxed) {
+                            PlaybackStatus::Paused
+                        } else {
+                            PlaybackStatus::Playing
+                        };
+                        s.position_ms = 0;
+                        s.duration_ms = next_track.duration_ms;
+                        s.format_report = Some(next_track.report.clone());
+                        s.track_seq = next_seq;
+                    });
                     // Pure gapless: flush any remaining samples and hand off with zero silence.
                     push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop, &paused, None);
                 }

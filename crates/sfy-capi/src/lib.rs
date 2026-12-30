@@ -24,6 +24,9 @@ use std::slice;
 use std::sync::Arc;
 use tokio::runtime::Runtime;
 
+mod backend_api;
+pub use backend_api::*;
+
 /// RangeFetcher supporting both local files (`file://` or `/abs/path`) and HTTP/HTTPS streams.
 struct HybridRangeFetcher {
     http: ReqwestRangeFetcher,
@@ -94,11 +97,11 @@ pub struct SfyAudioHandle {
 }
 
 pub struct SfyCoreHandle {
-    runtime: Runtime,
-    app: Arc<SoftifyApp>,
+    pub(crate) runtime: Runtime,
+    pub(crate) app: Arc<SoftifyApp>,
 }
 
-fn cstr_to_string(ptr: *const c_char) -> Option<String> {
+pub(crate) fn cstr_to_string(ptr: *const c_char) -> Option<String> {
     if ptr.is_null() {
         return None;
     }
@@ -108,11 +111,11 @@ fn cstr_to_string(ptr: *const c_char) -> Option<String> {
         .map(|s| s.to_owned())
 }
 
-fn string_to_cstr(s: String) -> *mut c_char {
+pub(crate) fn string_to_cstr(s: String) -> *mut c_char {
     CString::new(s).map(|c| c.into_raw()).unwrap_or(ptr::null_mut())
 }
 
-fn guard_ptr<T, F: FnOnce() -> *mut T>(f: F) -> *mut T {
+pub(crate) fn guard_ptr<T, F: FnOnce() -> *mut T>(f: F) -> *mut T {
     catch_unwind(AssertUnwindSafe(f)).unwrap_or(ptr::null_mut())
 }
 

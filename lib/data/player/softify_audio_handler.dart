@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:rxdart/rxdart.dart';
 
+import '../../core/native/rust_backend_bridge.dart';
 import '../../domain/entities/audio_quality_preset.dart';
 import '../../domain/entities/audio_repeat_mode.dart';
 import '../../domain/entities/stream_info.dart';
@@ -73,8 +74,10 @@ class SoftifyAudioHandler extends BaseAudioHandler
   bool _shuffleEnabled = false;
   bool _autoPlay = true;
   bool _isTransitioningTrack = false;
+  bool _isAdvancingTrack = false;
   bool _isPrefetching = false;
   bool _isPrefetchingRecommendations = false;
+  Future<void>? _inFlightRecommendations;
   List<Track> _unshuffledQueue = [];
   String? _currentlyPreloadingTrackId;
   StreamInfo? _preloadedStreamInfo;
@@ -734,6 +737,23 @@ class SoftifyAudioHandler extends BaseAudioHandler
     Duration? transitionCrossfade,
   }) async {
     if (_queue.isEmpty) return;
+    if (_isAdvancingTrack) return;
+    _isAdvancingTrack = true;
+    try {
+      await _skipToNextImpl(
+        isNaturalTransition: isNaturalTransition,
+        transitionCrossfade: transitionCrossfade,
+      );
+    } finally {
+      _isAdvancingTrack = false;
+    }
+  }
+
+  Future<void> _skipToNextImpl({
+    bool isNaturalTransition = false,
+    Duration? transitionCrossfade,
+  }) async {
+    if (_queue.isEmpty) return;
     final previousTrack = currentTrack;
     if (!_isTransitioningTrack) {
       _logTrackPlayEvent(previousTrack, isCompleted: false);
@@ -793,7 +813,10 @@ class SoftifyAudioHandler extends BaseAudioHandler
     } else if (_repeatMode == AudioRepeatMode.all) {
       if (_queue.isNotEmpty) {
         final targetNextTrack = _queue.first;
-        if (_player.hasPreloadedNext && _currentlyPreloadingTrackId == targetNextTrack.id) {
+        final rustAutoAdv = _player is RustSoftifyAudioPlayer &&
+            (_player as RustSoftifyAudioPlayer).hasAutoAdvanced;
+        if (rustAutoAdv ||
+            (_player.hasPreloadedNext && _currentlyPreloadingTrackId == targetNextTrack.id)) {
           _currentIndex = 0;
           _syncQueueState();
           final nextTrack = currentTrack;
@@ -1044,9 +1067,9 @@ class SoftifyAudioHandler extends BaseAudioHandler
     _preloadedStreamInfo = null;
     _queue.clear();
     _queue.add(track);
+    _unshuffledQueue = [track];
     _currentIndex = 0;
     _syncQueueState();
-    unawaited(_prefetchNextTrackStream());
     await _playCurrentIndex();
     _checkAndPrefetchRecommendations();
   }
@@ -1078,7 +1101,7 @@ class SoftifyAudioHandler extends BaseAudioHandler
     }
     _syncQueueState();
     _debouncedSaveQueue();
-    if (_queue.length == 2 && _currentIndex == 0) {
+    if (_currentIndex >= 0 && _queue.length - 1 == _currentIndex + 1) {
       unawaited(_prefetchNextTrackStream());
     }
   }
@@ -1306,6 +1329,11 @@ class SoftifyAudioHandler extends BaseAudioHandler
   Future<void> setAudioRepeatMode(AudioRepeatMode mode) async {
     _repeatMode = mode;
     _repeatModeSubject.add(mode);
+    if (mode == AudioRepeatMode.all) {
+      unawaited(_prefetchNextTrackStream());
+    } else if (mode == AudioRepeatMode.off) {
+      _checkAndPrefetchRecommendations();
+    }
   }
 
   @override
@@ -1323,7 +1351,10 @@ class SoftifyAudioHandler extends BaseAudioHandler
     if (enabled) {
       if (_queue.isNotEmpty && _currentIndex >= 0) {
         final current = _queue[_currentIndex];
-        final remaining = _queue.where((t) => t.id != current.id).toList();
+        final remaining = <Track>[];
+        for (int i = 0; i < _queue.length; i++) {
+          if (i != _currentIndex) remaining.add(_queue[i]);
+        }
         remaining.shuffle(Random());
         _queue.clear();
         _queue.add(current);
@@ -1333,10 +1364,16 @@ class SoftifyAudioHandler extends BaseAudioHandler
     } else {
       if (_unshuffledQueue.isNotEmpty && currentTrack != null) {
         final current = currentTrack!;
-        final newIdx = _unshuffledQueue.indexWhere((t) => t.id == current.id);
-        _queue.clear();
-        _queue.addAll(_unshuffledQueue);
-        _currentIndex = newIdx != -1 ? newIdx : 0;
+        final queueKeys = _queue.map((t) => t.id).toSet();
+        final restored = _unshuffledQueue
+            .where((t) => queueKeys.contains(t.id))
+            .toList();
+        if (restored.isNotEmpty) {
+          final newIdx = restored.indexWhere((t) => t.id == current.id);
+          _queue.clear();
+          _queue.addAll(restored);
+          _currentIndex = newIdx != -1 ? newIdx : 0;
+        }
       }
     }
 
@@ -1490,12 +1527,12 @@ class SoftifyAudioHandler extends BaseAudioHandler
         return;
       }
       _log('[SoftifyAudioHandler] ERROR playing "${track.title}": $e\n$st');
-      // HTTP 403 Forbidden / Expired URL: Trigger transparent JIT re-resolution
+      // HTTP 403 Forbidden / Expired URL: Trigger transparent JIT re-resolution.
+      // Preserve initialPosition (never leak previous track's _player.position onto a new song).
       if (!forceFresh) {
-        final savedPos = _player.position;
         return _playCurrentIndex(
           forceFresh: true,
-          initialPosition: savedPos,
+          initialPosition: initialPosition,
         );
       }
 
@@ -1506,6 +1543,7 @@ class SoftifyAudioHandler extends BaseAudioHandler
       }
       if (_consecutiveFailures < 3) {
         await _libraryRepo.markTrackUnavailable(track.id, true);
+        _isAdvancingTrack = false;
         await skipToNext();
       } else {
         // Exhausted fallbacks: Stop playback after N = 3 consecutive failures
@@ -1669,39 +1707,86 @@ class SoftifyAudioHandler extends BaseAudioHandler
     }
   }
 
+  Future<List<Track>> _resolveRecommendedTracks(Track seedTrack) async {
+    final existingIds = <String>{
+      for (final t in _queue) ...[t.id, t.sourceId],
+      seedTrack.id,
+      seedTrack.sourceId,
+    };
+
+    // 1. Prefer Rust RecommendationEngine when libsoftify_capi.so is active
+    final rustRecs = RustBackendBridge.instance.recommendTracks(
+      seed: seedTrack,
+      existingQueue: List<Track>.from(_queue),
+      limit: 12,
+    );
+    if (rustRecs != null && rustRecs.isNotEmpty) {
+      final rustFresh = rustRecs
+          .where((t) => !existingIds.contains(t.id) && !existingIds.contains(t.sourceId))
+          .toList();
+      if (rustFresh.isNotEmpty) {
+        return rustFresh;
+      }
+    }
+
+    // 2. Fallback to ICatalogRepository (used in pure-Dart tests or when Rust returns empty)
+    if (_catalogRepo == null) return const [];
+    final related = await _catalogRepo
+        .getRelatedTracks(seedTrack)
+        .timeout(const Duration(seconds: 10), onTimeout: () => <Track>[])
+        .catchError((_) => <Track>[]);
+    var fresh = related
+        .where((t) => !existingIds.contains(t.id) && !existingIds.contains(t.sourceId))
+        .toList();
+
+    if (fresh.isEmpty && seedTrack.artist.isNotEmpty && seedTrack.artist != 'Unknown') {
+      try {
+        final artistResults = await _catalogRepo
+            .search(seedTrack.artist, limit: 15)
+            .timeout(const Duration(seconds: 8), onTimeout: () => <Track>[]);
+        fresh = artistResults
+            .where((t) => !existingIds.contains(t.id) && !existingIds.contains(t.sourceId))
+            .toList();
+      } catch (_) {}
+    }
+    return fresh;
+  }
+
   Future<void> _prefetchQueueRecommendations(Track seedTrack) async {
     if (_isPrefetchingRecommendations) return;
     _isPrefetchingRecommendations = true;
-    try {
-      _log('[SoftifyAudioHandler] Autoplay pre-fetching similar tracks for "${seedTrack.title}" in background...');
-      final related = await _catalogRepo!
-          .getRelatedTracks(seedTrack)
-          .timeout(const Duration(seconds: 10), onTimeout: () => <Track>[]);
-      final existingIds = _queue.map((t) => t.sourceId).toSet();
-      var fresh = related.where((t) => !existingIds.contains(t.sourceId)).toList();
-
-      if (fresh.isEmpty && seedTrack.artist.isNotEmpty && seedTrack.artist != 'Unknown') {
-        try {
-          final artistResults = await _catalogRepo.search(seedTrack.artist, limit: 15);
-          final fallbackRelated = artistResults.where((t) => !existingIds.contains(t.sourceId) && t.id != seedTrack.id).toList();
-          if (fallbackRelated.isNotEmpty) {
-            fresh = fallbackRelated;
+    final future = () async {
+      try {
+        _log('[SoftifyAudioHandler] Autoplay pre-fetching similar tracks for "${seedTrack.title}" in background...');
+        final fresh = await _resolveRecommendedTracks(seedTrack);
+        if (fresh.isNotEmpty) {
+          final currentIds = <String>{
+            for (final t in _queue) ...[t.id, t.sourceId],
+          };
+          final deduped = fresh
+              .where((t) => !currentIds.contains(t.id) && !currentIds.contains(t.sourceId))
+              .toList();
+          if (deduped.isNotEmpty) {
+            final neededNextPrefetch = _currentIndex == _queue.length - 1;
+            _queue.addAll(deduped);
+            _unshuffledQueue.addAll(deduped);
+            _syncQueueState();
+            _debouncedSaveQueue();
+            if (neededNextPrefetch) {
+              unawaited(_prefetchNextTrackStream());
+            }
+            _log('[SoftifyAudioHandler] Appended ${deduped.length} recommended tracks to queue.');
           }
-        } catch (_) {}
+        }
+      } catch (e) {
+        _log('[SoftifyAudioHandler] Background pre-fetch recommendations error: $e');
+      } finally {
+        _isPrefetchingRecommendations = false;
+        _inFlightRecommendations = null;
       }
-
-      if (fresh.isNotEmpty) {
-        _queue.addAll(fresh);
-        _unshuffledQueue.addAll(fresh);
-        _syncQueueState();
-        _debouncedSaveQueue();
-        _log('[SoftifyAudioHandler] Appended ${fresh.length} recommended tracks to queue.');
-      }
-    } catch (e) {
-      _log('[SoftifyAudioHandler] Background pre-fetch recommendations error: $e');
-    } finally {
-      _isPrefetchingRecommendations = false;
-    }
+    }();
+    _inFlightRecommendations = future;
+    await future;
   }
 
   Future<void> _fetchAndPlayRecommendations(Track seedTrack) async {
@@ -1710,6 +1795,14 @@ class SoftifyAudioHandler extends BaseAudioHandler
       await stop();
       return;
     }
+
+    // Wait for any in-flight background recommendation fetch first to avoid racing & premature stop()
+    if (_inFlightRecommendations != null) {
+      try {
+        await _inFlightRecommendations!.timeout(const Duration(seconds: 6));
+      } catch (_) {}
+    }
+
     // If the queue already got new items (e.g. from background prefetch):
     if (_currentIndex < _queue.length - 1) {
       _currentIndex++;
@@ -1721,9 +1814,7 @@ class SoftifyAudioHandler extends BaseAudioHandler
 
     try {
       _log('[SoftifyAudioHandler] End of queue reached. Autoplay fetching recommendations for "${seedTrack.title}" (${seedTrack.artist})...');
-      final related = await _catalogRepo!
-          .getRelatedTracks(seedTrack)
-          .timeout(const Duration(seconds: 10), onTimeout: () => <Track>[]);
+      final fresh = await _resolveRecommendedTracks(seedTrack);
 
       // Re-check: did the queue get more tracks while awaiting?
       if (_currentIndex < _queue.length - 1) {
@@ -1734,27 +1825,22 @@ class SoftifyAudioHandler extends BaseAudioHandler
         return;
       }
 
-      final existingIds = _queue.map((t) => t.sourceId).toSet();
-      var fresh = related.where((t) => !existingIds.contains(t.sourceId)).toList();
-
-      if (fresh.isEmpty && seedTrack.artist.isNotEmpty && seedTrack.artist != 'Unknown') {
-        try {
-          final artistResults = await _catalogRepo.search(seedTrack.artist, limit: 15);
-          final fallbackRelated = artistResults.where((t) => !existingIds.contains(t.sourceId) && t.id != seedTrack.id).toList();
-          if (fallbackRelated.isNotEmpty) {
-            fresh = fallbackRelated;
-          }
-        } catch (_) {}
-      }
-
       if (fresh.isNotEmpty) {
-        _queue.addAll(fresh);
-        _unshuffledQueue.addAll(fresh);
-        _currentIndex++;
-        _syncQueueState();
-        await _playCurrentIndex();
-        _checkAndPrefetchRecommendations();
-        return;
+        final currentIds = <String>{
+          for (final t in _queue) ...[t.id, t.sourceId],
+        };
+        final deduped = fresh
+            .where((t) => !currentIds.contains(t.id) && !currentIds.contains(t.sourceId))
+            .toList();
+        if (deduped.isNotEmpty) {
+          _queue.addAll(deduped);
+          _unshuffledQueue.addAll(deduped);
+          _currentIndex++;
+          _syncQueueState();
+          await _playCurrentIndex();
+          _checkAndPrefetchRecommendations();
+          return;
+        }
       }
     } catch (e) {
       _log('[SoftifyAudioHandler] Failed to load autoplay recommendations: $e');

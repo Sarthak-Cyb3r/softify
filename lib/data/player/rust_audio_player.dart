@@ -481,6 +481,10 @@ class RustSoftifyAudioPlayer implements ISoftifyAudioPlayer {
         isPlaying = false;
         procState = ProcessingState.idle;
         _stopPolling();
+        if (!_userStopped) {
+          final errMsg = (snap['last_error'] as String?) ?? 'Native audio playback error';
+          _playbackEventSubject.addError(StateError(errMsg));
+        }
         break;
       case 'Stopped':
       default:
@@ -532,6 +536,7 @@ class RustSoftifyAudioPlayer implements ISoftifyAudioPlayer {
     Duration? initialPosition,
   }) async {
     _userStopped = false;
+    _autoAdvanced = false;
     _everPlayedCurrent = false;
     _pendingInitialSeek =
         (initialPosition != null && initialPosition > Duration.zero)
@@ -547,7 +552,7 @@ class RustSoftifyAudioPlayer implements ISoftifyAudioPlayer {
       final rc = _loadUrl(_handle, urlPtr, hdrPtr, hintPtr, 0);
       if (rc != 0) {
         _playerStateSubject.add(PlayerState(false, ProcessingState.idle));
-        return null;
+        throw StateError('Native audio engine failed to load stream (rc=$rc)');
       }
     } finally {
       calloc.free(urlPtr);
@@ -586,6 +591,7 @@ class RustSoftifyAudioPlayer implements ISoftifyAudioPlayer {
   @override
   Future<void> stop() async {
     _userStopped = true;
+    _autoAdvanced = false;
     _everPlayedCurrent = false;
     _stop(_handle);
     _stopPolling();

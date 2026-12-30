@@ -33,15 +33,15 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-
 
-      - name: Cargo Format & Check
+      - name: Cargo Check & Workspace Verification
         run: |
           cargo check -p sfy-capi
-          cd native_core
-          cargo check --verbose
+          cargo test --workspace
 
-      - name: Run Rust Unit Tests
+      - name: Run Legacy Native Core Verification
         run: |
           cd native_core
+          cargo check --verbose
           cargo test --verbose
 
   flutter-tests:
@@ -60,6 +60,6 @@ jobs:
       - name: Install Dependencies
         run: flutter pub get
 
-      - name: Run Key Engine & Resolver Tests
+      - name: Run Key Engine & Adversarial Test Suites
         run: |
-          flutter test test/keyboard_shortcuts_and_stream_matching_test.dart test/update_changelog_test.dart test/remote_config_and_updater_test.dart
+          flutter test test/adversarial/ test/autoplay_test.dart test/keyboard_shortcuts_and_stream_matching_test.dart test/update_changelog_test.dart test/remote_config_and_updater_test.dart

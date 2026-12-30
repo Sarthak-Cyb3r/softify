@@ -298,16 +298,23 @@ pub fn score_candidate(meta: &TrackMeta, cand: &LyricsCandidate) -> i32 {
         score -= 40;
     }
 
-    let primary_artist = meta
-        .artists
-        .first()
-        .map(|a| normalize_text(&a.name))
-        .unwrap_or_default();
     let cand_artist = normalize_text(&cand.artist_name);
-    if !primary_artist.is_empty() && cand_artist.contains(&primary_artist) {
-        score += 35;
-    } else if !primary_artist.is_empty() {
-        score -= 25;
+    let any_target_artist = meta
+        .artists
+        .iter()
+        .map(|a| normalize_text(&a.name))
+        .filter(|a| !a.is_empty())
+        .collect::<Vec<_>>();
+    if !any_target_artist.is_empty() {
+        let primary_match = cand_artist.contains(&any_target_artist[0]);
+        let any_match = any_target_artist.iter().any(|a| cand_artist.contains(a));
+        if primary_match {
+            score += 35;
+        } else if any_match {
+            score += 25;
+        } else {
+            score -= 35;
+        }
     }
 
     if let (Some(a1), Some(a2)) = (&meta.album, &cand.album_name) {
@@ -1509,6 +1516,15 @@ impl LyricsService {
                         }
                     }
                     if !lines.is_empty() {
+                        // Reject clearly mismatched synced lyrics (wrong recording / movie collision).
+                        if let Some(d_ms) = meta.duration_ms {
+                            if d_ms > 60_000 {
+                                let last_ms = lines.last().map(|l| l.timestamp_ms).unwrap_or(0);
+                                if last_ms > d_ms + 45_000 || (last_ms > 0 && last_ms < 20_000) {
+                                    continue;
+                                }
+                            }
+                        }
                         lines = dedup_consecutive_lines(lines);
                         synced_lrc = Some(format_lrc(&lines));
                     } else {
@@ -1590,19 +1606,32 @@ impl LyricsService {
         track_id: &TrackId,
         meta: &TrackMeta,
     ) -> Option<LyricsDocument> {
-        if let Ok(Some(cached)) = store.get_lyrics(track_id) {
-            return Some(LyricsDocument::from_cached(&cached));
+        let cached_doc = store
+            .get_lyrics(track_id)
+            .ok()
+            .flatten()
+            .map(|c| LyricsDocument::from_cached(&c));
+        // Return immediately if cached lyrics are user-corrected or already time-synced.
+        if let Some(ref doc) = cached_doc {
+            if doc.user_corrected || doc.is_synced() {
+                return cached_doc;
+            }
         }
-        let doc = self.fetch_for_track(meta).await?;
-        let _ = store.save_lyrics(&CachedLyrics {
-            track_id: track_id.clone(),
-            source: doc.source.clone(),
-            synced_lrc: doc.synced_lrc.clone(),
-            plain_text: doc.plain_text.clone(),
-            offset_ms: doc.offset_ms,
-            user_corrected: doc.user_corrected,
-        });
-        Some(doc)
+        // Plain-only cached lyrics should attempt a live upgrade to synced lyrics.
+        if let Some(live) = self.fetch_for_track(meta).await {
+            if live.is_synced() || cached_doc.is_none() {
+                let _ = store.save_lyrics(&CachedLyrics {
+                    track_id: track_id.clone(),
+                    source: live.source.clone(),
+                    synced_lrc: live.synced_lrc.clone(),
+                    plain_text: live.plain_text.clone(),
+                    offset_ms: live.offset_ms,
+                    user_corrected: live.user_corrected,
+                });
+                return Some(live);
+            }
+        }
+        cached_doc
     }
 }
 

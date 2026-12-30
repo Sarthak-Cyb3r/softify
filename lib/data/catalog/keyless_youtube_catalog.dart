@@ -618,8 +618,14 @@ class KeylessYouTubeCatalog implements ICatalogRepository {
 
     final finalTracks = selected.take(limit).toList();
 
-    // Resolve authentic album covers from Spotify (guarantees real album art instead of radio banners)
-    return await _spotifyApi.resolveAuthenticCovers(finalTracks);
+    // Resolve authentic album covers from Spotify without ever failing autoplay if Spotify times out
+    try {
+      return await _spotifyApi
+          .resolveAuthenticCovers(finalTracks)
+          .timeout(const Duration(seconds: 4), onTimeout: () => finalTracks);
+    } catch (_) {
+      return finalTracks;
+    }
   }
 
   static final _indianArtists = <String>{

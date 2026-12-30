@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import '../../core/native/rust_backend_bridge.dart';
 import '../../domain/entities/track.dart';
 import '../../domain/ports/i_lyrics_provider.dart';
 import 'curated_lyrics_provider.dart';
@@ -94,6 +95,12 @@ class CompositeLyricsProvider implements ILyricsProvider {
   }
 
   Future<SyncedLyrics?> _resolveLyrics(Track track) async {
+    // Tier -1: Rust sfy-lyrics engine when libsoftify_capi.so is active (synced results preferred immediately)
+    final rustLyrics = RustBackendBridge.instance.fetchLyrics(track);
+    if (rustLyrics != null && rustLyrics.isSynced && rustLyrics.lines.isNotEmpty) {
+      return rustLyrics;
+    }
+
     // Tier 0 (Gold Standard): Query Softify verified studio master catalog (0ms)
     try {
       final curatedResult = _sanitize(await _curated.getLyrics(track), track);
@@ -286,11 +293,11 @@ class CompositeLyricsProvider implements ILyricsProvider {
           c != null &&
           ((c.plainLyrics != null && c.plainLyrics!.trim().isNotEmpty) ||
               c.lines.isNotEmpty),
-      orElse: () => null,
+      orElse: () => rustLyrics,
     );
 
     if (plainFallback != null) {
-      return plainFallback;
+      return _ensurePacedFallback(plainFallback, track);
     }
 
     // Tier 4b: Fallback to JioSaavn for verified plain Indian/Bollywood lyrics
@@ -302,7 +309,7 @@ class CompositeLyricsProvider implements ILyricsProvider {
       if (saavnResult != null &&
           saavnResult.plainLyrics != null &&
           saavnResult.plainLyrics!.trim().isNotEmpty) {
-        return saavnResult;
+        return _ensurePacedFallback(saavnResult, track);
       }
     } catch (_) {}
 
@@ -315,7 +322,7 @@ class CompositeLyricsProvider implements ILyricsProvider {
       if (geniusResult != null &&
           geniusResult.plainLyrics != null &&
           geniusResult.plainLyrics!.trim().isNotEmpty) {
-        return geniusResult;
+        return _ensurePacedFallback(geniusResult, track);
       }
     } catch (_) {}
 
@@ -368,14 +375,20 @@ class CompositeLyricsProvider implements ILyricsProvider {
       }
     }
 
-    // 2. If lyrics is unsynced (only plain text), synthesize paced lines so Apple Music kinetic view works
+    return lyrics;
+  }
+
+  /// Synthesizes kinetic-paced lines ONLY as a last-resort fallback when NO provider
+  /// returned genuinely time-synced lyrics (never shadows real synced lyrics in Tier 1).
+  SyncedLyrics _ensurePacedFallback(SyncedLyrics lyrics, Track track) {
+    final targetSec = track.duration.inSeconds;
     if ((!lyrics.isSynced || lyrics.lines.isEmpty) &&
         lyrics.plainLyrics != null &&
         lyrics.plainLyrics!.trim().isNotEmpty &&
         targetSec > 10) {
       final pacedLines = SpotifyLyricsSynchronizer.synthesizePacedLines(
         lyrics.plainLyrics!,
-        targetDuration,
+        track.duration,
       );
       if (pacedLines.isNotEmpty) {
         return SyncedLyrics(
@@ -387,7 +400,6 @@ class CompositeLyricsProvider implements ILyricsProvider {
         );
       }
     }
-
     return lyrics;
   }
 

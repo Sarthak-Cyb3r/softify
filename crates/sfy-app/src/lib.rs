@@ -836,6 +836,47 @@ impl SoftifyApp {
         (finished_naturally, transitioned_to)
     }
 
+    pub async fn recommend_tracks(
+        &self,
+        seed: &TrackMeta,
+        existing_queue: &[TrackMeta],
+        limit: usize,
+    ) -> Vec<TrackMeta> {
+        let (history, favorites) = {
+            let st = self.state.lock().unwrap();
+            (st.history.clone(), st.favorites.clone())
+        };
+        let feedback = self.feedback.lock().unwrap().clone();
+        RecommendationEngine::generate_up_next(
+            &self.router,
+            seed,
+            &history,
+            &favorites,
+            existing_queue,
+            &feedback,
+            limit.max(1).min(30),
+        )
+        .await
+    }
+
+    pub async fn fetch_lyrics_for_track(&self, meta: &TrackMeta) -> Option<LyricsDocument> {
+        let tid = track_id_for_meta(meta);
+        self.lyrics_service
+            .get_or_fetch(self.store.as_ref(), &tid, meta)
+            .await
+    }
+
+    pub async fn resolve_stream_for_track(
+        &self,
+        track: &TrackMeta,
+    ) -> Result<crate::router::ResolvedPlayback, String> {
+        let pref = *self.quality_pref.lock().unwrap();
+        self.router
+            .resolve_for_playback(track, pref)
+            .await
+            .map_err(|e| e.to_string())
+    }
+
     pub async fn search(&self, query: &str, limit: u32) -> Vec<TrackMeta> {
         self.log(format!("Search: '{query}'"));
         let (items, diags) = self.router.search(query, limit).await;
@@ -1230,8 +1271,43 @@ impl SoftifyApp {
                     None
                 }
             };
-            if let Some(t) = retry_track {
-                return self.play_resolved(&t).await;
+            if let Some(mut cur_t) = retry_track {
+                let mut last_res = self.play_resolved(&cur_t).await;
+                let mut attempts = 0;
+                while last_res.is_err() && attempts < 3 {
+                    attempts += 1;
+                    let fallback_next = {
+                        let mut st = self.state.lock().unwrap();
+                        let cand = st.queue_index.map(|i| i + 1).unwrap_or(0);
+                        if cand < st.queue.len() {
+                            st.queue_index = Some(cand);
+                            let nt = st.queue[cand].clone();
+                            st.current_track = Some(nt.clone());
+                            let _ = self.events_tx.send(st.clone());
+                            Some(nt)
+                        } else {
+                            None
+                        }
+                    };
+                    if let Some(nt) = fallback_next {
+                        cur_t = nt;
+                        last_res = self.play_resolved(&cur_t).await;
+                    } else {
+                        break;
+                    }
+                }
+                let need_more = {
+                    let st = self.state.lock().unwrap();
+                    st.queue_index
+                        .map(|i| st.queue.len().saturating_sub(i + 1) < 3)
+                        .unwrap_or(false)
+                };
+                if need_more {
+                    self.spawn_recommendations(cur_t);
+                } else {
+                    self.prefetch_next();
+                }
+                return last_res;
             }
         }
         Ok(())
