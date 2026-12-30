@@ -741,7 +741,10 @@ class SoftifyAudioHandler extends BaseAudioHandler
 
     if (_currentIndex < _queue.length - 1) {
       final targetNextTrack = _queue[_currentIndex + 1];
-      if (_player.hasPreloadedNext && _currentlyPreloadingTrackId == targetNextTrack.id) {
+      final rustAutoAdv = _player is RustSoftifyAudioPlayer &&
+          (_player as RustSoftifyAudioPlayer).hasAutoAdvanced;
+      if (rustAutoAdv ||
+          (_player.hasPreloadedNext && _currentlyPreloadingTrackId == targetNextTrack.id)) {
         _currentIndex++;
         _syncQueueState();
         final nextTrack = currentTrack;
@@ -1398,11 +1401,12 @@ class SoftifyAudioHandler extends BaseAudioHandler
           await _downloadRepo.getDownloadedFilePath(track.id);
       if (requestId != _activePlayRequestId) return;
 
+      final isPathLike = track.sourceId.startsWith('/') ||
+          track.sourceId.startsWith('file://');
       final isLocalTrack = track.id.startsWith('local_') ||
-          track.sourceId.startsWith('/') ||
-          await File(track.sourceId).exists();
+          (isPathLike && await File(track.sourceId).exists());
 
-      if (downloadedFilePath == null && isLocalTrack) {
+      if (downloadedFilePath == null && isLocalTrack && isPathLike) {
         if (await File(track.sourceId).exists()) {
           downloadedFilePath = track.sourceId;
         }
@@ -1555,15 +1559,7 @@ class SoftifyAudioHandler extends BaseAudioHandler
       return;
     }
 
-    // 1. Speculatively pre-resolve stream URLs for upcoming tracks into stream cache
-    for (int offset = 1; offset <= 3; offset++) {
-      final targetIdx = _currentIndex + offset;
-      if (targetIdx < _queue.length) {
-        final lookaheadTrack = _queue[targetIdx];
-        unawaited(_streamResolver.prefetch(lookaheadTrack, quality: _qualityPreset));
-      }
-    }
-
+    // 1. Pre-warm only the single immediate next track (avoids saturating network/UI on slow links)
     final nextTrack = _queue[nextIdx];
     if (_currentlyPreloadingTrackId == nextTrack.id && _player.hasPreloadedNext) {
       return;
@@ -1575,10 +1571,11 @@ class SoftifyAudioHandler extends BaseAudioHandler
 
     try {
       await () async {
-        // 1. Check if next track is downloaded offline or local file (async — never block UI isolate)
+        // 1. Check if next track is downloaded offline or local file (skip stat for remote URLs/IDs)
+        final nextIsPathLike = nextTrack.sourceId.startsWith('/') ||
+            nextTrack.sourceId.startsWith('file://');
         final isLocalTrack = nextTrack.id.startsWith('local_') ||
-            nextTrack.sourceId.startsWith('/') ||
-            await File(nextTrack.sourceId).exists();
+            (nextIsPathLike && await File(nextTrack.sourceId).exists());
 
         String? downloadedPath =
             await _downloadRepo.getDownloadedFilePath(nextTrack.id);

@@ -1,5 +1,8 @@
 import 'dart:math' as math;
 
+import 'package:ffi/ffi.dart';
+
+import '../../core/native/rust_engines_ffi.dart';
 import '../../domain/entities/track.dart';
 
 /// Multi-signal cross-service track matcher combining Redomi (https://github.com/acszo/Redomi)
@@ -247,6 +250,7 @@ class RedomiTrackMatcher {
   }
 
   /// Scores how well `(candTitle, candArtist, candDuration, candAlbum)` matches the target (0.0..1.0).
+  /// Executes inside Rust (`sfy_match_track_score`) when `libsoftify_capi.so` is loaded.
   static double scoreRaw({
     required String targetTitle,
     required String targetArtist,
@@ -259,6 +263,34 @@ class RedomiTrackMatcher {
     String? candAlbum,
     String? candIsrc,
   }) {
+    final ffi = RustEnginesFfi.instance..ensureLoaded();
+    final fn = ffi.scoreTrack;
+    if (fn != null) {
+      final p1 = targetTitle.toNativeUtf8();
+      final p2 = targetArtist.toNativeUtf8();
+      final p3 = (targetAlbum ?? '').toNativeUtf8();
+      final p4 = (targetIsrc ?? '').toNativeUtf8();
+      final p5 = candTitle.toNativeUtf8();
+      final p6 = candArtist.toNativeUtf8();
+      final p7 = (candAlbum ?? '').toNativeUtf8();
+      final p8 = (candIsrc ?? '').toNativeUtf8();
+      try {
+        return fn(
+          p1, p2, targetDuration?.inMilliseconds ?? 0, p3, p4,
+          p5, p6, candDuration?.inMilliseconds ?? 0, p7, p8,
+        ).clamp(0.0, 1.0);
+      } finally {
+        calloc.free(p1);
+        calloc.free(p2);
+        calloc.free(p3);
+        calloc.free(p4);
+        calloc.free(p5);
+        calloc.free(p6);
+        calloc.free(p7);
+        calloc.free(p8);
+      }
+    }
+
     final tIsrc = (targetIsrc ?? '').trim();
     if (tIsrc.isNotEmpty && tIsrc.toLowerCase() == (candIsrc ?? '').trim().toLowerCase()) {
       return 1.0;

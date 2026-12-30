@@ -244,6 +244,86 @@ pub extern "C" fn sfy_audio_free(handle: *mut SfyAudioHandle) {
 }
 
 #[no_mangle]
+pub extern "C" fn sfy_deepmix_calibrate_beat(logit: f32) -> f32 {
+    catch_unwind(AssertUnwindSafe(|| sfy_dsp::calibrate_beat_logit(logit))).unwrap_or(0.0)
+}
+
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn sfy_match_track_score(
+    target_title: *const c_char,
+    target_artist: *const c_char,
+    target_dur_ms: u64,
+    target_album: *const c_char,
+    target_isrc: *const c_char,
+    cand_title: *const c_char,
+    cand_artist: *const c_char,
+    cand_dur_ms: u64,
+    cand_album: *const c_char,
+    cand_isrc: *const c_char,
+) -> f32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        sfy_domain::matcher::score_track_match(
+            &cstr_to_string(target_title).unwrap_or_default(),
+            &cstr_to_string(target_artist).unwrap_or_default(),
+            target_dur_ms,
+            &cstr_to_string(target_album).unwrap_or_default(),
+            &cstr_to_string(target_isrc).unwrap_or_default(),
+            &cstr_to_string(cand_title).unwrap_or_default(),
+            &cstr_to_string(cand_artist).unwrap_or_default(),
+            cand_dur_ms,
+            &cstr_to_string(cand_album).unwrap_or_default(),
+            &cstr_to_string(cand_isrc).unwrap_or_default(),
+        )
+    }))
+    .unwrap_or(0.0)
+}
+
+static CLIENT_HEALTH: std::sync::OnceLock<sfy_domain::client_health::AdaptiveClientHealth> =
+    std::sync::OnceLock::new();
+
+fn client_health() -> &'static sfy_domain::client_health::AdaptiveClientHealth {
+    CLIENT_HEALTH.get_or_init(sfy_domain::client_health::AdaptiveClientHealth::new)
+}
+
+#[no_mangle]
+pub extern "C" fn sfy_client_health_order_json(clients_json: *const c_char) -> *mut c_char {
+    guard_ptr(|| {
+        let Some(raw) = cstr_to_string(clients_json) else {
+            return ptr::null_mut();
+        };
+        let Ok(clients) = serde_json::from_str::<Vec<String>>(&raw) else {
+            return ptr::null_mut();
+        };
+        let ordered = client_health().order_clients(&clients);
+        match serde_json::to_string(&ordered) {
+            Ok(json) => string_to_cstr(json),
+            Err(_) => ptr::null_mut(),
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn sfy_client_health_record(
+    client: *const c_char,
+    success: bool,
+    latency_ms: u64,
+    login_required: bool,
+) -> c_int {
+    guard_int(|| {
+        let Some(c) = cstr_to_string(client) else {
+            return -1;
+        };
+        if success {
+            client_health().record_success(&c, latency_ms);
+        } else {
+            client_health().record_failure(&c, login_required);
+        }
+        0
+    })
+}
+
+#[no_mangle]
 pub extern "C" fn sfy_audio_free_string(s: *mut c_char) {
     if s.is_null() {
         return;

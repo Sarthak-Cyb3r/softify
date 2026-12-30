@@ -346,9 +346,12 @@ class CompositeLyricsProvider implements ILyricsProvider {
     final targetDuration = track.duration;
     final targetSec = targetDuration.inSeconds;
 
-    // 1. If lyrics has synced lines, but was truncated (e.g. radio cut on extended live recording)
+    // 1. Reject clearly mismatched synced lyrics (wrong song duration) before adapting
     if (lyrics.isSynced && lyrics.lines.isNotEmpty && targetSec > 60) {
       final lastTs = lyrics.lines.last.timestamp.inSeconds;
+      if (lastTs > targetSec + 45 || (lastTs > 0 && lastTs < 20)) {
+        return null;
+      }
       if (lastTs < targetSec * 0.55 && (targetSec - lastTs) > 60) {
         final adapted = SpotifyLyricsSynchronizer.adaptLrcToDuration(
           lyrics.lines,

@@ -1,4 +1,10 @@
+import 'dart:convert';
+import 'dart:ffi';
 import 'dart:math' as math;
+
+import 'package:ffi/ffi.dart';
+
+import '../../core/native/rust_engines_ffi.dart';
 
 /// EWMA latency + success-rate health tracker with exponential-backoff circuit breaking
 /// across InnerTube clients, inspired by Mochy's `AdaptiveClientHealth` (`mochypck`, GPL-3.0).
@@ -14,6 +20,23 @@ class AdaptiveClientHealth {
   /// Returns [clients] ordered best-health-first, skipping any client currently in cooldown
   /// (unless every client is cooling down, in which case returns the one expiring soonest).
   List<String> orderClients(List<String> clients) {
+    final ffi = RustEnginesFfi.instance..ensureLoaded();
+    final fn = ffi.orderClients;
+    final freeStr = ffi.freeString;
+    if (fn != null && freeStr != null) {
+      final inPtr = jsonEncode(clients).toNativeUtf8();
+      final outPtr = fn(inPtr);
+      calloc.free(inPtr);
+      if (outPtr != nullptr) {
+        try {
+          final decoded = jsonDecode(outPtr.toDartString());
+          if (decoded is List) return decoded.map((e) => e.toString()).toList();
+        } catch (_) {} finally {
+          freeStr(outPtr);
+        }
+      }
+    }
+
     final now = DateTime.now();
     final healthy = <String>[];
     final cooling = <String>[];
@@ -44,6 +67,18 @@ class AdaptiveClientHealth {
   }
 
   void recordSuccess(String client, Duration latency) {
+    final ffi = RustEnginesFfi.instance..ensureLoaded();
+    final fn = ffi.recordClient;
+    if (fn != null) {
+      final cPtr = client.toNativeUtf8();
+      try {
+        fn(cPtr, true, latency.inMilliseconds.clamp(0, 60000), false);
+      } finally {
+        calloc.free(cPtr);
+      }
+      return;
+    }
+
     final st = _stats.putIfAbsent(client, _ClientStats.new);
     final ms = latency.inMilliseconds.clamp(20, 15000).toDouble();
     st.ewmaLatencyMs = st.samples == 0 ? ms : st.ewmaLatencyMs * 0.72 + ms * 0.28;
@@ -54,6 +89,18 @@ class AdaptiveClientHealth {
   }
 
   void recordFailure(String client, {bool loginRequired = false}) {
+    final ffi = RustEnginesFfi.instance..ensureLoaded();
+    final fn = ffi.recordClient;
+    if (fn != null) {
+      final cPtr = client.toNativeUtf8();
+      try {
+        fn(cPtr, false, 0, loginRequired);
+      } finally {
+        calloc.free(cPtr);
+      }
+      return;
+    }
+
     final st = _stats.putIfAbsent(client, _ClientStats.new);
     st.ewmaSuccess = st.samples == 0 ? 0.0 : st.ewmaSuccess * 0.70;
     st.consecutiveFailures++;

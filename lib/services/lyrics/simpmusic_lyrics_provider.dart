@@ -4,6 +4,7 @@ import 'dart:io';
 import '../../data/lyrics/lrclib_lyrics_provider.dart';
 import '../../domain/entities/track.dart';
 import '../../domain/ports/i_lyrics_provider.dart';
+import '../interop/redomi_track_matcher.dart';
 
 /// SimpMusic open lyrics provider (https://github.com/maxrave-dev/SimpMusic).
 /// Supports direct YouTube videoId lookups and title/artist search fallback.
@@ -23,14 +24,14 @@ class SimpMusicLyricsProvider implements ILyricsProvider {
       final vid = _extractVideoId(track);
       if (vid != null) {
         final direct = await _fetchJson(Uri.parse('$_base/$vid'));
-        final parsed = _parseResponse(direct, track.id);
+        final parsed = _parseResponse(direct, track, requireMatch: false);
         if (parsed != null) return parsed;
       }
 
-      // 2. Metadata search fallback
+      // 2. Metadata search fallback (strictly verified via Rust TrackMatcher to prevent wrong lyrics)
       final q = Uri.encodeQueryComponent('${track.title} ${track.artist}'.trim());
-      final search = await _fetchJson(Uri.parse('$_base/search?q=$q&limit=5'));
-      return _parseResponse(search, track.id);
+      final search = await _fetchJson(Uri.parse('$_base/search?q=$q&limit=8'));
+      return _parseResponse(search, track, requireMatch: true);
     } catch (_) {
       return null;
     }
@@ -54,7 +55,11 @@ class SimpMusicLyricsProvider implements ILyricsProvider {
     return jsonDecode(body);
   }
 
-  SyncedLyrics? _parseResponse(dynamic json, String trackId) {
+  SyncedLyrics? _parseResponse(
+    dynamic json,
+    Track track, {
+    required bool requireMatch,
+  }) {
     final list = switch (json) {
       final List l => l,
       final Map m when m['data'] is List => m['data'] as List,
@@ -62,32 +67,62 @@ class SimpMusicLyricsProvider implements ILyricsProvider {
       final Map m => [m],
       _ => const [],
     };
+    Map? bestItem;
+    double bestScore = requireMatch ? 0.0 : 1.0;
+
     for (final item in list) {
       if (item is! Map) continue;
-      final synced = (item['syncedLyrics'] ?? item['synced_lyrics']) as String?;
-      final plain = (item['plainLyric'] ?? item['plainLyrics'] ?? item['plain_lyrics']) as String?;
-      if (synced != null && synced.trim().isNotEmpty) {
-        final lines = LrclibLyricsProvider.parseLrc(synced);
-        if (lines.isNotEmpty) {
-          return SyncedLyrics(
-            trackId: trackId,
-            lines: lines,
-            plainLyrics: plain,
-            rawLrc: synced,
-            syncType: 'LINE_SYNCED',
-            providerName: 'simpmusic',
-          );
-        }
+      if (requireMatch) {
+        final candTitle = (item['trackName'] ?? item['track_name'] ?? item['title'] ?? '').toString();
+        final candArtist = (item['artistName'] ?? item['artist_name'] ?? item['artist'] ?? '').toString();
+        final rawDur = item['duration'] ?? item['durationSeconds'];
+        final candDur = rawDur is num
+            ? Duration(seconds: rawDur > 1000 ? (rawDur / 1000).round() : rawDur.round())
+            : null;
+        if (candTitle.isEmpty) continue;
+        final s = RedomiTrackMatcher.scoreRaw(
+          targetTitle: track.title,
+          targetArtist: track.artist,
+          targetDuration: track.duration,
+          targetAlbum: track.album,
+          candTitle: candTitle,
+          candArtist: candArtist,
+          candDuration: candDur,
+        );
+        if (s < 0.68 || s <= bestScore) continue;
+        bestScore = s;
+        bestItem = item;
+      } else {
+        bestItem = item;
+        break;
       }
-      if (plain != null && plain.trim().isNotEmpty) {
+    }
+
+    final item = bestItem;
+    if (item == null) return null;
+    final synced = (item['syncedLyrics'] ?? item['synced_lyrics']) as String?;
+    final plain = (item['plainLyric'] ?? item['plainLyrics'] ?? item['plain_lyrics']) as String?;
+    if (synced != null && synced.trim().isNotEmpty) {
+      final lines = LrclibLyricsProvider.parseLrc(synced);
+      if (lines.isNotEmpty) {
         return SyncedLyrics(
-          trackId: trackId,
-          lines: const [],
-          plainLyrics: plain.trim(),
-          syncType: 'UNSYNCED',
+          trackId: track.id,
+          lines: lines,
+          plainLyrics: plain,
+          rawLrc: synced,
+          syncType: 'LINE_SYNCED',
           providerName: 'simpmusic',
         );
       }
+    }
+    if (plain != null && plain.trim().isNotEmpty) {
+      return SyncedLyrics(
+        trackId: track.id,
+        lines: const [],
+        plainLyrics: plain.trim(),
+        syncType: 'UNSYNCED',
+        providerName: 'simpmusic',
+      );
     }
     return null;
   }

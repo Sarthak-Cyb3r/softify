@@ -9,7 +9,8 @@ use rubato::{FftFixedInOut, Resampler};
 use serde::{Deserialize, Serialize};
 use sfy_domain::{BitrateSource, Codec, StreamCandidate};
 use sfy_dsp::{
-    AudioLabDsp, Equalizer14, SharedAudioLabState, SharedEqState, SharedSpatialState, SpatialEngine,
+    AudioLabDsp, Equalizer14, MasterLimiter, SharedAudioLabState, SharedEqState,
+    SharedSpatialState, SpatialEngine,
 };
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
@@ -153,6 +154,7 @@ impl AudioSink for FakeSink {
         let mut eq = Equalizer14::new(self.sample_rate, self.channels);
         let mut spatial = SpatialEngine::new(self.sample_rate, self.channels);
         let mut lab = AudioLabDsp::new(self.sample_rate, self.channels);
+        let mut master_limiter = MasterLimiter::new(self.sample_rate, self.channels);
         self.worker = Some(std::thread::spawn(move || {
             let mut batch = Vec::with_capacity(2048);
             while !stop.load(Ordering::Relaxed) {
@@ -175,11 +177,12 @@ impl AudioSink for FakeSink {
                     let drained = batch.len() as u64;
                     if !lab_state.is_bit_perfect() {
                         eq.sync_from(&eq_state);
-                        eq.process_interleaved(&mut batch);
+                        eq.process_interleaved_raw(&mut batch);
                         spatial.sync_from(&spatial_state);
-                        spatial.process_interleaved(&mut batch);
+                        spatial.process_interleaved_raw(&mut batch);
                         lab.sync_from(&lab_state);
                         lab.process_interleaved(&mut batch, eq_state.master_volume(), &lab_state);
+                        master_limiter.process_with_volume(&mut batch, 1.0);
                     }
                     captured.lock().unwrap().extend_from_slice(&batch);
                     delivered_samples.fetch_add(drained, Ordering::Relaxed);
@@ -262,9 +265,9 @@ impl AudioSink for CpalSink {
                     .ok_or_else(|| EngineError::Output("no default output device".into()))?;
                 let shared_consumer = Arc::new(Mutex::new(Some(consumer)));
                 let candidates = [
-                    cpal::BufferSize::Default,
-                    cpal::BufferSize::Fixed(2048),
                     cpal::BufferSize::Fixed(1024),
+                    cpal::BufferSize::Fixed(2048),
+                    cpal::BufferSize::Default,
                 ];
                 let mut stream_res: Option<cpal::Stream> = None;
                 let mut last_err: Option<EngineError> = None;
@@ -277,6 +280,7 @@ impl AudioSink for CpalSink {
                     let mut eq = Equalizer14::new(sample_rate, channels);
                     let mut spatial = SpatialEngine::new(sample_rate, channels);
                     let mut lab = AudioLabDsp::new(sample_rate, channels);
+                    let mut master_limiter = MasterLimiter::new(sample_rate, channels);
                     let mut local_consumer: Option<rtrb::Consumer<f32>> = None;
                     let consumer_slot = shared_consumer.clone();
                     let paused_cb = paused.clone();
@@ -331,19 +335,13 @@ impl AudioSink for CpalSink {
                                     }
                                 } else {
                                     eq.sync_from(&eq_cb);
-                                    eq.process_interleaved(data);
+                                    eq.process_interleaved_raw(data);
                                     spatial.sync_from(&spatial_cb);
-                                    spatial.process_interleaved(data);
+                                    spatial.process_interleaved_raw(data);
                                     let master_vol = eq_cb.master_volume();
                                     lab.sync_from(&lab_cb);
                                     lab.process_interleaved(data, master_vol, &lab_cb);
-                                    for s in data.iter_mut() {
-                                        if !s.is_finite() {
-                                            *s = 0.0;
-                                        } else {
-                                            *s = (*s * master_vol).clamp(-1.0, 1.0);
-                                        }
-                                    }
+                                    master_limiter.process_with_volume(data, master_vol);
                                 }
                             }
                             delivered_cb.fetch_add(count, Ordering::Relaxed);
@@ -1121,7 +1119,7 @@ fn run_decode_loop(
         }
     };
 
-    let ring_cap_samples = (out_rate as usize) * (out_channels as usize) * 2;
+    let ring_cap_samples = (out_rate as usize) * (out_channels as usize) * 4;
     let (mut prod, cons) = RingBuffer::<f32>::new(ring_cap_samples);
     let delivered_samples = Arc::new(AtomicU64::new(0));
     let seek_flush = Arc::new(AtomicBool::new(false));
@@ -1231,15 +1229,28 @@ fn run_decode_loop(
                     break;
                 };
 
-                let mut next_track = match DecodedTrack::open(
+                let next_open = DecodedTrack::open(
                     &next.candidate,
                     next.duration_ms,
-                    next.refresher,
+                    next.refresher.clone(),
                     fetcher.clone(),
                     out_rate,
                     out_channels,
                     output_device.clone(),
-                ) {
+                )
+                .or_else(|_| {
+                    // Single transient retry before abandoning Crossmix
+                    DecodedTrack::open(
+                        &next.candidate,
+                        next.duration_ms,
+                        next.refresher,
+                        fetcher.clone(),
+                        out_rate,
+                        out_channels,
+                        output_device.clone(),
+                    )
+                });
+                let mut next_track = match next_open {
                     Ok(t) => t,
                     Err(_) => {
                         // Gracefully flush outgoing tail instead of aborting playback on crossmix open failure.
@@ -1268,9 +1279,9 @@ fn run_decode_loop(
 
                 if crossfade_ms > 0 && !tail_buf.is_empty() {
                     let ch = out_channels.max(1) as usize;
-                    // Trim dead silence at the very end of the outgoing tail so vocals & music actually overlap.
-                    let silence_thresh = 0.0045f32;
-                    let min_keep = ((out_rate as usize) / 4) * ch;
+                    // Trim only true dead silence at the end of outgoing tail so vocals actually overlap.
+                    let silence_thresh = 0.0018f32;
+                    let min_keep = (((out_rate as usize) * 3) / 2 * ch).min(tail_buf.len());
                     while tail_buf.len() > min_keep {
                         let tail_peak = tail_buf
                             .iter()

@@ -1,5 +1,8 @@
 //! Pure domain types for Softify. No IO, no concrete providers, no platform code.
 
+pub mod client_health;
+pub mod matcher;
+
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 

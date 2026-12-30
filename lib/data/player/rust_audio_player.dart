@@ -652,6 +652,8 @@ class RustSoftifyAudioPlayer implements ISoftifyAudioPlayer {
   @override
   bool get hasPreloadedNext => _hasPreloaded && _preloadedSource != null;
 
+  bool get hasAutoAdvanced => _autoAdvanced;
+
   @override
   bool get isCrossfading => false;
 

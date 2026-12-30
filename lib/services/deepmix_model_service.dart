@@ -5,6 +5,8 @@ import 'dart:math' as math;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../core/native/rust_engines_ffi.dart';
+
 class DeepMixModelSpec {
   final String fileName;
   final int expectedBytes;
@@ -58,10 +60,13 @@ class DeepMixModelService {
   static int get totalBytes =>
       models.fold<int>(0, (sum, m) => sum + m.expectedBytes);
 
-  /// Beat This! logit calibration ported from `mochy-deepmix/BeatEar.kt`:
-  /// pulls overconfident logits down so 0.50 aligns with true beat probability.
-  static double calibrateBeatLogit(double logit) =>
-      1.0 / (1.0 + math.exp(-((logit - 1.0) / 1.5)));
+  /// Beat This! logit calibration executed in Rust (`sfy_deepmix_calibrate_beat`) when available.
+  static double calibrateBeatLogit(double logit) {
+    final ffi = RustEnginesFfi.instance..ensureLoaded();
+    final fn = ffi.calibrateBeat;
+    if (fn != null) return fn(logit);
+    return 1.0 / (1.0 + math.exp(-((logit - 1.0) / 1.5)));
+  }
 
   /// Vocal clarity smoothing ported from `mochy-deepmix/VoiceEar.kt`:
   /// combines adjacent seconds `(prev + 2*curr + next) / 4 / 0.55` clamped `0..1`.

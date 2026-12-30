@@ -192,6 +192,16 @@ impl Equalizer14 {
     }
 
     pub fn process_interleaved(&mut self, samples: &mut [f32]) {
+        self.process_interleaved_inner(samples, true);
+    }
+
+    /// Processes EQ without running an internal limiter (used when a single
+    /// downstream master limiter protects the whole DSP chain — zero triple-limiting tearing).
+    pub fn process_interleaved_raw(&mut self, samples: &mut [f32]) {
+        self.process_interleaved_inner(samples, false);
+    }
+
+    fn process_interleaved_inner(&mut self, samples: &mut [f32], apply_limiter: bool) {
         let all_bypass = self.coeffs.iter().all(|c| c.bypass);
         if all_bypass && (self.preamp_lin - 1.0).abs() < 0.001 {
             return;
@@ -216,16 +226,76 @@ impl Equalizer14 {
                 }
                 *sample = x;
             }
-            if frame.len() >= 2 {
-                let (l, r) = self.limiter.process_stereo(frame[0], frame[1]);
-                frame[0] = l;
-                frame[1] = r;
-            } else if let Some(s) = frame.first_mut() {
-                let (l, _) = self.limiter.process_stereo(*s, *s);
-                *s = l;
+            if apply_limiter {
+                if frame.len() >= 2 {
+                    let (l, r) = self.limiter.process_stereo(frame[0], frame[1]);
+                    frame[0] = l;
+                    frame[1] = r;
+                } else if let Some(s) = frame.first_mut() {
+                    let (l, _) = self.limiter.process_stereo(*s, *s);
+                    *s = l;
+                }
             }
         }
     }
+}
+
+/// Public single-stage master lookahead peak limiter so `sfy-audio` avoids
+/// triple-stacking limiters across EQ + Spatial + AudioLab (eliminates tearing/pumping).
+pub struct MasterLimiter {
+    inner: PeakLimiter,
+    channels: usize,
+    vol_smoothed: f32,
+}
+
+impl MasterLimiter {
+    pub fn new(sample_rate_hz: u32, channels: u16) -> Self {
+        Self {
+            inner: PeakLimiter::new(sample_rate_hz),
+            channels: channels.max(1) as usize,
+            vol_smoothed: 1.0,
+        }
+    }
+
+    pub fn process_with_volume(&mut self, samples: &mut [f32], target_vol: f32) {
+        let target = target_vol.clamp(0.0, 1.0);
+        for frame in samples.chunks_exact_mut(self.channels) {
+            // Smooth per-sample volume ramp prevents zipper-noise tearing when sliding volume
+            self.vol_smoothed += 0.004 * (target - self.vol_smoothed);
+            if frame.len() >= 2 {
+                let l = if frame[0].is_finite() { frame[0] } else { 0.0 };
+                let r = if frame[1].is_finite() { frame[1] } else { 0.0 };
+                let (ol, or) = self.inner.process_stereo(l * self.vol_smoothed, r * self.vol_smoothed);
+                frame[0] = ol;
+                frame[1] = or;
+            } else if let Some(s) = frame.first_mut() {
+                let x = if s.is_finite() { *s } else { 0.0 };
+                let (ol, _) = self.inner.process_stereo(x * self.vol_smoothed, x * self.vol_smoothed);
+                *s = ol;
+            }
+        }
+    }
+}
+
+/// Beat This! logit calibration ported from `mochy-deepmix/BeatEar.kt`.
+pub fn calibrate_beat_logit(logit: f32) -> f32 {
+    1.0 / (1.0 + (-((logit - 1.0) / 1.5)).exp())
+}
+
+/// Vocal clarity smoothing ported from `mochy-deepmix/VoiceEar.kt`.
+pub fn smooth_vocal_clarity(raw_share: &[f32]) -> Vec<f32> {
+    if raw_share.is_empty() {
+        return Vec::new();
+    }
+    let last = raw_share.len() - 1;
+    (0..raw_share.len())
+        .map(|i| {
+            let prev = raw_share[i.saturating_sub(1)];
+            let curr = raw_share[i];
+            let next = raw_share[(i + 1).min(last)];
+            (((prev + 2.0 * curr + next) / 4.0) / 0.55).clamp(0.0, 1.0)
+        })
+        .collect()
 }
 
 /// Lookahead stereo peak limiter ported from Mochy Music (GPL-3.0):
@@ -933,6 +1003,130 @@ impl SpatialEngine {
             frame[1] = out_r;
         }
     }
+
+    /// Processes spatial FX without internal limiter (for single-limiter master chain).
+    pub fn process_interleaved_raw(&mut self, samples: &mut [f32]) {
+        if self.channels < 2 {
+            return;
+        }
+        let sr = self.sample_rate as f32;
+        let phase_step = (2.0 * PI * self.eight_d_speed_hz) / sr;
+        let hp_alpha = 1.0 / (1.0 + 2.0 * PI * 180.0 / sr);
+        let feedback = (0.64 + self.reverb_room * 0.24).clamp(0.60, 0.90);
+        let damp = (0.14 + self.reverb_damp * 0.56).clamp(0.10, 0.72);
+        let width = self.widening_3d.clamp(0.0, 1.0);
+        let depth = self.eight_d_depth.clamp(0.0, 1.0);
+        let lp_back_a = 1.0 - (-2.0 * PI * 1800.0 / sr).exp();
+        let itd_max = (0.00058 * sr).min((self.itd_buf_l.len().saturating_sub(2)) as f32);
+
+        for frame in samples.chunks_exact_mut(self.channels) {
+            let mut l = frame[0];
+            let mut r = frame[1];
+            if self.vocal_mode != 0 {
+                let mid = 0.5 * (l + r);
+                let side = 0.5 * (l - r);
+                let lp_a = 1.0 - (-2.0 * PI * 240.0 / sr).exp();
+                let hp_a = 1.0 - (-2.0 * PI * 4200.0 / sr).exp();
+                self.vs_lp_mid += lp_a * (mid - self.vs_lp_mid);
+                self.vs_lp_side += lp_a * (side - self.vs_lp_side);
+                self.vs_hp_mid += hp_a * (mid - self.vs_hp_mid);
+                self.vs_hp_side += hp_a * (side - self.vs_hp_side);
+                let low_m = self.vs_lp_mid;
+                let low_s = self.vs_lp_side;
+                let high_m = mid - self.vs_hp_mid;
+                let high_s = side - self.vs_hp_side;
+                let vox_m = mid - low_m - high_m;
+                let vox_s = side - low_s - high_s;
+                let (vg, ig) = match self.vocal_mode {
+                    1 => (0.12, 1.0),
+                    2 => (1.12, 0.14),
+                    _ => (self.vocal_level, self.instrumental_level),
+                };
+                let om = low_m * ig + vox_m * vg + high_m * ig;
+                let os = low_s * ig + vox_s * (if self.vocal_mode == 2 { vg * 0.28 } else { ig }) + high_s * ig;
+                l = om + os;
+                r = om - os;
+            }
+            if self.widening_enabled && width > 0.01 {
+                let mid = 0.5 * (l + r);
+                let side = 0.5 * (l - r);
+                let delayed = self.haas_buf[self.haas_idx];
+                self.haas_buf[self.haas_idx] = r;
+                self.haas_idx = (self.haas_idx + 1) % self.haas_buf.len();
+                let side_boost = side * (1.0 + width * 1.15);
+                l = mid + side_boost;
+                r = mid - side_boost * 0.96 + (delayed - r) * (0.28 * width);
+            }
+            if self.eight_d_enabled && depth > 0.01 {
+                let theta = self.phase_8d;
+                self.phase_8d = (self.phase_8d + phase_step) % (2.0 * PI);
+                let pan = theta.sin() * depth;
+                let angle = (pan * 0.5 + 0.5) * (PI * 0.5);
+                let pan_l = angle.cos() * std::f32::consts::SQRT_2;
+                let pan_r = angle.sin() * std::f32::consts::SQRT_2;
+                let front = theta.cos();
+                let back_amt = ((-front) * 0.5 + 0.5) * 0.52 * depth;
+                self.itd_buf_l[self.itd_idx] = l;
+                self.itd_buf_r[self.itd_idx] = r;
+                let itd_len = self.itd_buf_l.len();
+                let dl = (itd_max * pan.max(0.0)) as usize;
+                let dr = (itd_max * (-pan).max(0.0)) as usize;
+                let sl = self.itd_buf_l[(self.itd_idx + itd_len - dl) % itd_len];
+                let sr_v = self.itd_buf_r[(self.itd_idx + itd_len - dr) % itd_len];
+                self.itd_idx = (self.itd_idx + 1) % itd_len;
+                self.lp_back_l += lp_back_a * (sl - self.lp_back_l);
+                self.lp_back_r += lp_back_a * (sr_v - self.lp_back_r);
+                let vl = sl * (1.0 - back_amt) + self.lp_back_l * back_amt;
+                let vr = sr_v * (1.0 - back_amt) + self.lp_back_r * back_amt;
+                let mono = 0.5 * (vl + vr);
+                l = (vl * 0.45 + mono * 0.55) * pan_l * 0.85;
+                r = (vr * 0.45 + mono * 0.55) * pan_r * 0.85;
+            }
+            if self.reverb_enabled && self.reverb_mix > 0.01 {
+                let hp_l = hp_alpha * (self.rev_hp_y1 + l - self.rev_hp_x1);
+                self.rev_hp_x1 = l;
+                self.rev_hp_y1 = hp_l;
+                let hp_r = hp_alpha * (self.rev_hp_r_y1 + r - self.rev_hp_r_x1);
+                self.rev_hp_r_x1 = r;
+                self.rev_hp_r_y1 = hp_r;
+                let delayed_l = self.pre_delay_buf[self.pre_delay_idx];
+                let delayed_r = self.pre_delay_r_buf[self.pre_delay_idx];
+                self.pre_delay_buf[self.pre_delay_idx] = hp_l;
+                self.pre_delay_r_buf[self.pre_delay_idx] = hp_r;
+                self.pre_delay_idx = (self.pre_delay_idx + 1) % self.pre_delay_buf.len();
+                let tank_l = delayed_l * 0.045;
+                let tank_r = delayed_r * 0.045;
+                let mut wet_l = 0.0;
+                let mut wet_r = 0.0;
+                for c in &mut self.combs_l {
+                    wet_l += c.process(tank_l, feedback, damp);
+                }
+                for c in &mut self.combs_r {
+                    wet_r += c.process(tank_r, feedback, damp);
+                }
+                for a in &mut self.allpass_l {
+                    wet_l = a.process(wet_l);
+                }
+                for a in &mut self.allpass_r {
+                    wet_r = a.process(wet_r);
+                }
+                let room_l = wet_l * 0.88 + wet_r * 0.12;
+                let room_r = wet_r * 0.88 + wet_l * 0.12;
+                let dry = (1.0 - self.reverb_mix * 0.25).max(0.55);
+                let wet_scale = if self.eight_d_enabled { 0.72 } else { 1.05 };
+                let wet = self.reverb_mix * wet_scale;
+                l = l * dry + room_l * wet;
+                r = r * dry + room_r * wet;
+            }
+            if self.mono_enabled {
+                let m = 0.5 * (l + r);
+                l = m;
+                r = m;
+            }
+            frame[0] = l;
+            frame[1] = r;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1481,11 +1675,10 @@ impl AudioLabDsp {
                 r *= self.norm_gain;
             }
 
-            // 6. Global preamp + peak limiter when any gain stage is active
-            if (self.preamp_lin - 1.0).abs() > 0.005 || self.loudness_norm || contour_amt > 0.001 {
-                let (ol, or) = self.limiter.process_stereo(l * self.preamp_lin, r * self.preamp_lin);
-                l = ol;
-                r = or;
+            // 6. Global preamp (single downstream MasterLimiter handles peaks cleanly without triple-limiting tearing)
+            if (self.preamp_lin - 1.0).abs() > 0.005 {
+                l *= self.preamp_lin;
+                r *= self.preamp_lin;
             }
 
             frame[0] = l;

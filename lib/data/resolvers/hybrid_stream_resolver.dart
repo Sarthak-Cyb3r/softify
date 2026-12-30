@@ -111,13 +111,15 @@ class HybridStreamResolver implements IStreamResolver {
     }
 
     // Priority #2: JioSaavn Studio Audio Master (320kbps / 160kbps CD-quality AAC).
-    // Provides pure studio recordings with zero dialogue and instantaneous CDNs.
+    // Tight 3.2s timeout prevents manual song switching from stalling before YT fallback.
     try {
-      return await _saavnResolver.resolve(
-        track,
-        quality: quality,
-        forceFresh: forceFresh,
-      );
+      return await _saavnResolver
+          .resolve(
+            track,
+            quality: quality,
+            forceFresh: forceFresh,
+          )
+          .timeout(const Duration(milliseconds: 3200));
     } catch (_) {
       // Secondary fallback: YouTube Explode with enhanced studio scoring
       return await _ytResolver.resolve(
