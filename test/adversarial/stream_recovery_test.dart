@@ -32,7 +32,11 @@ void main() {
     downloads = EmptyDownloadRepo();
   });
 
-  tearDown(() async => db.close());
+  tearDown(() async {
+    // Allow unawaited best-effort saveQueueState writes to drain before closing in-memory SQLite.
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    await db.close();
+  });
 
   test('retrying a new track never leaks previous track position onto it', () async {
     bool failedOnce = false;
@@ -85,7 +89,8 @@ void main() {
 
     await handler.setQueue([t1, t2, t3, t4], startIndex: 0);
     expect(player.playing, isFalse);
-    expect(resolver.calls.length, lessThanOrEqualTo(6));
+    // 3 tracks × (initial + forceFresh retry) = 6, plus at most 1 eager prefetch attempt = 7
+    expect(resolver.calls.length, lessThanOrEqualTo(7));
     await handler.dispose();
   });
 

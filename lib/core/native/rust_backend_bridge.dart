@@ -168,7 +168,7 @@ class RustBackendBridge {
         final lines = <LyricLine>[];
         for (final l in rawLines) {
           if (l is! Map<String, dynamic>) continue;
-          final tsMs = (l['timestamp_ms'] as num?)?.toInt();
+          final tsMs = (l['start_ms'] as num?)?.toInt();
           final text = (l['text'] ?? '').toString();
           if (tsMs != null && tsMs >= 0 && text.trim().isNotEmpty) {
             lines.add(LyricLine(timestamp: Duration(milliseconds: tsMs), text: text));

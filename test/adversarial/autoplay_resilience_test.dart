@@ -84,9 +84,9 @@ void main() {
   });
 
   test('getRelatedTracks failure falls back to artist search without stopping', () async {
-    final catalog = ProgrammableCatalogRepo()
-      ..onRelated = (_) async => throw Exception('upstream 503')
-      ..onSearch = (_) async => [t1, t2];
+    final catalog = ProgrammableCatalogRepo();
+    catalog.onRelated = (_) async => throw Exception('upstream 503');
+    catalog.onSearch = (_) async => [t1, t2];
 
     final handler = SoftifyAudioHandler(
       player: player,
@@ -107,9 +107,9 @@ void main() {
   });
 
   test('both getRelatedTracks and search failing stops cleanly without hanging', () async {
-    final catalog = ProgrammableCatalogRepo()
-      ..onRelated = (_) async => throw Exception('timeout')
-      ..onSearch = (_) async => throw Exception('offline');
+    final catalog = ProgrammableCatalogRepo();
+    catalog.onRelated = (_) async => throw Exception('timeout');
+    catalog.onSearch = (_) async => throw Exception('offline');
 
     final handler = SoftifyAudioHandler(
       player: player,

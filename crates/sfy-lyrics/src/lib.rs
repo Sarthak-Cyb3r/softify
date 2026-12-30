@@ -1519,7 +1519,7 @@ impl LyricsService {
                         // Reject clearly mismatched synced lyrics (wrong recording / movie collision).
                         if let Some(d_ms) = meta.duration_ms {
                             if d_ms > 60_000 {
-                                let last_ms = lines.last().map(|l| l.timestamp_ms).unwrap_or(0);
+                                let last_ms = lines.last().map(|l| l.start_ms).unwrap_or(0);
                                 if last_ms > d_ms + 45_000 || (last_ms > 0 && last_ms < 20_000) {
                                     continue;
                                 }
