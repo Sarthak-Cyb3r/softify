@@ -2,6 +2,7 @@
 //! and transparent URL refresh on 403/410/expiry.
 
 use std::io::{Read, Seek, SeekFrom};
+use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use symphonia::core::io::MediaSource;
@@ -52,6 +53,8 @@ impl ReqwestRangeFetcher {
         self.client.get_or_init(|| {
             reqwest::blocking::Client::builder()
                 .user_agent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36")
+                .pool_idle_timeout(Duration::from_secs(15))
+                .tcp_keepalive(Duration::from_secs(10))
                 .connect_timeout(Duration::from_secs(8))
                 .timeout(Duration::from_secs(12))
                 .build()
@@ -182,6 +185,7 @@ pub struct RecoverableRangeSource {
     max_retries: usize,
     cache_start: u64,
     cache_buf: Vec<u8>,
+    ahead: Option<(u64, Receiver<Result<Vec<u8>, FetchError>>)>,
     pub refresh_count: usize,
     pub retry_count: usize,
 }
@@ -200,16 +204,39 @@ impl RecoverableRangeSource {
             refresher,
             pos: 0,
             total_len: None,
-            // 1 MiB chunks recover faster on dropped connections and keep seeking responsive.
-            chunk_size: 1024 * 1024,
+            // 2 MiB chunks with background next-chunk read-ahead eliminate mid-song stalls.
+            chunk_size: 2 * 1024 * 1024,
             max_retries: 6,
             cache_start: 0,
             cache_buf: Vec::new(),
+            ahead: None,
             refresh_count: 0,
             retry_count: 0,
         };
         src.probe_length()?;
         Ok(src)
+    }
+
+    fn spawn_read_ahead(&mut self, next_offset: u64) {
+        if let Some(len) = self.total_len {
+            if next_offset >= len {
+                self.ahead = None;
+                return;
+            }
+        }
+        let end = match self.total_len {
+            Some(len) => (next_offset + self.chunk_size as u64 - 1).min(len - 1),
+            None => next_offset + self.chunk_size as u64 - 1,
+        };
+        let fetcher = self.fetcher.clone();
+        let url = self.url.clone();
+        let headers = self.headers.clone();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let res = fetcher.fetch_range(&url, &headers, next_offset, end);
+            let _ = tx.send(res);
+        });
+        self.ahead = Some((next_offset, rx));
     }
 
     fn probe_length(&mut self) -> Result<(), std::io::Error> {
@@ -242,6 +269,7 @@ impl RecoverableRangeSource {
             Ok((new_url, new_headers)) => {
                 self.url = new_url;
                 self.headers = new_headers;
+                self.ahead = None;
                 self.refresh_count += 1;
                 true
             }
@@ -255,6 +283,22 @@ impl RecoverableRangeSource {
                 return Ok(0);
             }
         }
+
+        // Fast path: consume background-prefetched chunk when sequential playback crosses a boundary.
+        if let Some((ahead_start, rx)) = self.ahead.take() {
+            if ahead_start == offset {
+                if let Ok(Ok(bytes)) = rx.recv() {
+                    if !bytes.is_empty() {
+                        let n = bytes.len();
+                        self.cache_start = offset;
+                        self.cache_buf = bytes;
+                        self.spawn_read_ahead(offset + n as u64);
+                        return Ok(n);
+                    }
+                }
+            }
+        }
+
         let end = match self.total_len {
             Some(len) => (offset + self.chunk_size as u64 - 1).min(len - 1),
             None => offset + self.chunk_size as u64 - 1,
@@ -263,9 +307,15 @@ impl RecoverableRangeSource {
         let mut refreshes = 0usize;
         let mut transient_403_retried = false;
         for attempt in 0..=self.max_retries {
+            // Force a fresh socket on retries so a dead pooled keep-alive connection never stalls.
+            let mut req_headers = self.headers.clone();
+            if attempt >= 1 {
+                req_headers.retain(|(k, _)| !k.eq_ignore_ascii_case("connection"));
+                req_headers.push(("Connection".into(), "close".into()));
+            }
             match self
                 .fetcher
-                .fetch_range(&self.url, &self.headers, offset, end)
+                .fetch_range(&self.url, &req_headers, offset, end)
             {
                 Ok(bytes) => {
                     let n = bytes.len();
@@ -286,6 +336,7 @@ impl RecoverableRangeSource {
                     }
                     self.cache_start = offset;
                     self.cache_buf = bytes;
+                    self.spawn_read_ahead(offset + n as u64);
                     return Ok(n);
                 }
                 Err(FetchError::ExpiredOrForbidden(_)) if refreshes < 3 && self.try_refresh() => {
