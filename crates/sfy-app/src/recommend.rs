@@ -303,25 +303,29 @@ impl RecommendationEngine {
             .unwrap_or_default();
 
         while !pool.is_empty() {
+            let best_score = pool[0].0;
             let pick_idx = pool
                 .iter()
-                .position(|(_, t)| {
+                .position(|(s, t)| {
                     let a = t
                         .artists
                         .first()
                         .map(|x| normalize_text(&x.name))
                         .unwrap_or_default();
                     let count = artist_counts.get(&a).copied().unwrap_or(0);
-                    a != last_artist && count < 2
+                    // Never promote a low-quality remix/skipped track over a high-scoring match just for diversity.
+                    let quality_ok = *s >= 45 || *s >= best_score - 30;
+                    quality_ok && a != last_artist && count < 2
                 })
                 .or_else(|| {
-                    pool.iter().position(|(_, t)| {
+                    pool.iter().position(|(s, t)| {
                         let a = t
                             .artists
                             .first()
                             .map(|x| normalize_text(&x.name))
                             .unwrap_or_default();
-                        a != last_artist || pool.len() == 1
+                        let quality_ok = *s >= 45 || *s >= best_score - 30;
+                        (quality_ok && a != last_artist) || pool.len() == 1
                     })
                 })
                 .unwrap_or(0);
