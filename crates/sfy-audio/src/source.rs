@@ -52,8 +52,8 @@ impl ReqwestRangeFetcher {
         self.client.get_or_init(|| {
             reqwest::blocking::Client::builder()
                 .user_agent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36")
-                .connect_timeout(Duration::from_secs(12))
-                .timeout(Duration::from_secs(30))
+                .connect_timeout(Duration::from_secs(8))
+                .timeout(Duration::from_secs(12))
                 .build()
                 .expect("blocking reqwest client")
         })
@@ -200,8 +200,8 @@ impl RecoverableRangeSource {
             refresher,
             pos: 0,
             total_len: None,
-            // 2 MiB chunks avoid googlevideo.com drops/throttling around ~00:47 on tiny 512 KiB ranges
-            chunk_size: 2 * 1024 * 1024,
+            // 1 MiB chunks recover faster on dropped connections and keep seeking responsive.
+            chunk_size: 1024 * 1024,
             max_retries: 6,
             cache_start: 0,
             cache_buf: Vec::new(),
@@ -261,6 +261,7 @@ impl RecoverableRangeSource {
         };
 
         let mut refreshes = 0usize;
+        let mut transient_403_retried = false;
         for attempt in 0..=self.max_retries {
             match self
                 .fetcher
@@ -289,6 +290,14 @@ impl RecoverableRangeSource {
                 }
                 Err(FetchError::ExpiredOrForbidden(_)) if refreshes < 3 && self.try_refresh() => {
                     refreshes += 1;
+                    continue;
+                }
+                Err(FetchError::ExpiredOrForbidden(_))
+                    if !transient_403_retried && attempt < self.max_retries =>
+                {
+                    transient_403_retried = true;
+                    self.retry_count += 1;
+                    std::thread::sleep(Duration::from_millis(150));
                     continue;
                 }
                 Err(FetchError::Transient(_)) if attempt < self.max_retries => {

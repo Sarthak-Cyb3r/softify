@@ -512,6 +512,11 @@ impl EngineHandle {
                         if let Some(prev) = active_stop.take() {
                             prev.store(true, Ordering::SeqCst);
                         }
+                        if let Some(prev_paused) = active_paused.take() {
+                            // Immediately mute previous CpalSink inside its real-time callback
+                            // so old audio can never overlap even if its decode thread is blocked in HTTP.
+                            prev_paused.store(true, Ordering::SeqCst);
+                        }
                         if let Some(prev_q) = active_queued_next.take() {
                             *prev_q.lock().unwrap() = None;
                         }
@@ -606,6 +611,9 @@ impl EngineHandle {
                     EngineCommand::Stop => {
                         if let Some(prev) = active_stop.take() {
                             prev.store(true, Ordering::SeqCst);
+                        }
+                        if let Some(prev_paused) = active_paused.take() {
+                            prev_paused.store(true, Ordering::SeqCst);
                         }
                         if let Some(prev_q) = active_queued_next.take() {
                             *prev_q.lock().unwrap() = None;
@@ -1056,7 +1064,7 @@ fn push_samples_to_ring(
                 stalled_ms = 0;
             } else {
                 stalled_ms += 2;
-                if stalled_ms >= 5_000 {
+                if stalled_ms >= 15_000 {
                     return false;
                 }
             }
@@ -1085,13 +1093,19 @@ fn run_decode_loop(
     queued_next: Arc<Mutex<Option<QueuedTrack>>>,
     track_seq: Arc<AtomicU64>,
 ) {
+    if stop.load(Ordering::Relaxed) {
+        return;
+    }
+
     let mut sink = match sink_factory() {
         Ok(s) => s,
         Err(e) => {
-            snap_tx.send_modify(|s| {
-                s.status = PlaybackStatus::Error;
-                s.last_error = Some(e.to_string());
-            });
+            if !stop.load(Ordering::Relaxed) {
+                snap_tx.send_modify(|s| {
+                    s.status = PlaybackStatus::Error;
+                    s.last_error = Some(e.to_string());
+                });
+            }
             return;
         }
     };
@@ -1111,13 +1125,19 @@ fn run_decode_loop(
     ) {
         Ok(t) => t,
         Err(e) => {
-            snap_tx.send_modify(|s| {
-                s.status = PlaybackStatus::Error;
-                s.last_error = Some(e);
-            });
+            if !stop.load(Ordering::Relaxed) {
+                snap_tx.send_modify(|s| {
+                    s.status = PlaybackStatus::Error;
+                    s.last_error = Some(e);
+                });
+            }
             return;
         }
     };
+
+    if stop.load(Ordering::Relaxed) {
+        return;
+    }
 
     let ring_cap_samples = (out_rate as usize) * (out_channels as usize) * 4;
     let (mut prod, cons) = RingBuffer::<f32>::new(ring_cap_samples);
@@ -1125,6 +1145,10 @@ fn run_decode_loop(
     let seek_flush = Arc::new(AtomicBool::new(false));
     let mut base_seek_ms = 0u64;
     let mut skip_old_samples = 0u64;
+
+    if stop.load(Ordering::Relaxed) {
+        return;
+    }
 
     if let Err(e) = sink.start(
         cons,
@@ -1135,10 +1159,17 @@ fn run_decode_loop(
         spatial_state,
         lab_state,
     ) {
-        snap_tx.send_modify(|s| {
-            s.status = PlaybackStatus::Error;
-            s.last_error = Some(e.to_string());
-        });
+        if !stop.load(Ordering::Relaxed) {
+            snap_tx.send_modify(|s| {
+                s.status = PlaybackStatus::Error;
+                s.last_error = Some(e.to_string());
+            });
+        }
+        return;
+    }
+
+    if stop.load(Ordering::Relaxed) {
+        sink.stop();
         return;
     }
 
@@ -1201,17 +1232,19 @@ fn run_decode_loop(
                 }
 
                 // Update sample-accurate playback position from delivered output samples.
-                let delivered = delivered_samples.load(Ordering::Relaxed);
-                let frames_delivered =
-                    delivered.saturating_sub(skip_old_samples) / out_channels.max(1) as u64;
-                let pos_ms = base_seek_ms + (frames_delivered * 1000) / out_rate.max(1) as u64;
-                let cur_dur = current.duration_ms;
-                snap_tx.send_modify(|s| {
-                    s.position_ms = pos_ms;
-                    if cur_dur.is_some() {
-                        s.duration_ms = cur_dur;
-                    }
-                });
+                if !stop.load(Ordering::Relaxed) {
+                    let delivered = delivered_samples.load(Ordering::Relaxed);
+                    let frames_delivered =
+                        delivered.saturating_sub(skip_old_samples) / out_channels.max(1) as u64;
+                    let pos_ms = base_seek_ms + (frames_delivered * 1000) / out_rate.max(1) as u64;
+                    let cur_dur = current.duration_ms;
+                    snap_tx.send_modify(|s| {
+                        s.position_ms = pos_ms;
+                        if cur_dur.is_some() {
+                            s.duration_ms = cur_dur;
+                        }
+                    });
+                }
             }
             Ok(None) => {
                 if stop.load(Ordering::Relaxed) {
@@ -1226,6 +1259,25 @@ fn run_decode_loop(
                 let Some(next) = next_opt else {
                     // No next track (or gapless+crossfade disabled): flush tail and finish.
                     push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop, &paused, None);
+                    // Detect premature mid-song CDN drops (UnexpectedEof far before end of track)
+                    // so Dart transparently refreshes the stream URL and resumes instead of stopping.
+                    let delivered = delivered_samples.load(Ordering::Relaxed);
+                    let frames_delivered =
+                        delivered.saturating_sub(skip_old_samples) / out_channels.max(1) as u64;
+                    let pos_ms = base_seek_ms + (frames_delivered * 1000) / out_rate.max(1) as u64;
+                    if !stop.load(Ordering::Relaxed) {
+                        if let Some(dur_ms) = current.duration_ms {
+                            if dur_ms > 20_000 && pos_ms + 10_000 < dur_ms {
+                                snap_tx.send_modify(|s| {
+                                    s.status = PlaybackStatus::Error;
+                                    s.position_ms = pos_ms;
+                                    s.last_error = Some(format!(
+                                        "Stream ended prematurely at {pos_ms}ms / {dur_ms}ms"
+                                    ));
+                                });
+                            }
+                        }
+                    }
                     break;
                 };
 
@@ -1392,10 +1444,12 @@ fn run_decode_loop(
                 current = next_track;
             }
             Err(e) => {
-                snap_tx.send_modify(|s| {
-                    s.status = PlaybackStatus::Error;
-                    s.last_error = Some(e);
-                });
+                if !stop.load(Ordering::Relaxed) {
+                    snap_tx.send_modify(|s| {
+                        s.status = PlaybackStatus::Error;
+                        s.last_error = Some(e);
+                    });
+                }
                 break;
             }
         }
